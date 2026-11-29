@@ -86,6 +86,7 @@ namespace Eagle
 		void TransitionLayout(const Ref<Image>& image, const ImageView& imageView, ImageLayout oldLayout, ImageLayout newLayout) override;
 		void ClearColorImage(const Ref<Image>& image, const glm::vec4& color, ImageLayout layout, ImageLayout newLayout) override;
 		void ClearDepthStencilImage(const Ref<Image>& image, float depthValue, uint32_t stencilValue, ImageLayout layout, ImageLayout newLayout) override;
+		void ClearRenderTargets(std::span<const RenderTargetClear> targets) override;
 		void CopyImage(const Ref<Image>& src, const ImageView& srcView,
 			const Ref<Image>& dst, const ImageView& dstView, ImageLayout dstOldLayout, ImageLayout dstNewLayout,
 			const glm::ivec3& srcOffset, const glm::ivec3& dstOffset,
@@ -124,6 +125,7 @@ namespace Eagle
 		std::vector<DescriptorWriteData> m_WriteDatas;
 		std::vector<VkClearValue> m_ClearValues;
 		std::unordered_set<StagingBuffer*> m_UsedStagingBuffers;
+		std::vector<VkImageMemoryBarrier> m_ClearBarriers; // It's here to avoid reallocations
 		VkDevice m_Device = VK_NULL_HANDLE;
 		VkCommandPool m_CommandPool = VK_NULL_HANDLE;
 		VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;

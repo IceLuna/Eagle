@@ -137,6 +137,8 @@ namespace Eagle
 		std::vector<Ref<Image>> m_DLCDShadowMaps;
 		std::vector<Ref<Framebuffer>> m_DLCFramebuffers;
 
+		std::vector<RenderTargetClear> m_ShadowMapClears;
+
 		// For opacity meshes
 		Ref<PipelineGraphics> m_OpacityMPLPipeline;
 		Ref<PipelineGraphics> m_OpacityMSLPipeline;

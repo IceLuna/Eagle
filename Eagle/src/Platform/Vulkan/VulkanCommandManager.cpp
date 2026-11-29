@@ -719,6 +719,84 @@ namespace Eagle
 		TransitionLayout(image, ImageLayoutType::CopyDest, newLayout);
 	}
 
+	void VulkanCommandBuffer::ClearRenderTargets(std::span<const RenderTargetClear> targets)
+	{
+		if (targets.empty())
+			return;
+
+		m_ClearBarriers.clear();
+		VkPipelineStageFlags srcStages = 0;
+		VkPipelineStageFlags dstStages = 0;
+		for (const RenderTargetClear& target : targets)
+		{
+			const Ref<Image>& image = target.Image;
+			const VulkanImage* vulkanImage = Cast<VulkanImage>(image).get();
+			const bool bDepthStencil = (vulkanImage->GetDefaultAspectMask() & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) != 0;
+			const ImageLayout newLayout = bDepthStencil ? target.FinalDepthStencilLayout : target.FinalColorLayout;
+			EG_CORE_ASSERT(image->GetMipsCount() == 1);
+			EG_CORE_ASSERT(image->HasUsage(bDepthStencil ? ImageUsage::DepthStencilAttachment : ImageUsage::ColorAttachment));
+
+			VkImageMemoryBarrier& barrier = m_ClearBarriers.emplace_back();
+			barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+			barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			barrier.newLayout = ImageLayoutToVulkan(newLayout);
+			barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.image = (VkImage)vulkanImage->GetHandle();
+			barrier.subresourceRange.aspectMask = vulkanImage->GetDefaultAspectMask();
+			barrier.subresourceRange.baseMipLevel = 0;
+			barrier.subresourceRange.levelCount = 1;
+			barrier.subresourceRange.baseArrayLayer = 0;
+			barrier.subresourceRange.layerCount = image->GetLayersCount();
+
+			VkPipelineStageFlags srcStage, dstStage;
+			GetTransitionStagesAndAccesses(ImageLayoutToVulkan(image->GetLayout()), m_QueueFlags, barrier.newLayout, m_QueueFlags, &srcStage, &barrier.srcAccessMask, &dstStage, &barrier.dstAccessMask);
+			srcStages |= srcStage;
+			dstStages |= dstStage;
+
+			image->SetImageLayout(newLayout);
+		}
+		vkCmdPipelineBarrier(m_CommandBuffer, srcStages, dstStages, 0, 0, nullptr, 0, nullptr, (uint32_t)m_ClearBarriers.size(), m_ClearBarriers.data());
+
+		// An empty render pass per target
+		for (size_t i = 0; i < targets.size(); ++i)
+		{
+			const RenderTargetClear& target = targets[i];
+			const Ref<Image>& image = target.Image;
+			const VkImageAspectFlags aspectMask = m_ClearBarriers[i].subresourceRange.aspectMask;
+			const glm::uvec3& size = image->GetSize();
+
+			VkRenderingAttachmentInfo attachment{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+			attachment.imageView = (VkImageView)image->GetImageViewHandle();
+			attachment.imageLayout = m_ClearBarriers[i].newLayout;
+			attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+			attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+			VkRenderingInfo renderingInfo{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+			renderingInfo.renderArea.extent = { size.x, size.y };
+			renderingInfo.layerCount = image->GetLayersCount();
+			if (aspectMask & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT))
+			{
+				attachment.clearValue.depthStencil.depth = target.Depth;
+				attachment.clearValue.depthStencil.stencil = target.Stencil;
+				if (aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)
+					renderingInfo.pDepthAttachment = &attachment;
+				if (aspectMask & VK_IMAGE_ASPECT_STENCIL_BIT)
+					renderingInfo.pStencilAttachment = &attachment;
+			}
+			else
+			{
+				for (uint32_t i = 0; i < 4; ++i)
+					attachment.clearValue.color.float32[i] = target.Color[i];
+				renderingInfo.colorAttachmentCount = 1;
+				renderingInfo.pColorAttachments = &attachment;
+			}
+
+			vkCmdBeginRendering(m_CommandBuffer, &renderingInfo);
+			vkCmdEndRendering(m_CommandBuffer);
+		}
+	}
+
 	void VulkanCommandBuffer::CopyImage(const Ref<Image>& src, const ImageView& srcView,
 		const Ref<Image>& dst, const ImageView& dstView, ImageLayout dstOldLayout, ImageLayout dstNewLayout,
 		const glm::ivec3& srcOffset, const glm::ivec3& dstOffset,

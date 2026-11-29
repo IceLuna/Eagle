@@ -166,6 +166,11 @@ namespace Eagle
 		virtual void ClearColorImage(const Ref<Image>& image, const glm::vec4& color, ImageLayout layout, ImageLayout newLayout) = 0;
 		virtual void ClearDepthStencilImage(const Ref<Image>& image, float depthValue, uint32_t stencilValue, ImageLayout layout, ImageLayout newLayout) = 0;
 
+		// Clears whole render targets (including all layers) using render passes, which lets drivers use fast clears.
+		// After the clear, color targets are in `RenderTarget` layout, depth-stencil ones are in `DepthStencilWrite` layout.
+		// Note: targets must be distinct, have a single mip, and be created with `ColorAttachment` or `DepthStencilAttachment` usage
+		virtual void ClearRenderTargets(std::span<const RenderTargetClear> targets) = 0;
+
 		void CopyImage(const Ref<Image>& src, const ImageView& srcView,
 			const Ref<Image>& dst, const ImageView& dstView,
 			const glm::ivec3& srcOffset, const glm::ivec3& dstOffset,

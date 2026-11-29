@@ -910,19 +910,23 @@ namespace Eagle
 	
 	void GBuffer::Clear(const Ref<CommandBuffer>& cmd)
 	{
-		cmd->ClearDepthStencilImage(Depth, 0, 0, Depth->GetLayout(), ImageLayoutType::DepthStencilWrite);
-		cmd->ClearColorImage(ObjectID, glm::uintBitsToFloat(glm::uvec4(-1)), ObjectID->GetLayout(), ImageLayoutType::RenderTarget);
+		std::array<RenderTargetClear, 8> clears;
+		uint32_t clearsCount = 0;
+		clears[clearsCount++] = { .Image = Depth, .Depth = 0.f };
+		clears[clearsCount++] = { .Image = ObjectID, .Color = glm::uintBitsToFloat(glm::uvec4(-1)) };
 		if (Motion)
-			cmd->ClearColorImage(Motion, glm::vec4(0), Motion->GetLayout(), ImageLayoutType::RenderTarget);
+			clears[clearsCount++] = { .Image = Motion, .Color = glm::vec4(0) };
 
 #ifndef EG_RELEASE
 		// Note: I think there's no need to clear these buffers.
-		cmd->ClearColorImage(Albedo, glm::vec4(0), Albedo->GetLayout(), ImageLayoutType::RenderTarget);
-		cmd->ClearColorImage(Normals, glm::vec4(0), Normals->GetLayout(), ImageLayoutType::RenderTarget);
-		cmd->ClearColorImage(Emissive, glm::vec4(0), Emissive->GetLayout(), ImageLayoutType::RenderTarget);
-		cmd->ClearColorImage(MaterialData, glm::vec4(0), MaterialData->GetLayout(), ImageLayoutType::RenderTarget);
-		cmd->ClearColorImage(Flags, glm::vec4(0), Flags->GetLayout(), ImageLayoutType::RenderTarget);
+		clears[clearsCount++] = { .Image = Albedo, .Color = glm::vec4(0) };
+		clears[clearsCount++] = { .Image = Normals, .Color = glm::vec4(0) };
+		clears[clearsCount++] = { .Image = Emissive, .Color = glm::vec4(0) };
+		clears[clearsCount++] = { .Image = MaterialData, .Color = glm::vec4(0) };
+		clears[clearsCount++] = { .Image = Flags, .Color = glm::vec4(0) };
 #endif
+
+		cmd->ClearRenderTargets(std::span(clears.data(), clearsCount));
 	}
 	
 	void GBuffer::PrepareForReading(const Ref<CommandBuffer>& cmd)

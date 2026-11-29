@@ -277,6 +277,7 @@ namespace Eagle
 
 		VkPhysicalDeviceVulkan13Features deviceFeatures13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
 		deviceFeatures13.shaderDemoteToHelperInvocation = VK_TRUE;
+		deviceFeatures13.dynamicRendering = VK_TRUE;
 		deviceFeatures13.pNext = &deviceFeatures12;
 
 		const auto& supportedFeatures = m_PhysicalDevice->GetSupportedFeatures();

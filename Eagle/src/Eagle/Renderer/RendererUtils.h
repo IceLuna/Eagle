@@ -10,6 +10,8 @@
 
 namespace Eagle
 {
+    class Image;
+
     using Index = uint32_t;
     constexpr uint32_t s_JitterSize = 16u;
 
@@ -493,6 +495,17 @@ namespace Eagle
 
         // Specifies extent of image region in pixels.
         glm::uvec3 ImageExtent = glm::uvec3(0);
+    };
+
+    struct RenderTargetClear
+    {
+        Ref<Image> Image;
+        glm::vec4 Color = glm::vec4(0.f);
+        float Depth = 0.f;
+        uint32_t Stencil = 0u;
+
+        ImageLayoutType FinalColorLayout = ImageLayoutType::RenderTarget;
+        ImageLayoutType FinalDepthStencilLayout = ImageLayoutType::DepthStencilWrite;
     };
 
     enum class TonemappingMethod

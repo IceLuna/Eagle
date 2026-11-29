@@ -523,38 +523,44 @@ namespace Eagle
 		constexpr glm::vec4 depthClearValue4 = glm::vec4(depthClearValue);
 		constexpr glm::vec4 coloredClearValue = glm::vec4(1, 1, 1, 0);
 
+		m_ShadowMapClears.clear();
+		const auto clearDepth = [this](const Ref<Image>& sm) { m_ShadowMapClears.push_back({ .Image = sm, .Depth = depthClearValue }); };
+		const auto clearColor = [this](const Ref<Image>& sm, const glm::vec4& color) { m_ShadowMapClears.push_back({ .Image = sm, .Color = color }); };
+
 		for (const auto& sm : m_PLShadowMaps)
-			cmd->ClearDepthStencilImage(sm, depthClearValue, 0, sm->GetLayout(), ImageLayoutType::DepthStencilWrite);
+			clearDepth(sm);
 		for (const auto& sm : m_SLShadowMaps)
-			cmd->ClearDepthStencilImage(sm, depthClearValue, 0, sm->GetLayout(), ImageLayoutType::DepthStencilWrite);
+			clearDepth(sm);
 
 		for (const auto& sm : m_PLCShadowMaps)
-			cmd->ClearColorImage(sm, coloredClearValue, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			clearColor(sm, coloredClearValue);
 		for (const auto& sm : m_SLCShadowMaps)
-			cmd->ClearColorImage(sm, coloredClearValue, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			clearColor(sm, coloredClearValue);
 
 		for (const auto& sm : m_PLCDShadowMaps)
-			cmd->ClearColorImage(sm, depthClearValue4, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			clearColor(sm, depthClearValue4);
 		for (const auto& sm : m_SLCDShadowMaps)
-			cmd->ClearColorImage(sm, depthClearValue4, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			clearColor(sm, depthClearValue4);
 
 		const auto& dirLight = m_Renderer.GetDirectionalLight();
 		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
 		{
 			for (const auto& sm : m_DLShadowMaps)
-				cmd->ClearDepthStencilImage(sm, depthClearValue, 0, sm->GetLayout(), ImageLayoutType::DepthStencilWrite);
+				clearDepth(sm);
 
 			if (bTranslucencyShadowsEnabled)
 			{
 				for (const auto& sm : m_DLCShadowMaps)
-					cmd->ClearColorImage(sm, coloredClearValue, sm->GetLayout(), ImageLayoutType::RenderTarget);
+					clearColor(sm, coloredClearValue);
 			}
 			if (bUseVolumetricLights)
 			{
 				for (const auto& sm : m_DLCDShadowMaps)
-					cmd->ClearColorImage(sm, depthClearValue4, sm->GetLayout(), ImageLayoutType::RenderTarget);
+					clearColor(sm, depthClearValue4);
 			}
 		}
+
+		cmd->ClearRenderTargets(m_ShadowMapClears);
 	}
 
 	void ShadowPassTask::PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd)
