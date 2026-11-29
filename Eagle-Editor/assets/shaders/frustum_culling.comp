@@ -61,29 +61,18 @@ layout(scalar, binding = 4) buffer CulledInstanceBuffer
     InstanceData g_CulledInstances[];
 };
 
-layout(scalar, binding = 5) buffer UnculledInstanceBuffer
-{
-    InstanceData g_UnculledInstances[];
-};
-
-layout(scalar, binding = 6) buffer DrawCallsBuffer
+layout(scalar, binding = 5) buffer DrawCallsBuffer
 {
     DrawIndexedIndirectCommand g_DrawCalls[];
 };
 
-layout(binding = 7) buffer DrawCallsCounterBuffer
+layout(binding = 6) buffer DrawCallsCounterBuffer
 {
+#ifdef EG_SHADOW_CULLING
+    uint g_DrawCallsCounters[]; // One per view
+#else
     uint g_DrawCallsCounter;
-};
-
-layout(scalar, binding = 8) buffer UnculledDrawCallsBuffer
-{
-    DrawIndexedIndirectCommand g_UnculledDrawCalls[];
-};
-
-layout(binding = 9) buffer UnculledDrawCallsCounterBuffer
-{
-    uint g_UnculledDrawCallsCounter;
+#endif
 };
 
 #ifdef EG_SKELETAL
@@ -94,7 +83,7 @@ struct SkeletalPushData
 	uint VerticesOffset;
 };
 
-layout(scalar, binding = 10) readonly buffer InputSkeletalPushDataBuffer
+layout(scalar, binding = 7) readonly buffer InputSkeletalPushDataBuffer
 {
     SkeletalPushData g_InputSkeletalPushData[];
 };
@@ -105,27 +94,38 @@ struct AABB
 	vec3 Max;
 };
 
-layout(scalar, binding = 11) readonly buffer InputSkeletalAABBsBuffer
+layout(scalar, binding = 8) readonly buffer InputSkeletalAABBsBuffer
 {
     AABB g_AABBs[];
 };
 #endif
 
+#ifdef EG_SHADOW_CULLING
+layout(scalar, binding = 9) readonly buffer ShadowCullingViewsBuffer
+{
+    ShadowCullingView g_Views[];
+};
+#endif
+
 layout(push_constant) uniform PushData
 {
+#ifndef EG_SHADOW_CULLING
     mat4 g_View;
     CullingFrustum g_Frustum;
+#endif
     uint g_NumMeshes;
     uint g_MeshOffset;
     uint g_MaxDrawCalls;
+#ifdef EG_SHADOW_CULLING
+    uint g_InstancesPerView;
+    uint g_ViewOffset;
+#endif
 };
 
-// Keep it at 32 (or lower), otherwise subgroup logic will have to be changed
 #define GROUP_SIZE 32
 layout(local_size_x = GROUP_SIZE) in;
 
 shared uint s_InstanceCount;
-shared uint s_UnculledInstanceCount;
 
 void main()
 {
@@ -136,6 +136,16 @@ void main()
         return;
     }
 
+#ifdef EG_SHADOW_CULLING
+    const uint viewIndex = g_ViewOffset + gl_WorkGroupID.y;
+    const ShadowCullingView view = g_Views[viewIndex];
+    const uint instancesOffset = viewIndex * g_InstancesPerView;
+    const uint drawCallsOffset = viewIndex * g_MaxDrawCalls;
+#else
+    const uint instancesOffset = 0;
+    const uint drawCallsOffset = 0;
+#endif
+
     const MeshData mesh = g_Meshes[meshIndex];
     for (uint materialIndex = 0; materialIndex < mesh.MaterialsCount; ++materialIndex)
     {
@@ -145,10 +155,9 @@ void main()
         const SkeletalPushData pushData = g_InputSkeletalPushData[dataIndex];
 #endif
 
-        if (subgroupElect())
+        if (threadIndex == 0)
         {
             s_InstanceCount = 0;
-            s_UnculledInstanceCount = 0;
         }
         barrier();
 
@@ -169,24 +178,22 @@ void main()
             const vec3 aabbMin = mesh.MinAABB;
             const vec3 aabbMax = mesh.MaxAABB;
 #endif
-            
+
+#ifdef EG_SHADOW_CULLING
+            const bool bVisible = DoesCastShadows(instance) && IsShadowCasterVisible(view, model, aabbMin, aabbMax);
+#else
             const bool bVisible = FrustumAABBIntersection(g_Frustum, g_View * model, aabbMin, aabbMax);
+#endif
             if (bVisible)
             {
                 uint offset;
                 EG_SUBGROUP_ATOMIC_INCREMENT(s_InstanceCount, true, offset);
-                g_CulledInstances[materialData.FirstInstance + offset] = instance;
-            }
-
-            if (DoesCastShadows(instance))
-            {
-                uint offset;
-                EG_SUBGROUP_ATOMIC_INCREMENT(s_UnculledInstanceCount, true, offset);
-                g_UnculledInstances[materialData.FirstInstance + offset] = instance;
+                g_CulledInstances[instancesOffset + materialData.FirstInstance + offset] = instance;
             }
         }
 
-        if (subgroupElect())
+        barrier();
+        if (threadIndex == 0)
         {
             DrawIndexedIndirectCommand drawCall;
             drawCall.IndexCount = materialData.IndexCount;
@@ -196,27 +203,20 @@ void main()
 #else
             drawCall.VertexOffset = int(mesh.VertexOffset);
 #endif
-            drawCall.FirstInstance = materialData.FirstInstance;
+            drawCall.FirstInstance = instancesOffset + materialData.FirstInstance;
 
             if (s_InstanceCount > 0)
             {
                 uint insertIdx = 0;
+#ifdef EG_SHADOW_CULLING
+                EG_SUBGROUP_ATOMIC_INCREMENT(g_DrawCallsCounters[viewIndex], true, insertIdx)
+#else
                 EG_SUBGROUP_ATOMIC_INCREMENT(g_DrawCallsCounter, true, insertIdx)
+#endif
                 if (insertIdx < g_MaxDrawCalls)
                 {
                     drawCall.InstanceCount = s_InstanceCount;
-                    g_DrawCalls[insertIdx] = drawCall;
-                }
-            }
-
-            if (s_UnculledInstanceCount > 0)
-            {
-                uint insertIdx = 0;
-                EG_SUBGROUP_ATOMIC_INCREMENT(g_UnculledDrawCallsCounter, true, insertIdx)
-                if (insertIdx < g_MaxDrawCalls)
-                {
-                    drawCall.InstanceCount = s_UnculledInstanceCount;
-                    g_UnculledDrawCalls[insertIdx] = drawCall;
+                    g_DrawCalls[drawCallsOffset + insertIdx] = drawCall;
                 }
             }
         }

@@ -158,10 +158,10 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 	
-	void RenderMeshesTask::DrawUnculledShadowCasters(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData, const Ref<Framebuffer>& framebuffer, CullMode singleSidedCullMode)
+	void RenderMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+		MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData, const Ref<Framebuffer>& framebuffer, CullMode singleSidedCullMode)
 	{
-		const auto& ivb = meshes.UnculledInstanceBuffer;
+		const auto& ivb = meshes.ShadowInstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(blendMode)];
 
@@ -173,15 +173,19 @@ namespace Eagle
 
 		if (singleSided.GetNumMeshes() > 0)
 		{
+			const auto& result = singleSided.ShadowResult;
 			cmd->SetGraphicsCullMode(singleSidedCullMode);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, singleSided.Result.UnculledShadowCastersIndirectArgsBuffer, singleSided.Result.UnculledShadowCastersDrawCountBuffer, ivb, singleSided.Result.MaxDrawCalls);
+			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
+				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex));
 			++stats.DrawCalls;
 		}
 
 		if (doubleSided.GetNumMeshes() > 0)
 		{
+			const auto& result = doubleSided.ShadowResult;
 			cmd->SetGraphicsCullMode(CullMode::None);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, doubleSided.Result.UnculledShadowCastersIndirectArgsBuffer, doubleSided.Result.UnculledShadowCastersDrawCountBuffer, ivb, doubleSided.Result.MaxDrawCalls);
+			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
+				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex));
 			++stats.DrawCalls;
 		}
 

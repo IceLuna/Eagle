@@ -5,16 +5,22 @@
 
 #include "GeometryManagerTask.h"
 
+struct ShadowCullingView;
+
 namespace Eagle
 {
-	// Also outputs unculled draw calls for shadow casting meshes so that `ShadowPass` task can use indirect draw calls to reduce CPU overhead.
+	// Used for camera & lights frustum culling.
+	// When used for culling lights, each light/view has its own region in the buffers.
+	// For example, draw calls of view `v` start at `v * MaxDrawCalls`, and its draw count is the `v`-th uint32_t.
 	struct FrustumCullingResult
 	{
 		Ref<Buffer> IndirectArgsBuffer;
 		Ref<Buffer> DrawCountBuffer;
-		Ref<Buffer> UnculledShadowCastersIndirectArgsBuffer;
-		Ref<Buffer> UnculledShadowCastersDrawCountBuffer;
 		uint32_t MaxDrawCalls = 0;
+
+		// For lights
+		size_t GetIndirectArgsOffset(uint32_t viewIndex) const { return size_t(viewIndex) * MaxDrawCalls * sizeof(DrawIndexedIndirectCommand); }
+		size_t GetDrawCountOffset(uint32_t viewIndex) const { return size_t(viewIndex) * sizeof(uint32_t); }
 
 		void Init();
 	};
@@ -41,7 +47,8 @@ namespace Eagle
 		{
 			struct Data
 			{
-				FrustumCullingResult Result;
+				FrustumCullingResult Result; // Culled against the camera frustum
+				FrustumCullingResult ShadowResult; // Shadow casters culled against the views passed to `FrustumCullingTask::CullShadowCasters`
 
 				// These hold input data that's required for the frustum culling pass.
 				// They're prepared by `FrustumCulling` pass once at the start of the frame, no need to modify them.
@@ -67,9 +74,8 @@ namespace Eagle
 
 		Ref<Buffer> InstanceBuffer;
 
-		// This one contains unculled instances.
-		// Can be used to render meshes in shadow passes in a single CPU draw call
-		Ref<Buffer> UnculledInstanceBuffer;
+		// Instances of shadow casters culled for each view. Draw calls of `ShadowResult` already point at their view's region.
+		Ref<Buffer> ShadowInstanceBuffer;
 
 		void Init(bool bSkeletalMeshes)
 		{
@@ -78,26 +84,31 @@ namespace Eagle
 		}
 	};
 
-	// Performs frustum culling of static/skeletal meshes. By default, it uses the main camera's frustum.
-	// In order to run it with a custom frustum, call a separate "Run()" function
+	// Performs frustum culling of static/skeletal meshes against the main camera's frustum.
+	// Shadow casters can be culled against lights by calling `CullShadowCasters()`
 	class FrustumCullingTask : public RendererTask
 	{
 	public:
 		FrustumCullingTask(SceneRenderer& renderer);
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
 
-		// Culled for the main camera
+		// Culls shadow casting static/skeletal meshes against each of `views`. Results are stored in `ShadowResult` & `ShadowInstanceBuffer` of the culled meshes,
+		// where the index of a view in `views` is its index in the results.
+		// It reuses the data prepared by `RecordCommandBuffer()`, so it must be called after it within the same frame.
+		void CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views);
+
+		// `Result` is culled for the main camera. `ShadowResult` is culled for the views passed to `CullShadowCasters()`
 		const FrustumCulledMeshes& GetCulledStaticMeshes() const { return m_CulledStaticMeshes; }
 		const FrustumCulledMeshes& GetCulledSkeletalMeshes() const { return m_CulledSkeletalMeshes; }
-
-	private:
-		void CullStaticMeshes(const Ref<CommandBuffer>& cmd);
-		void CullSkeletalMeshes(const Ref<CommandBuffer>& cmd);
 
 	private:
 		FrustumCulledMeshes m_CulledStaticMeshes;
 		FrustumCulledMeshes m_CulledSkeletalMeshes;
 		Ref<PipelineCompute> m_StaticFrustumCulling;
 		Ref<PipelineCompute> m_SkeletalFrustumCulling;
+		Ref<PipelineCompute> m_StaticShadowCulling;
+		Ref<PipelineCompute> m_SkeletalShadowCulling;
+		Ref<Buffer> m_ShadowCullingViewsBuffer;
+		uint64_t m_PreparedFrame = UINT64_MAX;
 	};
 }

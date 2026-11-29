@@ -6,6 +6,28 @@
 
 namespace Eagle
 {
+    // Temporary data to be reused between calls to avoid reallocations
+    struct DescriptorWritesData
+    {
+        std::vector<VkDescriptorBufferInfo> Buffers;
+        std::vector<VkBufferView> BufferViews;
+        std::vector<VkDescriptorImageInfo> Images;
+        std::vector<VkWriteDescriptorSet> WriteDescriptorSets;
+        ankerl::unordered_dense::map<void*, bool> ImageBindingsUnique;
+        ankerl::unordered_dense::map<void*, VkDescriptorType> ImageBindingsTypes;
+
+        void Clear()
+        {
+            Buffers.clear();
+            BufferViews.clear();
+            Images.clear();
+            WriteDescriptorSets.clear();
+            ImageBindingsUnique.clear();
+            ImageBindingsTypes.clear();
+        }
+    };
+    static thread_local DescriptorWritesData s_DescriptorWritesData;
+
 //-------------------
 // DESCRIPTOR MANAGER
 //-------------------
@@ -65,10 +87,13 @@ namespace Eagle
 
     void VulkanDescriptorManager::WriteDescriptors(const Ref<Pipeline>& pipeline, const std::vector<DescriptorWriteData>& writeDatas)
     {
-        std::vector<VkDescriptorBufferInfo> buffers;
-        std::vector<VkBufferView> bufferViews;
-        std::vector<VkDescriptorImageInfo> images;
-        std::vector<VkWriteDescriptorSet> vkWriteDescriptorSets;
+        DescriptorWritesData& scratch = s_DescriptorWritesData;
+        scratch.Clear();
+
+        auto& buffers = scratch.Buffers;
+        auto& bufferViews = scratch.BufferViews;
+        auto& images = scratch.Images;
+        auto& vkWriteDescriptorSets = scratch.WriteDescriptorSets;
         size_t buffersInfoCount = 0;
         size_t imagesInfoCount = 0;
         Ref<VulkanPipeline> vulkanPipeline = Cast<VulkanPipeline>(pipeline);
@@ -77,8 +102,8 @@ namespace Eagle
         // Used to detect if the same image is used but with a different layout
         // In that case, layout should be VK_IMAGE_LAYOUT_GENERAL.
         // Bool here means `IsUnique` so if it's false, use VK_IMAGE_LAYOUT_GENERAL
-        ankerl::unordered_dense::map<void*, bool> imageBindingsUnique;
-        ankerl::unordered_dense::map<void*, VkDescriptorType> imageBindingsTypes;
+        auto& imageBindingsUnique = scratch.ImageBindingsUnique;
+        auto& imageBindingsTypes = scratch.ImageBindingsTypes;
 
         for (auto& writeData : writeDatas)
         {

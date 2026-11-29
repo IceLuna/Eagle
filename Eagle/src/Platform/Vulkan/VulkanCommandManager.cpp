@@ -248,15 +248,10 @@ namespace Eagle
 		vkCmdDispatchIndirect(m_CommandBuffer, (VkBuffer)args->GetHandle(), offset);
 	}
 
-	void VulkanCommandBuffer::BeginGraphics(const Ref<PipelineGraphics>& pipeline)
+	const std::vector<VkClearValue>& VulkanCommandBuffer::GatherClearValues(const PipelineGraphicsState& state)
 	{
-		Ref<VulkanPipelineGraphics> vulkanPipeline = Cast<VulkanPipelineGraphics>(pipeline);
-		const auto& state = pipeline->GetState();
-		m_CurrentGraphicsPipeline = vulkanPipeline;
-		m_CurrentFramebuffer.reset();
-
-		size_t usedResolveAttachmentsCount = std::count_if(state.ResolveAttachments.begin(), state.ResolveAttachments.end(), [](const auto& attachment) { return attachment.Image; });
-		std::vector<VkClearValue> clearValues(state.ColorAttachments.size() + usedResolveAttachmentsCount);
+		const size_t usedResolveAttachmentsCount = std::count_if(state.ResolveAttachments.begin(), state.ResolveAttachments.end(), [](const auto& attachment) { return attachment.Image; });
+		m_ClearValues.assign(state.ColorAttachments.size() + usedResolveAttachmentsCount, VkClearValue{});
 		size_t i = 0;
 		for (auto& attachment : state.ColorAttachments)
 		{
@@ -264,7 +259,7 @@ namespace Eagle
 			if (attachment.ClearOperation == ClearOperation::Clear)
 			{
 				memcpy(&clearValue, &attachment.ClearColor, sizeof(clearValue));
-				clearValues[i] = clearValue;
+				m_ClearValues[i] = clearValue;
 			}
 			++i;
 		}
@@ -275,8 +270,20 @@ namespace Eagle
 			if (state.DepthStencilAttachment.ClearOperation == ClearOperation::Clear)
 				clearValue.depthStencil = { state.DepthStencilAttachment.DepthClearValue, state.DepthStencilAttachment.StencilClearValue };
 
-			clearValues.push_back(clearValue);
+			m_ClearValues.push_back(clearValue);
 		}
+
+		return m_ClearValues;
+	}
+
+	void VulkanCommandBuffer::BeginGraphics(const Ref<PipelineGraphics>& pipeline)
+	{
+		Ref<VulkanPipelineGraphics> vulkanPipeline = Cast<VulkanPipelineGraphics>(pipeline);
+		const auto& state = pipeline->GetState();
+		m_CurrentGraphicsPipeline = vulkanPipeline;
+		m_CurrentFramebuffer.reset();
+
+		const std::vector<VkClearValue>& clearValues = GatherClearValues(state);
 
 		VkRenderPassBeginInfo beginInfo{};
 		beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -313,28 +320,7 @@ namespace Eagle
 
 		const auto& state = pipeline->GetState();
 
-		size_t usedResolveAttachmentsCount = std::count_if(state.ResolveAttachments.begin(), state.ResolveAttachments.end(), [](const auto& attachment) { return attachment.Image; });
-		std::vector<VkClearValue> clearValues(state.ColorAttachments.size() + usedResolveAttachmentsCount);
-		size_t i = 0;
-		for (auto& attachment : state.ColorAttachments)
-		{
-			VkClearValue clearValue{};
-			if (attachment.ClearOperation == ClearOperation::Clear)
-			{
-				memcpy(&clearValue, &attachment.ClearColor, sizeof(clearValue));
-				clearValues[i] = clearValue;
-			}
-			++i;
-		}
-
-		if (state.DepthStencilAttachment.Image)
-		{
-			VkClearValue clearValue{};
-			if (state.DepthStencilAttachment.ClearOperation == ClearOperation::Clear)
-				clearValue.depthStencil = { state.DepthStencilAttachment.DepthClearValue, state.DepthStencilAttachment.StencilClearValue };
-
-			clearValues.push_back(clearValue);
-		}
+		const std::vector<VkClearValue>& clearValues = GatherClearValues(state);
 
 		glm::uvec2 size = framebuffer->GetSize();
 		VkRenderPassBeginInfo beginInfo{};
@@ -580,7 +566,7 @@ namespace Eagle
 
 	void VulkanCommandBuffer::ExecuteSecondary(const Ref<CommandBuffer>& secondaryCmd)
 	{
-		EG_ASSERT(!secondaryCmd->IsSecondary(), "Must be secondary command buffer");
+		EG_ASSERT(secondaryCmd->IsSecondary(), "Must be secondary command buffer");
 
 		VkCommandBuffer vkSecondaryCmd = (VkCommandBuffer)secondaryCmd->GetHandle();
 		vkCmdExecuteCommands(m_CommandBuffer, 1, &vkSecondaryCmd);
@@ -1192,53 +1178,33 @@ namespace Eagle
 
 	void VulkanCommandBuffer::CommitDescriptors(Ref<Pipeline>& pipeline, VkPipelineBindPoint bindPoint)
 	{
-		struct SetData
-		{
-			const DescriptorSet* DescriptorSet = nullptr;
-			DescriptorSetData* Data = nullptr;
-			uint32_t Set;
-		};
-
 		auto& descriptorSetsData = pipeline->GetDescriptorSetsData();
-		std::vector<SetData> dirtyDatas;
-		dirtyDatas.reserve(descriptorSetsData.size());
-		for (auto& it : descriptorSetsData)
-		{
-			if (it.second.IsDirty())
-				dirtyDatas.push_back({ nullptr, &it.second, it.first });
-		}
-
-		const size_t dirtyDataCount = dirtyDatas.size();
-		std::vector<DescriptorWriteData> writeDatas;
-		writeDatas.reserve(dirtyDataCount);
-
-		// Populating writeData. Allocating DescriptorSet if neccessary
 		auto& descriptorSets = pipeline->GetDescriptorSets();
-		for (size_t i = 0; i < dirtyDataCount; ++i)
-		{
-			uint32_t set = dirtyDatas[i].Set;
-			const DescriptorSet* currentDescriptorSet = dirtyDatas[i].DescriptorSet;
 
-			if (currentDescriptorSet == nullptr)
-			{
-				auto it = descriptorSets.find(set);
-				if (it == descriptorSets.end())
-					currentDescriptorSet = pipeline->AllocateDescriptorSet(set).get();
-				else
-					currentDescriptorSet = it->second.get();
-			}
+		m_WriteDatas.clear();
+		for (auto& [set, setData] : descriptorSetsData)
+		{
+			if (!setData.IsDirty())
+				continue; 
+
+			const DescriptorSet* currentDescriptorSet = nullptr;
+
+			auto it = descriptorSets.find(set);
+			if (it == descriptorSets.end())
+				currentDescriptorSet = pipeline->AllocateDescriptorSet(set).get();
+			else
+				currentDescriptorSet = it->second.get();
 
 			EG_CORE_ASSERT(currentDescriptorSet);
-			writeDatas.push_back({ currentDescriptorSet, dirtyDatas[i].Data });
+			m_WriteDatas.push_back({ currentDescriptorSet, &setData });
 		}
 
-		if (dirtyDataCount)
-			DescriptorManager::WriteDescriptors(pipeline, writeDatas);
+		if (!m_WriteDatas.empty())
+			DescriptorManager::WriteDescriptors(pipeline, m_WriteDatas);
 
 		VkPipelineLayout vkPipelineLayout = (VkPipelineLayout)pipeline->GetPipelineLayoutHandle();
-		for (auto& it : descriptorSetsData)
+		for (auto& [set, _] : descriptorSetsData)
 		{
-			uint32_t set = it.first;
 			auto it = descriptorSets.find(set);
 			EG_CORE_ASSERT(it != descriptorSets.end());
 

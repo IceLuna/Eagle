@@ -67,6 +67,7 @@ namespace Eagle
 		void HandlePointLightResources(const Ref<CommandBuffer>& cmd);
 		void HandleSpotLightResources(const Ref<CommandBuffer>& cmd);
 		void HandleDirectionalLightResources(const Ref<CommandBuffer>& cmd);
+		void CullShadowCasters(const Ref<CommandBuffer>& cmd);
 		void ClearShadowMaps(const Ref<CommandBuffer>& cmd);
 		void PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd);
 
@@ -100,6 +101,11 @@ namespace Eagle
 
 		std::vector<size_t> m_PointLightIndices;
 		std::vector<size_t> m_SpotLightIndices;
+
+		ScopedDataBuffer m_ShadowCullingViews; // Replaces `std::vector<ShadowCullingView>` to avoid exposing `ShadowCullingView`
+		uint32_t m_DirLightFirstCullingView = 0;
+		uint32_t m_SpotLightsFirstCullingView = 0;
+		uint32_t m_PointLightsFirstCullingView = 0;
 
 		Ref<Sampler> m_PCFSampler;
 		Ref<Sampler> m_PointSampler;

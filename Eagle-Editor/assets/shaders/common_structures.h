@@ -171,6 +171,21 @@ struct SpotLight
 	uint ShadowMapIndex;
 };
 
+struct ShadowCullingView
+{
+	vec4 Planes[6]; // World space. xyz - normal, w - distance
+	vec4 Sphere;    // World space. xyz - center, w - radius
+	uint Type;      // EG_SHADOW_CULLING_VIEW_*
+	uint Padding0;
+	uint Padding1;
+	uint Padding2;
+
+#ifdef __cplusplus
+	static ShadowCullingView FromViewProjection(const glm::mat4& viewProj);
+	static ShadowCullingView FromSphere(const glm::vec3& center, float radius);
+#endif
+};
+
 #ifndef __cplusplus
 
 uint Material_GetIndex(uint packed, uint mask, uint offset, out bool bRawValue)

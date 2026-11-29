@@ -3,6 +3,8 @@
 
 #extension GL_KHR_shader_subgroup_ballot : enable
 
+#include "common_structures.h"
+
 // For each component of v, returns -1 if the component is < 0, else 1
 vec2 sign_not_zero(vec2 v)
 {
@@ -616,6 +618,38 @@ vec4 UI2D_GetClipPosition(vec2 viewportSize, float uiScale, vec2 anchor, vec2 of
 {
     const vec2 pixel = anchor * viewportSize + uiScale * (offset + Rotate2D(position, rotation));
     return vec4(pixel / viewportSize * 2.0 - 1.0, 0.0, 1.0);
+}
+
+bool IsShadowCasterVisible(ShadowCullingView view, mat4 model, vec3 aabbMin, vec3 aabbMax)
+{
+    const vec3 localCenter = (aabbMin + aabbMax) * 0.5f;
+    const vec3 localExtents = (aabbMax - aabbMin) * 0.5f;
+    const vec3 worldCenter = (model * vec4(localCenter, 1.f)).xyz;
+
+    const vec3 axisX = model[0].xyz * localExtents.x;
+    const vec3 axisY = model[1].xyz * localExtents.y;
+    const vec3 axisZ = model[2].xyz * localExtents.z;
+
+    if (view.Type == EG_SHADOW_CULLING_VIEW_SPHERE)
+    {
+        // Sphere vs world space AABB that encloses the box
+        const vec3 worldExtents = abs(axisX) + abs(axisY) + abs(axisZ);
+        const vec3 delta = max(abs(view.Sphere.xyz - worldCenter) - worldExtents, vec3(0.f));
+        return dot(delta, delta) <= (view.Sphere.w * view.Sphere.w);
+    }
+
+    for (uint i = 0; i < 6; ++i)
+    {
+        const vec4 plane = view.Planes[i];
+        // Projection of the box's half-size onto the plane's normal
+        const float radius = abs(dot(plane.xyz, axisX)) + abs(dot(plane.xyz, axisY)) + abs(dot(plane.xyz, axisZ));
+        const float distance = dot(plane.xyz, worldCenter) + plane.w;
+        if (distance < -radius)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 #endif

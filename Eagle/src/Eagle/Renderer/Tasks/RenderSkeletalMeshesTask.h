@@ -38,8 +38,8 @@ namespace Eagle
 		
 		static void DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
 			MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData = nullptr);
-		static void DrawUnculledShadowCasters(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-			MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData = nullptr, const Ref<Framebuffer>& framebuffer = nullptr, CullMode singleSidedCullMode = CullMode::Front);
+		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+			MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData = nullptr, const Ref<Framebuffer>& framebuffer = nullptr, CullMode singleSidedCullMode = CullMode::Front);
 
 		inline static const std::vector<PipelineGraphicsState::VertexInputAttribute> PerInstanceAttribs = { { 6u } }; // Locations of Per-Instance data in shader
 

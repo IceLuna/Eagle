@@ -8,8 +8,80 @@
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
 
+#include "../../Eagle-Editor/assets/shaders/common_structures.h"
+
+// `ShadowCullingView` is defined in `common_structures.h`, so it must be in the global space
+ShadowCullingView ShadowCullingView::FromViewProjection(const glm::mat4& viewProj)
+{
+	// Planes of Vulkan's clip volume (Gribb & Hartmann): -w <= x <= w, -w <= y <= w, 0 <= z <= w.
+	const glm::mat4 rows = glm::transpose(viewProj);
+
+	ShadowCullingView view{};
+	view.Type = EG_SHADOW_CULLING_VIEW_FRUSTUM;
+	view.Planes[0] = rows[3] + rows[0]; // x >= -w
+	view.Planes[1] = rows[3] - rows[0]; // x <= w
+	view.Planes[2] = rows[3] + rows[1]; // y >= -w
+	view.Planes[3] = rows[3] - rows[1]; // y <= w
+	view.Planes[4] = rows[2];           // z >= 0
+	view.Planes[5] = rows[3] - rows[2]; // z <= w
+	return view;
+}
+
+ShadowCullingView ShadowCullingView::FromSphere(const glm::vec3& center, float radius)
+{
+	ShadowCullingView view{};
+	view.Type = EG_SHADOW_CULLING_VIEW_SPHERE;
+	view.Sphere = glm::vec4(center, radius);
+	return view;
+}
+
 namespace Eagle
 {
+	struct CullContext
+	{
+		const Ref<CommandBuffer>& Cmd;
+		const Ref<PipelineCompute>& Pipeline;
+		const CullingFrustumData& Frustum; // Camera frustum. Not used when culling shadow casters
+		RenderStats& Stats;
+
+		const Ref<Buffer>& Transforms;
+		const Ref<Buffer>& SourceInstances;
+		uint32_t NumSourceInstances;
+		const Ref<Buffer>& SkinnedAABBs; // Only used for skeletal meshes
+		const MeshesDrawLists& DrawLists;
+		bool bSkeletal;
+
+		FrustumCulledMeshes& Output;
+	};
+
+	struct CullTarget
+	{
+		FrustumCullingResult& Result;
+		const Ref<Buffer>& Instances;
+		const Ref<Buffer>* Views = nullptr; // Only for shadow culling
+		uint32_t NumViews = 1;              // Each view has its own region in `Result` & `Instances`
+	};
+
+	struct CameraCullingPushData
+	{
+		glm::mat4 View = glm::mat4(1);
+		CullingFrustum Frustum;
+		uint32_t NumMeshes = 0;
+		uint32_t MeshOffset = 0;
+		uint32_t MaxDrawCalls = 0;
+	};
+	static_assert(sizeof(CameraCullingPushData) <= 128);
+
+	struct ShadowCullingPushData
+	{
+		uint32_t NumMeshes = 0;
+		uint32_t MeshOffset = 0;
+		uint32_t MaxDrawCalls = 0;
+		uint32_t InstancesPerView = 0;
+		uint32_t ViewOffset = 0;
+	};
+	static_assert(sizeof(ShadowCullingPushData) <= 128);
+
 	static void EnsureSize(const Ref<Buffer>& buffer, size_t required)
 	{
 		if (buffer->GetSize() < required)
@@ -72,23 +144,74 @@ namespace Eagle
 			Upload(cmd, data.SkeletalPushDatasBuffer, data.SkeletalPushDatas);
 	}
 
-	struct CullContext
+	static CullContext MakeStaticMeshesContext(const Ref<CommandBuffer>& cmd, const Ref<PipelineCompute>& pipeline, SceneRenderer& renderer, FrustumCulledMeshes& output)
 	{
-		const Ref<CommandBuffer>& Cmd;
-		const Ref<PipelineCompute>& Pipeline;
-		const CullingFrustumData& Frustum;
-		RenderStats& Stats;
+		static Ref<Buffer> s_NullBuffer;
+		const auto& meshes = renderer.GetStaticMeshesBuffers();
 
-		const Ref<Buffer>& Transforms;
-		const Ref<Buffer>& SourceInstances;
-		const Ref<Buffer>& SkinnedAABBs; // Only used for skeletal meshes
-		const MeshesDrawLists& DrawLists;
-		bool bSkeletal;
+		return CullContext{
+			.Cmd = cmd,
+			.Pipeline = pipeline,
+			.Frustum = renderer.GetCullingFrustumData(),
+			.Stats = renderer.GetStats(),
+			.Transforms = renderer.GetMeshTransformsBuffer(),
+			.SourceInstances = meshes.InstanceBuffer,
+			.NumSourceInstances = (uint32_t)meshes.InstanceVertices.size(),
+			.SkinnedAABBs = s_NullBuffer,
+			.DrawLists = renderer.GetStaticMeshesDrawData(),
+			.bSkeletal = false,
+			.Output = output,
+		};
+	}
 
-		FrustumCulledMeshes& Output;
-	};
+	static CullContext MakeSkeletalMeshesContext(const Ref<CommandBuffer>& cmd, const Ref<PipelineCompute>& pipeline, SceneRenderer& renderer, FrustumCulledMeshes& output)
+	{
+		const auto& meshes = renderer.GetSkeletalMeshesBuffers();
 
-	static void Cull_Internal(const CullContext& ctx, FrustumCulledMeshes::PerSideData::Data& data, uint32_t maxDrawCalls)
+		return CullContext{
+			.Cmd = cmd,
+			.Pipeline = pipeline,
+			.Frustum = renderer.GetCullingFrustumData(),
+			.Stats = renderer.GetStats(),
+			.Transforms = renderer.GetSkeletalMeshTransformsBuffer(),
+			.SourceInstances = meshes.InstanceBuffer,
+			.NumSourceInstances = (uint32_t)meshes.InstanceVertices.size(),
+			.SkinnedAABBs = renderer.GetSkinnedAABBs(),
+			.DrawLists = renderer.GetSkeletalMeshesDrawData(),
+			.bSkeletal = true,
+			.Output = output,
+		};
+	}
+
+	template<typename PushDataType>
+	static void DispatchCulling(const CullContext& ctx, uint32_t numMeshes, uint32_t numViews, PushDataType& pushData)
+	{
+		constexpr uint32_t maxMeshesPerDispatch = 1024u;
+		constexpr uint32_t maxViewsPerDispatch = 65535u; // The minimum `maxComputeWorkGroupCount[1]` guaranteed by Vulkan
+
+		// Only shadow culling has multiple views. The camera culling shader doesn't have a view offset
+		constexpr bool bHasViewOffset = requires(PushDataType data) { data.ViewOffset; };
+		EG_CORE_ASSERT(bHasViewOffset || numViews == 1);
+
+		// One group handles one mesh, so that all instances are processed in parallel. Reduces wave divergence
+		const uint32_t meshesPerBatch = glm::min(numMeshes, maxMeshesPerDispatch);
+		for (uint32_t viewOffset = 0; viewOffset < numViews; viewOffset += maxViewsPerDispatch)
+		{
+			const uint32_t viewsPerBatch = glm::min(numViews - viewOffset, maxViewsPerDispatch);
+			if constexpr (bHasViewOffset)
+				pushData.ViewOffset = viewOffset;
+
+			for (uint32_t meshOffset = 0; meshOffset < numMeshes; meshOffset += meshesPerBatch)
+			{
+				pushData.MeshOffset = meshOffset;
+				ctx.Cmd->Dispatch(ctx.Pipeline, glm::uvec3(meshesPerBatch, viewsPerBatch, 1), &pushData);
+				ctx.Stats.Dispatches++;
+			}
+		}
+	}
+
+	template<typename PushDataType>
+	static void Cull_Internal(const CullContext& ctx, FrustumCulledMeshes::PerSideData::Data& data, const CullTarget& target, uint32_t maxDrawCalls, PushDataType pushData)
 	{
 		const uint32_t numMeshes = data.GetNumMeshes();
 		if (numMeshes == 0)
@@ -96,94 +219,58 @@ namespace Eagle
 
 		const auto& cmd = ctx.Cmd;
 		const auto& pipeline = ctx.Pipeline;
-		FrustumCullingResult* result = &data.Result;
+		FrustumCullingResult& result = target.Result;
 
-		const size_t requiredMem = maxDrawCalls * sizeof(DrawIndexedIndirectCommand);
-		EnsureSize(result->IndirectArgsBuffer, requiredMem);
-		EnsureSize(result->UnculledShadowCastersIndirectArgsBuffer, requiredMem);
-		result->MaxDrawCalls = maxDrawCalls;
+		EnsureSize(result.IndirectArgsBuffer, size_t(target.NumViews) * maxDrawCalls * sizeof(DrawIndexedIndirectCommand));
+		EnsureSize(result.DrawCountBuffer, size_t(target.NumViews) * sizeof(uint32_t));
+		result.MaxDrawCalls = maxDrawCalls;
 
 		pipeline->SetBuffer(data.MeshDatasBuffer, 0, 0);
 		pipeline->SetBuffer(data.MeshMaterialsDatasBuffer, 0, 1);
 		pipeline->SetBuffer(ctx.SourceInstances, 0, 2);
 		pipeline->SetBuffer(ctx.Transforms, 0, 3);
-		pipeline->SetBuffer(ctx.Output.InstanceBuffer, 0, 4);
-		pipeline->SetBuffer(ctx.Output.UnculledInstanceBuffer, 0, 5);
-		pipeline->SetBuffer(result->IndirectArgsBuffer, 0, 6);
-		pipeline->SetBuffer(result->DrawCountBuffer, 0, 7);
-		pipeline->SetBuffer(result->UnculledShadowCastersIndirectArgsBuffer, 0, 8);
-		pipeline->SetBuffer(result->UnculledShadowCastersDrawCountBuffer, 0, 9);
+		pipeline->SetBuffer(target.Instances, 0, 4);
+		pipeline->SetBuffer(result.IndirectArgsBuffer, 0, 5);
+		pipeline->SetBuffer(result.DrawCountBuffer, 0, 6);
 
 		if (ctx.bSkeletal)
 		{
-			pipeline->SetBuffer(data.SkeletalPushDatasBuffer, 0, 10);
-			pipeline->SetBuffer(ctx.SkinnedAABBs, 0, 11);
+			pipeline->SetBuffer(data.SkeletalPushDatasBuffer, 0, 7);
+			pipeline->SetBuffer(ctx.SkinnedAABBs, 0, 8);
 		}
+		if (target.Views)
+			pipeline->SetBuffer(*target.Views, 0, 9);
 
-		cmd->FillBuffer(result->DrawCountBuffer, 0);
-		cmd->FillBuffer(result->UnculledShadowCastersDrawCountBuffer, 0);
-		cmd->TransitionLayout(result->IndirectArgsBuffer, result->IndirectArgsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
-		cmd->TransitionLayout(result->UnculledShadowCastersIndirectArgsBuffer, result->UnculledShadowCastersIndirectArgsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
-		cmd->TransitionLayout(result->DrawCountBuffer, result->DrawCountBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
-		cmd->TransitionLayout(result->UnculledShadowCastersDrawCountBuffer, result->UnculledShadowCastersDrawCountBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+		cmd->FillBuffer(result.DrawCountBuffer, 0);
+		cmd->TransitionLayout(result.IndirectArgsBuffer, result.IndirectArgsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+		cmd->TransitionLayout(result.DrawCountBuffer, result.DrawCountBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
 
-		{
-			struct CullingPushData
-			{
-				glm::mat4 View = glm::mat4(1);
-				CullingFrustum Frustum;
-				uint32_t NumMeshes = 0;
-				uint32_t MeshOffset = 0;
-				uint32_t MaxDrawCalls = 0;
-			};
-			static_assert(sizeof(CullingPushData) <= 128);
+		pushData.NumMeshes = numMeshes;
+		pushData.MaxDrawCalls = maxDrawCalls;
+		DispatchCulling(ctx, numMeshes, target.NumViews, pushData);
 
-			const auto& cullingData = ctx.Frustum;
-			CullingPushData pushData{};
-			pushData.View = cullingData.View;
-			pushData.Frustum = cullingData.Frustum;
-			pushData.NumMeshes = numMeshes;
-			pushData.MaxDrawCalls = maxDrawCalls;
+		// Required, otherwise we won't be able to cull again with different buffers
+		// Because it would cause old descriptors to be overwritten while in use. So we reset them.
+		// TODO: Fix when manual descriptors system is implemented
+		pipeline->ResetDescriptors();
 
-			// One group handles one mesh, so that all instances are processed in parallel. Reduces wave divergence
-			const uint32_t meshesPerBatch = glm::min(numMeshes, 1024u);
-			const uint32_t numBatches = ((numMeshes - 1) / meshesPerBatch) + 1;
-
-			uint32_t meshOffset = 0;
-			for (uint32_t i = 0; i < numBatches; ++i)
-			{
-				pushData.MeshOffset = meshOffset;
-				cmd->Dispatch(pipeline, glm::uvec3(meshesPerBatch, 1, 1), &pushData);
-				ctx.Stats.Dispatches++;
-
-				meshOffset += meshesPerBatch;
-			}
-
-			// Required, otherwise we won't be able to cull again with different buffers
-			// Because it would cause old descriptors to be overwritten while in use. So we reset them.
-			// TODO: Fix when manual descriptors system is implemented
-			pipeline->ResetDescriptors();
-		}
-
-		cmd->TransitionLayout(result->IndirectArgsBuffer, result->IndirectArgsBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
-		cmd->TransitionLayout(result->UnculledShadowCastersIndirectArgsBuffer, result->UnculledShadowCastersIndirectArgsBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
-		cmd->TransitionLayout(result->DrawCountBuffer, result->DrawCountBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
-		cmd->TransitionLayout(result->UnculledShadowCastersDrawCountBuffer, result->UnculledShadowCastersDrawCountBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
+		cmd->TransitionLayout(result.IndirectArgsBuffer, result.IndirectArgsBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
+		cmd->TransitionLayout(result.DrawCountBuffer, result.DrawCountBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
 	}
 
-	static void HandleInstanceBufferAllocation(Ref<Buffer>& buffer, const Ref<Buffer>& srcBuffer)
+	static void HandleInstanceBufferAllocation(Ref<Buffer>& buffer, size_t requiredSize)
 	{
 		if (!buffer)
 		{
 			BufferSpecifications specs{};
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::VertexBuffer;
-			specs.Size = srcBuffer->GetSize();
+			specs.Size = requiredSize;
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			buffer = Buffer::Create(specs, "FrustumCulling_CulledInstanceBuffer");
 		}
 		else
 		{
-			EnsureSize(buffer, srcBuffer->GetSize());
+			EnsureSize(buffer, requiredSize);
 		}
 	}
 
@@ -194,20 +281,21 @@ namespace Eagle
 		const auto& drawData = ctx.DrawLists;
 		FrustumCulledMeshes* output = &ctx.Output;
 
-		HandleInstanceBufferAllocation(output->InstanceBuffer, origInstanceBuffer);
-		HandleInstanceBufferAllocation(output->UnculledInstanceBuffer, origInstanceBuffer);
+		HandleInstanceBufferAllocation(output->InstanceBuffer, origInstanceBuffer->GetSize());
 
 		const BufferLayout origIvbLayout = origInstanceBuffer->GetLayout();
 		const BufferLayout ivbLayout = output->InstanceBuffer->GetLayout();
-		const BufferLayout unculledIvbLayout = output->UnculledInstanceBuffer->GetLayout();
 		cmd->TransitionLayout(origInstanceBuffer, origIvbLayout, BufferLayoutType::StorageBuffer);
 		cmd->TransitionLayout(output->InstanceBuffer, ivbLayout, BufferLayoutType::StorageBuffer);
-		cmd->TransitionLayout(output->UnculledInstanceBuffer, unculledIvbLayout, BufferLayoutType::StorageBuffer);
 
 		const std::pair<const MeshesDrawLists::SideDrawLists*, FrustumCulledMeshes::PerSideData*> sides[] = {
 			{ &drawData.SingleSided, &output->SingleSided },
 			{ &drawData.DoubleSided, &output->DoubleSided },
 		};
+
+		CameraCullingPushData pushData{};
+		pushData.View = ctx.Frustum.View;
+		pushData.Frustum = ctx.Frustum.Frustum;
 
 		for (auto [src, dst] : sides)
 		{
@@ -217,13 +305,50 @@ namespace Eagle
 				auto& datas = dst->BlendModes[uint32_t(blendMode)];
 
 				Prepare(cmd, meshes, ctx.bSkeletal, datas);
-				Cull_Internal(ctx, datas, meshes.DrawCallsCount);
+				Cull_Internal(ctx, datas, CullTarget{ .Result = datas.Result, .Instances = output->InstanceBuffer }, meshes.DrawCallsCount, pushData);
 			}
 		}
 
 		cmd->TransitionLayout(origInstanceBuffer, BufferLayoutType::StorageBuffer, origIvbLayout);
-		cmd->TransitionLayout(output->InstanceBuffer, BufferLayoutType::StorageBuffer, ivbLayout);
-		cmd->TransitionLayout(output->UnculledInstanceBuffer, BufferLayoutType::StorageBuffer, unculledIvbLayout);
+		// Static meshes read instances as per-instance vertex attributes. Skeletal meshes read them from a storage buffer in the vertex shader
+		cmd->TransitionLayout(output->InstanceBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex | BufferReadAccess::NonPixelShaderRead);
+	}
+
+	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, uint32_t numViews)
+	{
+		const auto& cmd = ctx.Cmd;
+		FrustumCulledMeshes& output = ctx.Output;
+
+		// The region of each view has to be able to hold all source instances
+		const uint32_t instancesPerView = ctx.NumSourceInstances;
+		if (numViews == 0 || instancesPerView == 0)
+			return;
+
+		const size_t totalInstances = size_t(numViews) * instancesPerView;
+		EG_CORE_ASSERT(totalInstances <= UINT32_MAX); // Most likely this is never gonna be hit but still, instances are indexed with uint in the shader
+
+		const size_t instanceSize = ctx.bSkeletal ? sizeof(SkeletalPerInstanceData) : sizeof(PerInstanceData);
+		HandleInstanceBufferAllocation(output.ShadowInstanceBuffer, totalInstances * instanceSize);
+
+		const BufferLayout origIvbLayout = ctx.SourceInstances->GetLayout();
+		cmd->TransitionLayout(ctx.SourceInstances, origIvbLayout, BufferLayoutType::StorageBuffer);
+		cmd->TransitionLayout(output.ShadowInstanceBuffer, output.ShadowInstanceBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+
+		ShadowCullingPushData pushData{};
+		pushData.InstancesPerView = instancesPerView;
+
+		for (FrustumCulledMeshes::PerSideData* side : { &output.SingleSided, &output.DoubleSided })
+		{
+			for (auto& data : side->BlendModes)
+			{
+				const CullTarget target{ .Result = data.ShadowResult, .Instances = output.ShadowInstanceBuffer, .Views = &viewsBuffer, .NumViews = numViews };
+				Cull_Internal(ctx, data, target, data.Result.MaxDrawCalls, pushData);
+			}
+		}
+
+		cmd->TransitionLayout(ctx.SourceInstances, BufferLayoutType::StorageBuffer, origIvbLayout);
+		// Static meshes read instances as per-instance vertex attributes. Skeletal meshes read them from a storage buffer in the vertex shader
+		cmd->TransitionLayout(output.ShadowInstanceBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex | BufferReadAccess::NonPixelShaderRead);
 	}
 
 	FrustumCullingTask::FrustumCullingTask(SceneRenderer& renderer)
@@ -235,6 +360,18 @@ namespace Eagle
 
 		state.ComputeShader = Shader::Create("frustum_culling.comp", ShaderType::Compute, { {"EG_SKELETAL", {}} });
 		m_SkeletalFrustumCulling = PipelineCompute::Create(state);
+
+		state.ComputeShader = Shader::Create("frustum_culling.comp", ShaderType::Compute, { {"EG_SHADOW_CULLING", {}} });
+		m_StaticShadowCulling = PipelineCompute::Create(state);
+
+		state.ComputeShader = Shader::Create("frustum_culling.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {"EG_SHADOW_CULLING", {}} });
+		m_SkeletalShadowCulling = PipelineCompute::Create(state);
+
+		BufferSpecifications viewsSpecs{};
+		viewsSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
+		viewsSpecs.Size = 16 * sizeof(ShadowCullingView);
+		viewsSpecs.Layout = BufferLayoutType::StorageBuffer;
+		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "FrustumCulling_ShadowCullingViews");
 
 		m_CulledStaticMeshes.Init(false);
 		m_CulledSkeletalMeshes.Init(true);
@@ -248,54 +385,48 @@ namespace Eagle
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Meshes. Static Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Meshes. Static Meshes");
-			CullStaticMeshes(cmd);
+			CullMeshes(MakeStaticMeshesContext(cmd, m_StaticFrustumCulling, m_Renderer, m_CulledStaticMeshes));
 		}
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Meshes. Skeletal Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Meshes. Skeletal Meshes");
-			CullSkeletalMeshes(cmd);
+			CullMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalFrustumCulling, m_Renderer, m_CulledSkeletalMeshes));
 		}
+
+		m_PreparedFrame = RenderManager::GetFrameNumber_RT();
 	}
 
-	void FrustumCullingTask::CullStaticMeshes(const Ref<CommandBuffer>& cmd)
+	void FrustumCullingTask::CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views)
 	{
-		static Ref<Buffer> s_NullBuffer;
+		EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters");
+		EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters");
 
-		const CullContext ctx{
-			.Cmd = cmd,
-			.Pipeline = m_StaticFrustumCulling,
-			.Frustum = m_Renderer.GetCullingFrustumData(),
-			.Stats = m_Renderer.GetStats(),
-			.Transforms = m_Renderer.GetMeshTransformsBuffer(),
-			.SourceInstances = m_Renderer.GetStaticMeshesBuffers().InstanceBuffer,
-			.SkinnedAABBs = s_NullBuffer,
-			.DrawLists = m_Renderer.GetStaticMeshesDrawData(),
-			.bSkeletal = false,
-			.Output = m_CulledStaticMeshes,
-		};
-		CullMeshes(ctx);
-	}
+		EG_CORE_ASSERT(m_PreparedFrame == RenderManager::GetFrameNumber_RT());
 
-	void FrustumCullingTask::CullSkeletalMeshes(const Ref<CommandBuffer>& cmd)
-	{
-		const CullContext ctx{
-			.Cmd = cmd,
-			.Pipeline = m_SkeletalFrustumCulling,
-			.Frustum = m_Renderer.GetCullingFrustumData(),
-			.Stats = m_Renderer.GetStats(),
-			.Transforms = m_Renderer.GetSkeletalMeshTransformsBuffer(),
-			.SourceInstances = m_Renderer.GetSkeletalMeshesBuffers().InstanceBuffer,
-			.SkinnedAABBs = m_Renderer.GetSkinnedAABBs(),
-			.DrawLists = m_Renderer.GetSkeletalMeshesDrawData(),
-			.bSkeletal = true,
-			.Output = m_CulledSkeletalMeshes,
-		};
-		CullMeshes(ctx);
+		const uint32_t numViews = (uint32_t)views.size();
+		if (numViews > 0)
+		{
+			const size_t viewsSize = views.size_bytes();
+			EnsureSize(m_ShadowCullingViewsBuffer, viewsSize);
+			cmd->Write(m_ShadowCullingViewsBuffer, views.data(), viewsSize, 0, m_ShadowCullingViewsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+		}
+
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Static Meshes");
+			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Static Meshes");
+			CullShadowCasterMeshes(MakeStaticMeshesContext(cmd, m_StaticShadowCulling, m_Renderer, m_CulledStaticMeshes), m_ShadowCullingViewsBuffer, numViews);
+		}
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Skeletal Meshes");
+			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Skeletal Meshes");
+			CullShadowCasterMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalShadowCulling, m_Renderer, m_CulledSkeletalMeshes), m_ShadowCullingViewsBuffer, numViews);
+		}
 	}
 
 	void FrustumCulledMeshes::PerSideData::Data::Init(bool bSkeletalMeshes)
 	{
 		Result.Init();
+		ShadowResult.Init();
 
 		constexpr uint32_t reserveCount = 100;
 
@@ -327,10 +458,8 @@ namespace Eagle
 		specs.Size = sizeof(uint32_t);
 		specs.Layout = BufferLayoutType::StorageBuffer;
 		DrawCountBuffer = Buffer::Create(specs, "FrustumCulling_DrawCount");
-		UnculledShadowCastersDrawCountBuffer = Buffer::Create(specs, "FrustumCulling_DrawCount_ShadowCasters");
 
 		specs.Size = 100 * sizeof(DrawIndexedIndirectCommand);
 		IndirectArgsBuffer = Buffer::Create(specs, "FrustumCulling_IndirectArgs");
-		UnculledShadowCastersIndirectArgsBuffer = Buffer::Create(specs, "FrustumCulling_IndirectArgs_ShadowCasters");
 	}
 }

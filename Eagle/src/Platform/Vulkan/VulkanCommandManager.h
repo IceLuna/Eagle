@@ -10,6 +10,8 @@ namespace Eagle
 	class VulkanCommandBuffer;
 	class VulkanPipelineGraphics;
 
+	struct PipelineGraphicsState;
+
 	class VulkanCommandManager : public CommandManager
 	{
 	public:
@@ -116,8 +118,11 @@ namespace Eagle
 
 	private:
 		void CommitDescriptors(Ref<Pipeline>& pipeline, VkPipelineBindPoint bindPoint);
+		const std::vector<VkClearValue>& GatherClearValues(const PipelineGraphicsState& state);
 
 	private:
+		std::vector<DescriptorWriteData> m_WriteDatas;
+		std::vector<VkClearValue> m_ClearValues;
 		std::unordered_set<StagingBuffer*> m_UsedStagingBuffers;
 		VkDevice m_Device = VK_NULL_HANDLE;
 		VkCommandPool m_CommandPool = VK_NULL_HANDLE;

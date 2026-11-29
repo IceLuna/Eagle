@@ -18,6 +18,7 @@
 #include "RenderSpritesTask.h"
 #include "RenderTextLitTask.h"
 #include "RenderTextUnlitTask.h"
+#include "FrustumCullingTask.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
@@ -169,6 +170,7 @@ namespace Eagle
 		HandlePointLightResources(cmd);
 		HandleSpotLightResources(cmd);
 		HandleDirectionalLightResources(cmd);
+		CullShadowCasters(cmd);
 
 		// Clears framebuffers if they weren't
 		// It's required so that shadowmaps don't have invalid values and shading translucent objects to work correctly
@@ -183,10 +185,10 @@ namespace Eagle
 		ShadowPassOpaqueLitTexts(cmd);
 		ShadowPassMaskedLitTexts(cmd);
 		ShadowPassUnlitTexts(cmd);
-		ShadowPassTranslucentUnlitTexts(cmd);
 		
 		if (bTranslucencyShadowsEnabled)
 		{
+			ShadowPassTranslucentUnlitTexts(cmd);
 			ShadowPassTranslucentMeshes(cmd);
 			ShadowPassTranslucentSkeletalMeshes(cmd);
 			ShadowPassTranslucentSprites(cmd);
@@ -440,15 +442,76 @@ namespace Eagle
 		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
 		{
 			CreateIfNeededDirectionalLightShadowMaps();
-			CreateIfNeededColoredDirectionalLightShadowMaps();
-			if (m_DLCFramebuffers.empty())
-				InitColoredDirectionalLightFramebuffers(m_DLCFramebuffers, m_TranslucentMDLPipeline);
+			if (bTranslucencyShadowsEnabled)
+			{
+				CreateIfNeededColoredDirectionalLightShadowMaps();
+				if (m_DLCFramebuffers.empty())
+					InitColoredDirectionalLightFramebuffers(m_DLCFramebuffers, m_TranslucentMDLPipeline);
+			}
 		}
 		else
 		{
 			FreeDirectionalLightShadowMaps();
 			FreeColoredDirectionalLightShadowMaps();
 		}
+	}
+
+	void ShadowPassTask::CullShadowCasters(const Ref<CommandBuffer>& cmd)
+	{
+		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass. Culling shadow casters");
+		EG_CPU_TIMING_SCOPED("Shadow pass. Culling shadow casters");
+
+		const auto& lightMatrices = m_Renderer.GetLightMatrices();
+
+
+		const auto& dirLight = m_Renderer.GetDirectionalLight();
+		const bool bHasDirLight = m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows();
+
+		size_t requiredCount = 0;
+		requiredCount += bHasDirLight ? EG_CASCADES_COUNT : 0;
+		requiredCount += m_SpotLightIndices.size();
+		requiredCount += m_PointLightIndices.size();
+
+		const size_t requiredSize = requiredCount * sizeof(ShadowCullingView);
+		if (m_ShadowCullingViews.Size() < requiredSize)
+			m_ShadowCullingViews.Resize((requiredSize * 12) / 10);
+
+		size_t size = 0;
+		auto addCullingView = [this, &size, &requiredCount](const ShadowCullingView& view)
+		{
+			if (size >= requiredCount)
+			{
+				EG_CORE_ASSERT(false);
+				return;
+			}
+
+			const size_t offset = size * sizeof(ShadowCullingView);
+			m_ShadowCullingViews.Read<ShadowCullingView>(offset) = view;
+			++size;
+		};
+
+		m_DirLightFirstCullingView = (uint32_t)size;
+		if (bHasDirLight)
+		{
+			for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
+				addCullingView(ShadowCullingView::FromViewProjection(lightMatrices[dirLight.ViewProjOffset + i]));
+		}
+
+		m_SpotLightsFirstCullingView = (uint32_t)size;
+		const auto& spotLights = m_Renderer.GetCulledSpotLights();
+		for (const size_t index : m_SpotLightIndices)
+			addCullingView(ShadowCullingView::FromViewProjection(lightMatrices[spotLights[index].ViewProjOffset]));
+
+		m_PointLightsFirstCullingView = (uint32_t)size;
+		const auto& pointLights = m_Renderer.GetCulledPointLights();
+		for (const size_t index : m_PointLightIndices)
+		{
+			const auto& pointLight = pointLights[index];
+			addCullingView(ShadowCullingView::FromSphere(pointLight.Position, pointLight.Radius));
+		}
+
+		std::span views = { (const ShadowCullingView*)m_ShadowCullingViews.Data(), size};
+		m_Renderer.GetFrustumCullingTask()->CullShadowCasters(cmd, views);
 	}
 
 	void ShadowPassTask::ClearShadowMaps(const Ref<CommandBuffer>& cmd)
@@ -480,10 +543,17 @@ namespace Eagle
 		{
 			for (const auto& sm : m_DLShadowMaps)
 				cmd->ClearDepthStencilImage(sm, depthClearValue, 0, sm->GetLayout(), ImageLayoutType::DepthStencilWrite);
-			for (const auto& sm : m_DLCShadowMaps)
-				cmd->ClearColorImage(sm, coloredClearValue, sm->GetLayout(), ImageLayoutType::RenderTarget);
-			for (const auto& sm : m_DLCDShadowMaps)
-				cmd->ClearColorImage(sm, depthClearValue4, sm->GetLayout(), ImageLayoutType::RenderTarget);
+
+			if (bTranslucencyShadowsEnabled)
+			{
+				for (const auto& sm : m_DLCShadowMaps)
+					cmd->ClearColorImage(sm, coloredClearValue, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			}
+			if (bUseVolumetricLights)
+			{
+				for (const auto& sm : m_DLCDShadowMaps)
+					cmd->ClearColorImage(sm, depthClearValue4, sm->GetLayout(), ImageLayoutType::RenderTarget);
+			}
 		}
 	}
 
@@ -614,7 +684,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &viewProj, m_DLFramebuffers[i]);
+				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
 			}
 		}
 
@@ -638,7 +708,7 @@ namespace Eagle
 						const auto& pointLight = pointLights[index];
 						EG_CORE_ASSERT(pointLight.ShadowMapIndex == i);
 
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &i, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -663,7 +733,7 @@ namespace Eagle
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
 						EG_CORE_ASSERT(spotLight.ShadowMapIndex == i);
 
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &viewProj, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
@@ -712,7 +782,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < framebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &viewProj, framebuffers[i]);
+				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_DirLightFirstCullingView + i, &viewProj, framebuffers[i]);
 			}
 		}
 
@@ -742,7 +812,7 @@ namespace Eagle
 
 					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
 					{
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &i, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -777,7 +847,7 @@ namespace Eagle
 						const size_t index = m_SpotLightIndices[i];
 						const auto& spotLight = spotLights[index];
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &viewProj, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
@@ -825,7 +895,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &viewProj, m_DLFramebuffers[i]);
+				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
 			}
 		}
 
@@ -855,7 +925,7 @@ namespace Eagle
 
 					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
 					{
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &i, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -889,7 +959,7 @@ namespace Eagle
 						const size_t index = m_SpotLightIndices[i];
 						const auto& spotLight = spotLights[index];
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &viewProj, framebuffers[i]);
+						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
@@ -899,7 +969,7 @@ namespace Eagle
 	void ShadowPassTask::ShadowPassOpaqueSkeletalMeshes(const Ref<CommandBuffer>& cmd)
 	{
 		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.UnculledInstanceBuffer;
+		const auto& ivb = meshes.ShadowInstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
 		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
@@ -926,7 +996,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &viewProj, m_DLFramebuffers[i]);
+				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
 			}
 		}
 
@@ -946,7 +1016,7 @@ namespace Eagle
 
 					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
 					{
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &i, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -970,7 +1040,7 @@ namespace Eagle
 						const size_t index = m_SpotLightIndices[i];
 						const auto& spotLight = spotLights[index];
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, &viewProj, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
@@ -980,7 +1050,7 @@ namespace Eagle
 	void ShadowPassTask::ShadowPassTranslucentSkeletalMeshes(const Ref<CommandBuffer>& cmd)
 	{
 		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.UnculledInstanceBuffer;
+		const auto& ivb = meshes.ShadowInstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
 		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
@@ -1021,7 +1091,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < framebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &viewProj, framebuffers[i]);
+				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_DirLightFirstCullingView + i, &viewProj, framebuffers[i]);
 			}
 		}
 
@@ -1052,7 +1122,7 @@ namespace Eagle
 
 					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
 					{
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &i, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -1088,7 +1158,7 @@ namespace Eagle
 						const size_t index = m_SpotLightIndices[i];
 						const auto& spotLight = spotLights[index];
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, &viewProj, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
@@ -1098,7 +1168,7 @@ namespace Eagle
 	void ShadowPassTask::ShadowPassMaskedSkeletalMeshes(const Ref<CommandBuffer>& cmd)
 	{
 		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.UnculledInstanceBuffer;
+		const auto& ivb = meshes.ShadowInstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
 		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
@@ -1139,7 +1209,7 @@ namespace Eagle
 			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
 			{
 				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &viewProj, m_DLFramebuffers[i]);
+				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
 			}
 		}
 
@@ -1171,7 +1241,7 @@ namespace Eagle
 
 					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
 					{
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &i, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
 					}
 				}
 			}
@@ -1206,7 +1276,7 @@ namespace Eagle
 						const size_t index = m_SpotLightIndices[i];
 						const auto& spotLight = spotLights[index];
 						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawUnculledShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, &viewProj, framebuffers[i]);
+						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
 					}
 				}
 			}
