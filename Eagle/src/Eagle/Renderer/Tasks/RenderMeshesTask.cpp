@@ -158,17 +158,13 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 	
-	void RenderMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-		MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData, const Ref<Framebuffer>& framebuffer, CullMode singleSidedCullMode)
+	void RenderMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+		MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData, CullMode singleSidedCullMode)
 	{
 		const auto& ivb = meshes.ShadowInstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(blendMode)];
 
-		if (framebuffer)
-			cmd->BeginGraphics(pipeline, framebuffer);
-		else
-			cmd->BeginGraphics(pipeline);
 		cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
 
 		if (singleSided.GetNumMeshes() > 0)
@@ -188,8 +184,6 @@ namespace Eagle
 				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex));
 			++stats.DrawCalls;
 		}
-
-		cmd->EndGraphics();
 	}
 
 	void RenderMeshesTask::RenderOpaque(const Ref<CommandBuffer>& cmd)

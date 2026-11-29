@@ -1001,10 +1001,10 @@ namespace Eagle
 	{
 		Ref<ImGuiLayer>& imguiLayer = Application::Get().GetImGuiLayer();
 
-		const Path gameExeFile = Application::GetCorePath() / "Eagle-Game.exe";
+		const Path gameExeFile = Application::GetCorePath() / EG_GAME_EXE_NAME;
 		if (!std::filesystem::exists(gameExeFile))
 		{
-			imguiLayer->AddMessage("Failed to build the game. Game executable is missing. Please, build the `Eagle-Game` project!");
+			imguiLayer->AddMessage("Failed to build the game. Game executable (" EG_GAME_EXE_NAME ") is missing. Please, build the `Eagle-Game` project in the same configuration as the editor!");
 			return;
 		}
 

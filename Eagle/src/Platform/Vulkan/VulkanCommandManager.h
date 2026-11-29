@@ -64,6 +64,7 @@ namespace Eagle
 
 		void BeginGraphics(const Ref<PipelineGraphics>& pipeline) override;
 		void BeginGraphics(const Ref<PipelineGraphics>& pipeline, const Ref<Framebuffer>& framebuffer) override;
+		void BindGraphicsPipeline(const Ref<PipelineGraphics>& pipeline) override;
 		void EndGraphics() override;
 		void Draw(uint32_t vertexCount, uint32_t firstVertex) override;
 		void DrawIndirect(const Ref<Buffer>& args, size_t offset, uint32_t drawCount, uint32_t stride) override;
@@ -84,6 +85,7 @@ namespace Eagle
 
 		void TransitionLayout(const Ref<Image>& image, ImageLayout oldLayout, ImageLayout newLayout) override;
 		void TransitionLayout(const Ref<Image>& image, const ImageView& imageView, ImageLayout oldLayout, ImageLayout newLayout) override;
+		void TransitionLayouts(std::span<const Ref<Image>> images, ImageLayout newLayout) override;
 		void ClearColorImage(const Ref<Image>& image, const glm::vec4& color, ImageLayout layout, ImageLayout newLayout) override;
 		void ClearDepthStencilImage(const Ref<Image>& image, float depthValue, uint32_t stencilValue, ImageLayout layout, ImageLayout newLayout) override;
 		void ClearRenderTargets(std::span<const RenderTargetClear> targets) override;
@@ -125,7 +127,7 @@ namespace Eagle
 		std::vector<DescriptorWriteData> m_WriteDatas;
 		std::vector<VkClearValue> m_ClearValues;
 		std::unordered_set<StagingBuffer*> m_UsedStagingBuffers;
-		std::vector<VkImageMemoryBarrier> m_ClearBarriers; // It's here to avoid reallocations
+		std::vector<VkImageMemoryBarrier> m_ImageBarriers; // It's here to avoid reallocations
 		VkDevice m_Device = VK_NULL_HANDLE;
 		VkCommandPool m_CommandPool = VK_NULL_HANDLE;
 		VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;

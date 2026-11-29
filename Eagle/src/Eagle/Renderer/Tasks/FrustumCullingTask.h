@@ -95,7 +95,8 @@ namespace Eagle
 		// Culls shadow casting static/skeletal meshes against each of `views`. Results are stored in `ShadowResult` & `ShadowInstanceBuffer` of the culled meshes,
 		// where the index of a view in `views` is its index in the results.
 		// It reuses the data prepared by `RecordCommandBuffer()`, so it must be called after it within the same frame.
-		void CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views);
+		// @bTranslucentCasters. If false, translucent meshes aren't culled. Used when translucent shadows are disabled
+		void CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views, bool bTranslucentCasters);
 
 		// `Result` is culled for the main camera. `ShadowResult` is culled for the views passed to `CullShadowCasters()`
 		const FrustumCulledMeshes& GetCulledStaticMeshes() const { return m_CulledStaticMeshes; }

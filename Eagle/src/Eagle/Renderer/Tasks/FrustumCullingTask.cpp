@@ -314,7 +314,7 @@ namespace Eagle
 		cmd->TransitionLayout(output->InstanceBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex | BufferReadAccess::NonPixelShaderRead);
 	}
 
-	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, uint32_t numViews)
+	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, uint32_t numViews, bool bTranslucentCasters)
 	{
 		const auto& cmd = ctx.Cmd;
 		FrustumCulledMeshes& output = ctx.Output;
@@ -339,8 +339,12 @@ namespace Eagle
 
 		for (FrustumCulledMeshes::PerSideData* side : { &output.SingleSided, &output.DoubleSided })
 		{
-			for (auto& data : side->BlendModes)
+			for (uint32_t blendMode = 0; blendMode < (uint32_t)side->BlendModes.size(); ++blendMode)
 			{
+				if (!bTranslucentCasters && blendMode == uint32_t(MaterialBlendMode::Translucent))
+					continue;
+
+				auto& data = side->BlendModes[blendMode];
 				const CullTarget target{ .Result = data.ShadowResult, .Instances = output.ShadowInstanceBuffer, .Views = &viewsBuffer, .NumViews = numViews };
 				Cull_Internal(ctx, data, target, data.Result.MaxDrawCalls, pushData);
 			}
@@ -396,7 +400,7 @@ namespace Eagle
 		m_PreparedFrame = RenderManager::GetFrameNumber_RT();
 	}
 
-	void FrustumCullingTask::CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views)
+	void FrustumCullingTask::CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views, bool bTranslucentCasters)
 	{
 		EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters");
 		EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters");
@@ -414,12 +418,12 @@ namespace Eagle
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Static Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Static Meshes");
-			CullShadowCasterMeshes(MakeStaticMeshesContext(cmd, m_StaticShadowCulling, m_Renderer, m_CulledStaticMeshes), m_ShadowCullingViewsBuffer, numViews);
+			CullShadowCasterMeshes(MakeStaticMeshesContext(cmd, m_StaticShadowCulling, m_Renderer, m_CulledStaticMeshes), m_ShadowCullingViewsBuffer, numViews, bTranslucentCasters);
 		}
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Skeletal Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Skeletal Meshes");
-			CullShadowCasterMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalShadowCulling, m_Renderer, m_CulledSkeletalMeshes), m_ShadowCullingViewsBuffer, numViews);
+			CullShadowCasterMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalShadowCulling, m_Renderer, m_CulledSkeletalMeshes), m_ShadowCullingViewsBuffer, numViews, bTranslucentCasters);
 		}
 	}
 

@@ -74,26 +74,43 @@ namespace Eagle
 		void HandleColoredPointLightShadowMaps();
 		void HandleColoredSpotLightShadowMaps();
 
-		void ShadowPassOpaqueMeshes(const Ref<CommandBuffer>& cmd);
-		void ShadowPassMaskedMeshes(const Ref<CommandBuffer>& cmd);
-		void ShadowPassTranslucentMeshes(const Ref<CommandBuffer>& cmd);
+		// Shadow pipelines of one light type
+		struct LightTypePipelines
+		{
+			std::array<Ref<PipelineGraphics>, s_MaxBlendModes> Meshes;
+			std::array<Ref<PipelineGraphics>, s_MaxBlendModes> SkeletalMeshes;
+			std::array<Ref<PipelineGraphics>, s_MaxBlendModes> Sprites;
+			std::array<Ref<PipelineGraphics>, s_MaxBlendModes> LitTexts;
+			Ref<PipelineGraphics> UnlitTexts;
+			Ref<PipelineGraphics> TranslucentUnlitTexts;
 
-		void ShadowPassOpaqueSkeletalMeshes(const Ref<CommandBuffer>& cmd);
-		void ShadowPassMaskedSkeletalMeshes(const Ref<CommandBuffer>& cmd);
-		void ShadowPassTranslucentSkeletalMeshes(const Ref<CommandBuffer>& cmd);
+			// For the pipelines that read materials (for example, masked & translucent)
+			std::array<uint64_t*, s_MaxBlendModes> MeshesTexturesUpdatedFrame{};
+			std::array<uint64_t*, s_MaxBlendModes> SkeletalMeshesTexturesUpdatedFrame{};
+			std::array<uint64_t*, s_MaxBlendModes> SpritesTexturesUpdatedFrame{};
+			std::array<uint64_t*, s_MaxBlendModes> LitTextsTexturesUpdatedFrame{};
 
-		void ShadowPassOpaqueSprites(const Ref<CommandBuffer>& cmd);
-		void ShadowPassMaskedSprites(const Ref<CommandBuffer>& cmd);
-		void ShadowPassTranslucentSprites(const Ref<CommandBuffer>& cmd);
+			bool bPointLight = false;
+		};
 
-		void ShadowPassOpaqueLitTexts(const Ref<CommandBuffer>& cmd);
-		void ShadowPassMaskedLitTexts(const Ref<CommandBuffer>& cmd);
-		void ShadowPassTranslucentLitTexts(const Ref<CommandBuffer>& cmd);
+		struct ShadowMapView
+		{
+			Ref<Framebuffer> DepthFramebuffer;
+			Ref<Framebuffer> TranslucentFramebuffer;
+			const void* PushData = nullptr;
+			uint32_t CullingView = 0;
+		};
 
-		void ShadowPassUnlitTexts(const Ref<CommandBuffer>& cmd);
-		void ShadowPassTranslucentUnlitTexts(const Ref<CommandBuffer>& cmd);
+		LightTypePipelines GetDirectionalLightPipelines();
+		LightTypePipelines GetPointLightPipelines();
+		LightTypePipelines GetSpotLightPipelines();
+		void PreparePipelines(const LightTypePipelines& pipelines);
+		void RenderShadowMap(const Ref<CommandBuffer>& cmd, const LightTypePipelines& pipelines, const ShadowMapView& view);
 
-		glm::uvec2 GetPointLightSMSize(float distanceToCamera, float maxShadowDistance);
+		void RenderDirectionalLightShadowMaps(const Ref<CommandBuffer>& cmd);
+		void RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd);
+		void RenderSpotLightShadowMaps(const Ref<CommandBuffer>& cmd);
+
 		glm::uvec2 GetSpotLightSMSize(float distanceToCamera, float maxShadowDistance);
 
 	private:
@@ -138,6 +155,7 @@ namespace Eagle
 		std::vector<Ref<Framebuffer>> m_DLCFramebuffers;
 
 		std::vector<RenderTargetClear> m_ShadowMapClears;
+		std::vector<Ref<Image>> m_ShadowMapsToSample;
 
 		// For opacity meshes
 		Ref<PipelineGraphics> m_OpacityMPLPipeline;

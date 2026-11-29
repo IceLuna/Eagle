@@ -142,6 +142,9 @@ namespace Eagle
 
 		virtual void BeginGraphics(const Ref<PipelineGraphics>& pipeline) = 0;
 		virtual void BeginGraphics(const Ref<PipelineGraphics>& pipeline, const Ref<Framebuffer>& framebuffer) = 0;
+		// Switches to another pipeline within the render pass begun by `BeginGraphics()`, so that several pipelines can draw in a single render pass.
+		// Note: `pipeline` must be compatible with the render pass
+		virtual void BindGraphicsPipeline(const Ref<PipelineGraphics>& pipeline) = 0;
 		virtual void EndGraphics() = 0;
 		virtual void Draw(uint32_t vertexCount, uint32_t firstVertex) = 0;
 		virtual void DrawIndirect(const Ref<Buffer>& args, size_t offset, uint32_t drawCount, uint32_t stride) = 0;
@@ -163,6 +166,7 @@ namespace Eagle
 		void StorageImageBarrier(const Ref<Image>& image) { TransitionLayout(image, ImageLayoutType::StorageImage, ImageLayoutType::StorageImage); }
 		virtual void TransitionLayout(const Ref<Image>& image, ImageLayout oldLayout, ImageLayout newLayout) = 0;
 		virtual void TransitionLayout(const Ref<Image>& image, const ImageView& imageView, ImageLayout oldLayout, ImageLayout newLayout) = 0;
+		virtual void TransitionLayouts(std::span<const Ref<Image>> images, ImageLayout newLayout) = 0;
 		virtual void ClearColorImage(const Ref<Image>& image, const glm::vec4& color, ImageLayout layout, ImageLayout newLayout) = 0;
 		virtual void ClearDepthStencilImage(const Ref<Image>& image, float depthValue, uint32_t stencilValue, ImageLayout layout, ImageLayout newLayout) = 0;
 

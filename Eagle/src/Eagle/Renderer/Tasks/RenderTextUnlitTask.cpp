@@ -57,19 +57,14 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 
-	void RenderTextUnlitTask::Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const UnlitTextGeometryData& data, const void* pushData, RenderStats& stats, const Ref<Framebuffer>& fb)
+	void RenderTextUnlitTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const UnlitTextGeometryData& data, const void* pushData, RenderStats& stats)
 	{
 		const uint32_t quadsCount = (uint32_t)(data.QuadVertices.size() / 4);
 		if (quadsCount == 0)
 			return;
 
-		if (fb)
-			cmd->BeginGraphics(pipeline, fb);
-		else
-			cmd->BeginGraphics(pipeline);
 		cmd->SetGraphicsRootConstants(pushData, nullptr);
 		cmd->DrawIndexed(data.VertexBuffer, data.IndexBuffer, quadsCount * 6, 0, 0);
-		cmd->EndGraphics();
 		++stats.DrawCalls;
 	}
 

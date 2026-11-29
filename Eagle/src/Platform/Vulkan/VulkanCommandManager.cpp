@@ -54,6 +54,24 @@ namespace Eagle
 		return VK_QUEUE_GRAPHICS_BIT;
 	}
 
+	// Whether a render pass begun with `a` can continue with `b`.
+	// Formats & samples aren't compared here, since the attachments of a pipeline's state can be dummy images. The validation layers check them
+	static bool AreRenderPassesCompatible(const PipelineGraphicsState& a, const PipelineGraphicsState& b)
+	{
+		if (a.ColorAttachments.size() != b.ColorAttachments.size() || bool(a.DepthStencilAttachment.Image) != bool(b.DepthStencilAttachment.Image))
+			return false;
+
+		for (size_t i = 0; i < a.ColorAttachments.size(); ++i)
+		{
+			if (a.ColorAttachments[i].FinalLayout != b.ColorAttachments[i].FinalLayout)
+				return false;
+		}
+		if (a.DepthStencilAttachment.Image && a.DepthStencilAttachment.FinalLayout != b.DepthStencilAttachment.FinalLayout)
+			return false;
+
+		return a.bEnableMultiViewRendering == b.bEnableMultiViewRendering && (!a.bEnableMultiViewRendering || a.MultiViewPasses == b.MultiViewPasses);
+	}
+
 	//------------------
 	// COMMAND MANAGER
 	//------------------
@@ -350,6 +368,15 @@ namespace Eagle
 			vkCmdSetCullMode(m_CommandBuffer, CullModeToVulkan(m_CullMode));
 			m_bOverrideCullMode = false;
 		}
+	}
+
+	void VulkanCommandBuffer::BindGraphicsPipeline(const Ref<PipelineGraphics>& pipeline)
+	{
+		EG_CORE_ASSERT(m_CurrentGraphicsPipeline); // Must be within a render pass
+		EG_CORE_ASSERT(AreRenderPassesCompatible(m_CurrentGraphicsPipeline->GetState(), pipeline->GetState()));
+
+		m_CurrentGraphicsPipeline = Cast<VulkanPipelineGraphics>(pipeline);
+		vkCmdBindPipeline(m_CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_CurrentGraphicsPipeline->m_GraphicsPipeline);
 	}
 
 	void VulkanCommandBuffer::EndGraphics()
@@ -678,6 +705,44 @@ namespace Eagle
 			1, &barrier);
 	}
 
+	void VulkanCommandBuffer::TransitionLayouts(std::span<const Ref<Image>> images, ImageLayout newLayout)
+	{
+		if (images.empty())
+			return;
+
+		m_ImageBarriers.clear();
+		VkPipelineStageFlags srcStages = 0;
+		VkPipelineStageFlags dstStages = 0;
+		for (const Ref<Image>& image : images)
+		{
+			const VulkanImage* vulkanImage = Cast<VulkanImage>(image).get();
+			const ImageLayout oldLayout = image->GetLayout();
+			ImageView imageView = { 0, image->GetMipsCount(), 0 };
+
+			VkImageMemoryBarrier& barrier = m_ImageBarriers.emplace_back();
+			barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+			barrier.oldLayout = ImageLayoutToVulkan(oldLayout);
+			barrier.newLayout = ImageLayoutToVulkan(newLayout);
+			barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.image = (VkImage)vulkanImage->GetHandle();
+
+			barrier.subresourceRange.baseMipLevel = imageView.MipLevel;
+			barrier.subresourceRange.baseArrayLayer = imageView.Layer;
+			barrier.subresourceRange.layerCount = imageView.LayersCount;
+			barrier.subresourceRange.levelCount = imageView.LayersCount;
+			barrier.subresourceRange.aspectMask = vulkanImage->GetTransitionAspectMask(oldLayout, newLayout);
+
+			VkPipelineStageFlags srcStage, dstStage;
+			GetTransitionStagesAndAccesses(barrier.oldLayout, m_QueueFlags, barrier.newLayout, m_QueueFlags, &srcStage, &barrier.srcAccessMask, &dstStage, &barrier.dstAccessMask);
+			srcStages |= srcStage;
+			dstStages |= dstStage;
+
+			image->SetImageLayout(newLayout);
+		}
+		vkCmdPipelineBarrier(m_CommandBuffer, srcStages, dstStages, 0, 0, nullptr, 0, nullptr, (uint32_t)m_ImageBarriers.size(), m_ImageBarriers.data());
+	}
+
 	void VulkanCommandBuffer::ClearColorImage(const Ref<Image>& image, const glm::vec4& color, ImageLayout layout, ImageLayout newLayout)
 	{
 		Ref<VulkanImage> vulkanImage = Cast<VulkanImage>(image);
@@ -724,7 +789,7 @@ namespace Eagle
 		if (targets.empty())
 			return;
 
-		m_ClearBarriers.clear();
+		m_ImageBarriers.clear();
 		VkPipelineStageFlags srcStages = 0;
 		VkPipelineStageFlags dstStages = 0;
 		for (const RenderTargetClear& target : targets)
@@ -736,7 +801,7 @@ namespace Eagle
 			EG_CORE_ASSERT(image->GetMipsCount() == 1);
 			EG_CORE_ASSERT(image->HasUsage(bDepthStencil ? ImageUsage::DepthStencilAttachment : ImageUsage::ColorAttachment));
 
-			VkImageMemoryBarrier& barrier = m_ClearBarriers.emplace_back();
+			VkImageMemoryBarrier& barrier = m_ImageBarriers.emplace_back();
 			barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
 			barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 			barrier.newLayout = ImageLayoutToVulkan(newLayout);
@@ -756,19 +821,19 @@ namespace Eagle
 
 			image->SetImageLayout(newLayout);
 		}
-		vkCmdPipelineBarrier(m_CommandBuffer, srcStages, dstStages, 0, 0, nullptr, 0, nullptr, (uint32_t)m_ClearBarriers.size(), m_ClearBarriers.data());
+		vkCmdPipelineBarrier(m_CommandBuffer, srcStages, dstStages, 0, 0, nullptr, 0, nullptr, (uint32_t)m_ImageBarriers.size(), m_ImageBarriers.data());
 
 		// An empty render pass per target
 		for (size_t i = 0; i < targets.size(); ++i)
 		{
 			const RenderTargetClear& target = targets[i];
 			const Ref<Image>& image = target.Image;
-			const VkImageAspectFlags aspectMask = m_ClearBarriers[i].subresourceRange.aspectMask;
+			const VkImageAspectFlags aspectMask = m_ImageBarriers[i].subresourceRange.aspectMask;
 			const glm::uvec3& size = image->GetSize();
 
 			VkRenderingAttachmentInfo attachment{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
 			attachment.imageView = (VkImageView)image->GetImageViewHandle();
-			attachment.imageLayout = m_ClearBarriers[i].newLayout;
+			attachment.imageLayout = m_ImageBarriers[i].newLayout;
 			attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 

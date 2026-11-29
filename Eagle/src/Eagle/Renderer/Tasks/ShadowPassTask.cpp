@@ -27,25 +27,111 @@
 
 namespace Eagle
 {
-	glm::uvec2 ShadowPassTask::GetPointLightSMSize(float distanceToCamera, float maxShadowDistance)
+	class ShadowMapRenderPass
 	{
-		const float k = distanceToCamera / maxShadowDistance;
-
-		uint32_t scaler = 1u;
-		for (float f = 0.25f; f < 1.f; f += 0.25f)
-		{
-			if (k > f)
-				scaler *= 2u; // Resolution is getting two times lower each 25% of the distance
-			else
-				break; // early exit
+	public:
+		ShadowMapRenderPass(const Ref<CommandBuffer>& cmd, const Ref<Framebuffer>& framebuffer)
+			: m_Cmd(cmd), m_Framebuffer(framebuffer) {
 		}
 
-		constexpr glm::uvec2 minRes = glm::uvec2(64u);
+		~ShadowMapRenderPass()
+		{
+			if (m_Pipeline)
+				m_Cmd->EndGraphics();
+		}
 
-		glm::uvec2 size = glm::uvec2(m_Settings.PointLightShadowMapSize / scaler);
-		size = glm::max(minRes, size);
+		ShadowMapRenderPass(const ShadowMapRenderPass&) = delete;
+		ShadowMapRenderPass& operator=(const ShadowMapRenderPass&) = delete;
 
-		return size;
+		void Bind(const Ref<PipelineGraphics>& pipeline)
+		{
+			if (!m_Pipeline)
+				m_Cmd->BeginGraphics(pipeline, m_Framebuffer);
+			else if (m_Pipeline != pipeline.get())
+				m_Cmd->BindGraphicsPipeline(pipeline);
+
+			m_Pipeline = pipeline.get();
+		}
+
+		const Ref<CommandBuffer>& GetCommandBuffer() const { return m_Cmd; }
+
+	private:
+		const Ref<CommandBuffer>& m_Cmd;
+		const Ref<Framebuffer>& m_Framebuffer;
+		const PipelineGraphics* m_Pipeline = nullptr;
+	};
+
+	template<typename T>
+	static std::array<T, s_MaxBlendModes> MakeBlendModeArray(const T& opaque, const T& masked, const T& translucent)
+	{
+		std::array<T, s_MaxBlendModes> result{};
+		for (auto blendMode : magic_enum::enum_values<MaterialBlendMode>())
+		{
+			switch (blendMode)
+			{
+				case MaterialBlendMode::Opaque:      result[uint32_t(blendMode)] = opaque; break;
+				case MaterialBlendMode::Masked:      result[uint32_t(blendMode)] = masked; break;
+				case MaterialBlendMode::Translucent: result[uint32_t(blendMode)] = translucent; break;
+				default:
+					EG_CORE_ASSERT(false);
+					break;
+			}
+		}
+		return result;
+	}
+
+	static bool HasShadowCasters(const FrustumCulledMeshes& meshes, MaterialBlendMode blendMode)
+	{
+		return meshes.SingleSided.BlendModes[uint32_t(blendMode)].GetNumMeshes() > 0 || meshes.DoubleSided.BlendModes[uint32_t(blendMode)].GetNumMeshes() > 0;
+	}
+
+	template<typename GeometryData>
+	static const auto& GetBlendModeQuads(const QuadsRenderData<GeometryData>& renderData, MaterialBlendMode blendMode)
+	{
+		switch (blendMode)
+		{
+			case MaterialBlendMode::Opaque:      return renderData.Opaque;
+			case MaterialBlendMode::Masked:      return renderData.Masked;
+			case MaterialBlendMode::Translucent: return renderData.Translucent;
+			default:
+				EG_CORE_ASSERT(false);
+				return renderData.Opaque;
+		}
+	}
+
+	template<typename GeometryData>
+	static bool HasQuads(const QuadsRenderData<GeometryData>& singleSided, const QuadsRenderData<GeometryData>& doubleSided, MaterialBlendMode blendMode)
+	{
+		return !GetBlendModeQuads(singleSided, blendMode).IsEmpty() || !GetBlendModeQuads(doubleSided, blendMode).IsEmpty();
+	}
+
+	template<typename RenderTask, typename GeometryData>
+	static void DrawQuadShadowCasters(ShadowMapRenderPass& pass, const Ref<PipelineGraphics>& pipeline, const QuadsRenderData<GeometryData>& singleSided, const QuadsRenderData<GeometryData>& doubleSided,
+		MaterialBlendMode blendMode, const void* pushData, RenderStats& stats)
+	{
+		const auto& cmd = pass.GetCommandBuffer();
+		for (const bool bSingleSided : { true, false })
+		{
+			const GeometryData& quads = GetBlendModeQuads(bSingleSided ? singleSided : doubleSided, blendMode).ShadowCastingQuads;
+			if (quads.QuadVertices.size() < 4)
+				continue;
+
+			pass.Bind(pipeline);
+			cmd->SetGraphicsCullMode(bSingleSided ? CullMode::Front : CullMode::None);
+			RenderTask::DrawShadowCasters(cmd, quads, pushData, stats);
+		}
+	}
+
+	static void SetMaterialResources(const Ref<PipelineGraphics>& pipeline, uint64_t& texturesUpdatedFrame)
+	{
+		const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
+		if (texturesChangedFrame >= texturesUpdatedFrame)
+		{
+			pipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
+			texturesUpdatedFrame = texturesChangedFrame + 1;
+		}
+		pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
+		pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
 	}
 
 	static glm::uvec2 GetPointLightSMSize2(uint pointLightShadowMapSize, float distance, float radius, float maxDistance)
@@ -176,24 +262,9 @@ namespace Eagle
 		// It's required so that shadowmaps don't have invalid values and shading translucent objects to work correctly
 		ClearShadowMaps(cmd);
 
-		ShadowPassOpaqueMeshes(cmd);
-		ShadowPassMaskedMeshes(cmd);
-		ShadowPassOpaqueSkeletalMeshes(cmd);
-		ShadowPassMaskedSkeletalMeshes(cmd);
-		ShadowPassOpaqueSprites(cmd);
-		ShadowPassMaskedSprites(cmd);
-		ShadowPassOpaqueLitTexts(cmd);
-		ShadowPassMaskedLitTexts(cmd);
-		ShadowPassUnlitTexts(cmd);
-		
-		if (bTranslucencyShadowsEnabled)
-		{
-			ShadowPassTranslucentUnlitTexts(cmd);
-			ShadowPassTranslucentMeshes(cmd);
-			ShadowPassTranslucentSkeletalMeshes(cmd);
-			ShadowPassTranslucentSprites(cmd);
-			ShadowPassTranslucentLitTexts(cmd);
-		}
+		RenderDirectionalLightShadowMaps(cmd);
+		RenderPointLightShadowMaps(cmd);
+		RenderSpotLightShadowMaps(cmd);
 
 		PrepareShadowMapsForSampling(cmd);
 	}
@@ -511,7 +582,7 @@ namespace Eagle
 		}
 
 		std::span views = { (const ShadowCullingView*)m_ShadowCullingViews.Data(), size};
-		m_Renderer.GetFrustumCullingTask()->CullShadowCasters(cmd, views);
+		m_Renderer.GetFrustumCullingTask()->CullShadowCasters(cmd, views, bTranslucencyShadowsEnabled);
 	}
 
 	void ShadowPassTask::ClearShadowMaps(const Ref<CommandBuffer>& cmd)
@@ -565,26 +636,24 @@ namespace Eagle
 
 	void ShadowPassTask::PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd)
 	{
-		for (const auto& sm : m_PLShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_SLShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_DLShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
+		std::vector<Ref<Image>>& shadowMaps = m_ShadowMapsToSample;
+		shadowMaps.clear();
+		for (const auto* lightShadowMaps : { &m_PLShadowMaps, &m_SLShadowMaps, &m_PLCShadowMaps, &m_SLCShadowMaps, &m_PLCDShadowMaps, &m_SLCDShadowMaps })
+			shadowMaps.insert(shadowMaps.end(), lightShadowMaps->begin(), lightShadowMaps->end());
 
-		for (const auto& sm : m_PLCShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_SLCShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_DLCShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
+		// While unused, the directional light's shadow maps are a shared dummy image in each slot.
+		// Each image is added once, so that the barrier doesn't transition an image twice
+		const size_t firstDirLightShadowMap = shadowMaps.size();
+		for (const auto* lightShadowMaps : { &m_DLShadowMaps, &m_DLCShadowMaps, &m_DLCDShadowMaps })
+		{
+			for (const auto& sm : *lightShadowMaps)
+			{
+				if (std::find(shadowMaps.begin() + firstDirLightShadowMap, shadowMaps.end(), sm) == shadowMaps.end())
+					shadowMaps.push_back(sm);
+			}
+		}
 
-		for (const auto& sm : m_PLCDShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_SLCDShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
-		for (const auto& sm : m_DLCDShadowMaps)
-			cmd->TransitionLayout(sm, sm->GetLayout(), ImageReadAccess::PixelShaderRead);
+		cmd->TransitionLayouts(shadowMaps, ImageReadAccess::PixelShaderRead);
 	}
 
 	void ShadowPassTask::InitWithOptions(const SceneRendererSettings& settings)
@@ -662,1428 +731,287 @@ namespace Eagle
 			HandleColoredSpotLightShadowMaps();
 	}
 
-	void ShadowPassTask::ShadowPassOpaqueMeshes(const Ref<CommandBuffer>& cmd)
+	ShadowPassTask::LightTypePipelines ShadowPassTask::GetDirectionalLightPipelines()
 	{
-		const auto& meshes = m_Renderer.GetCulledStaticMeshes();
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
-			return;
+		const uint32_t frameIndex = RenderManager::GetCurrentFrameIndex();
 
-		EG_GPU_TIMING_SCOPED(cmd, "Opacity Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Opacity Meshes shadow pass");
+		LightTypePipelines pipelines;
+		pipelines.Meshes = MakeBlendModeArray(m_OpacityMDLPipeline, m_MaskedMDLPipeline, m_TranslucentMDLPipeline);
+		pipelines.SkeletalMeshes = MakeBlendModeArray(m_OpacitySMDLPipeline, m_MaskedSMDLPipeline, m_TranslucentSMDLPipeline);
+		pipelines.Sprites = MakeBlendModeArray(m_OpacitySDLPipeline, m_MaskedSDLPipeline, m_TranslucentSDLPipeline);
+		pipelines.LitTexts = MakeBlendModeArray(m_OpaqueLitTDLPipeline, m_MaskedLitTDLPipeline, m_TranslucentLitTDLPipeline);
+		pipelines.UnlitTexts = m_UnlitTDLPipeline;
+		pipelines.TranslucentUnlitTexts = m_TranslucentUnlitTDLPipeline;
 
-		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
-		const auto& transformsBuffer = m_Renderer.GetMeshTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		auto& stats = m_Renderer.GetStats();
+		pipelines.MeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedMeshesDLTexturesUpdatedFrames[frameIndex], &m_TranslucentMeshesDLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SkeletalMeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSkeletalMeshesDLTexturesUpdatedFrames[frameIndex], &m_TranslucentSkeletalMeshesDLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SpritesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSpritesDLTexturesUpdatedFrames[frameIndex], &m_TranslucentSpritesDLTexturesUpdatedFrames[frameIndex]);
+		pipelines.LitTextsTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedLitTextsDLTexturesUpdatedFrames[frameIndex], &m_TranslucentLitTextsDLTexturesUpdatedFrames[frameIndex]);
+		return pipelines;
+	}
 
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
+	ShadowPassTask::LightTypePipelines ShadowPassTask::GetPointLightPipelines()
+	{
+		const uint32_t frameIndex = RenderManager::GetCurrentFrameIndex();
+
+		LightTypePipelines pipelines;
+		pipelines.bPointLight = true;
+
+		pipelines.Meshes = MakeBlendModeArray(m_OpacityMPLPipeline, m_MaskedMPLPipeline, m_TranslucentMPLPipeline);
+		pipelines.SkeletalMeshes = MakeBlendModeArray(m_OpacitySMPLPipeline, m_MaskedSMPLPipeline, m_TranslucentSMPLPipeline);
+		pipelines.Sprites = MakeBlendModeArray(m_OpacitySPLPipeline, m_MaskedSPLPipeline, m_TranslucentSPLPipeline);
+		pipelines.LitTexts = MakeBlendModeArray(m_OpaqueLitTPLPipeline, m_MaskedLitTPLPipeline, m_TranslucentLitTPLPipeline);
+		pipelines.UnlitTexts = m_UnlitTPLPipeline;
+		pipelines.TranslucentUnlitTexts = m_TranslucentUnlitTPLPipeline;
+
+		pipelines.MeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedMeshesPLTexturesUpdatedFrames[frameIndex], &m_TranslucentMeshesPLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SkeletalMeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSkeletalMeshesPLTexturesUpdatedFrames[frameIndex], &m_TranslucentSkeletalMeshesPLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SpritesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSpritesPLTexturesUpdatedFrames[frameIndex], &m_TranslucentSpritesPLTexturesUpdatedFrames[frameIndex]);
+		pipelines.LitTextsTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedLitTextsPLTexturesUpdatedFrames[frameIndex], &m_TranslucentLitTextsPLTexturesUpdatedFrames[frameIndex]);
+
+		return pipelines;
+	}
+
+	ShadowPassTask::LightTypePipelines ShadowPassTask::GetSpotLightPipelines()
+	{
+		const uint32_t frameIndex = RenderManager::GetCurrentFrameIndex();
+
+		LightTypePipelines pipelines;
+		pipelines.Meshes = MakeBlendModeArray(m_OpacityMSLPipeline, m_MaskedMSLPipeline, m_TranslucentMSLPipeline);
+		pipelines.SkeletalMeshes = MakeBlendModeArray(m_OpacitySMSLPipeline, m_MaskedSMSLPipeline, m_TranslucentSMSLPipeline);
+		pipelines.Sprites = MakeBlendModeArray(m_OpacitySSLPipeline, m_MaskedSSLPipeline, m_TranslucentSSLPipeline);
+		pipelines.LitTexts = MakeBlendModeArray(m_OpaqueLitTSLPipeline, m_MaskedLitTSLPipeline, m_TranslucentLitTSLPipeline);
+		pipelines.UnlitTexts = m_UnlitTSLPipeline;
+		pipelines.TranslucentUnlitTexts = m_TranslucentUnlitTSLPipeline;
+
+		pipelines.MeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedMeshesSLTexturesUpdatedFrames[frameIndex], &m_TranslucentMeshesSLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SkeletalMeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSkeletalMeshesSLTexturesUpdatedFrames[frameIndex], &m_TranslucentSkeletalMeshesSLTexturesUpdatedFrames[frameIndex]);
+		pipelines.SpritesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSpritesSLTexturesUpdatedFrames[frameIndex], &m_TranslucentSpritesSLTexturesUpdatedFrames[frameIndex]);
+		pipelines.LitTextsTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedLitTextsSLTexturesUpdatedFrames[frameIndex], &m_TranslucentLitTextsSLTexturesUpdatedFrames[frameIndex]);
+		return pipelines;
+	}
+
+	void ShadowPassTask::PreparePipelines(const LightTypePipelines& pipelines)
+	{
+		const auto& staticMeshes = m_Renderer.GetCulledStaticMeshes();
+		const auto& skeletalMeshes = m_Renderer.GetCulledSkeletalMeshes();
+		const auto& singleSidedSprites = m_Renderer.GetSingleSidedSpritesRenderData();
+		const auto& doubleSidedSprites = m_Renderer.GetDoubleSidedSpritesRenderData();
+		const auto& singleSidedLitTexts = m_Renderer.GetSingleSidedTextsRenderData();
+		const auto& doubleSidedLitTexts = m_Renderer.GetDoubleSidedTextsRenderData();
+		const auto& singleSidedUnlitTexts = m_Renderer.GetSingleSidedUnlitTextsRenderData();
+		const auto& doubleSidedUnlitTexts = m_Renderer.GetDoubleSidedUnlitTextsRenderData();
+		const auto& textsTransforms = m_Renderer.GetTextsTransformsBuffer();
+		const bool bPointLight = pipelines.bPointLight;
+
+		for (auto blendMode : magic_enum::enum_values<MaterialBlendMode>())
 		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opacity Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opacity Meshes: CSM Shadow pass");
+			if (blendMode == MaterialBlendMode::Translucent && !bTranslucencyShadowsEnabled)
+				continue;
 
-			auto& pipeline = m_OpacityMDLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
+			const uint32_t i = uint32_t(blendMode);
+			const bool bMaterials = blendMode != MaterialBlendMode::Opaque;
+			const uint32_t set = bMaterials ? 1u : 0u;
+
+			if (HasShadowCasters(staticMeshes, blendMode))
 			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
+				const auto& pipeline = pipelines.Meshes[i];
+				pipeline->SetBuffer(m_Renderer.GetMeshTransformsBuffer(), set, 0);
+				if (bMaterials)
+					SetMaterialResources(pipeline, *pipelines.MeshesTexturesUpdatedFrame[i]);
+				if (bPointLight)
+					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
 			}
-		}
 
-		// For point lights
-		if (!m_PointLightIndices.empty())
-		{
-			const auto& framebuffers = m_PLFramebuffers;
-			const auto& pointLights = m_Renderer.GetCulledPointLights();
+			if (HasShadowCasters(skeletalMeshes, blendMode))
 			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_OpacityMPLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 0, 0);
-				pipeline->SetBuffer(vpsBuffer, 0, 1);
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Opacity Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Opacity Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						const size_t index = m_PointLightIndices[i];
-						const auto& pointLight = pointLights[index];
-						EG_CORE_ASSERT(pointLight.ShadowMapIndex == i);
-
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
+				const auto& pipeline = pipelines.SkeletalMeshes[i];
+				pipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), set, 0);
+				pipeline->SetBuffer(skeletalMeshes.ShadowInstanceBuffer, set, 1);
+				if (bMaterials)
+					SetMaterialResources(pipeline, *pipelines.SkeletalMeshesTexturesUpdatedFrame[i]);
+				if (bPointLight)
+					pipeline->SetBuffer(m_PLVPsBuffer, set, 2);
 			}
-		}
 
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
+			if (HasQuads(singleSidedSprites, doubleSidedSprites, blendMode))
 			{
-				auto& pipeline = m_OpacityMSLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 0, 0);
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Opacity Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Opacity Meshes: Spot Lights Shadow pass");
+				const auto& pipeline = pipelines.Sprites[i];
+				pipeline->SetBuffer(m_Renderer.GetSpritesTransformsBuffer(), set, 0);
+				if (bMaterials)
+					SetMaterialResources(pipeline, *pipelines.SpritesTexturesUpdatedFrame[i]);
+				if (bPointLight)
+					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
+			}
 
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						EG_CORE_ASSERT(spotLight.ShadowMapIndex == i);
+			if (HasQuads(singleSidedLitTexts, doubleSidedLitTexts, blendMode))
+			{
+				const auto& pipeline = pipelines.LitTexts[i];
+				pipeline->SetBuffer(textsTransforms, set, 0);
+				pipeline->SetTextureArray(m_Renderer.GetAtlases(), bMaterials ? 3 : 1, 0);
+				if (bMaterials)
+					SetMaterialResources(pipeline, *pipelines.LitTextsTexturesUpdatedFrame[i]);
+				if (bPointLight)
+					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
+			}
 
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
+			if (HasQuads(singleSidedUnlitTexts, doubleSidedUnlitTexts, blendMode))
+			{
+				// Masked unlit texts aren't supported by the engine, so this should never happen
+				EG_CORE_ASSERT(blendMode != MaterialBlendMode::Masked);
+
+				const auto& pipeline = (blendMode == MaterialBlendMode::Opaque) ? pipelines.UnlitTexts : pipelines.TranslucentUnlitTexts;
+				pipeline->SetBuffer(textsTransforms, 0, 0);
+				pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
+				if (bPointLight)
+					pipeline->SetBuffer(m_PLVPsBuffer, 0, 1);
 			}
 		}
 	}
 
-	void ShadowPassTask::ShadowPassTranslucentMeshes(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::RenderShadowMap(const Ref<CommandBuffer>& cmd, const LightTypePipelines& pipelines, const ShadowMapView& view)
 	{
-		const auto& meshes = m_Renderer.GetCulledStaticMeshes();
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Translucent Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Translucent Meshes shadow pass");
-
-		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
-		const auto& transformsBuffer = m_Renderer.GetMeshTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		auto& stats = m_Renderer.GetStats();
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Meshes: CSM Shadow pass");
-
-			auto& pipeline = m_TranslucentMDLPipeline;
-			auto& framebuffers = m_DLCFramebuffers;
-
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentMeshesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentMDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentMeshesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			for (uint32_t i = 0; i < framebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_DirLightFirstCullingView + i, &viewProj, framebuffers[i]);
-			}
-		}
-
-		// For point lights
-		if (!m_PointLightIndices.empty())
-		{
-			const auto& framebuffers = m_PLCFramebuffers;
-			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_TranslucentMPLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-				pipeline->SetBuffer(vpsBuffer, 1, 1);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentMeshesPLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentMPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentMeshesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Translucent Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Translucent Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
-			}
-		}
-
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			const auto& framebuffers = m_SLCFramebuffers;
-
-			{
-				auto& pipeline = m_TranslucentMSLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentMeshesSLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentMSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentMeshesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Translucent Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Translucent Meshes: Spot Lights Shadow pass");
-
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassMaskedMeshes(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& meshes = m_Renderer.GetCulledStaticMeshes();
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Masked Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Masked Meshes shadow pass");
-
-		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
-		const auto& transformsBuffer = m_Renderer.GetMeshTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
+		const auto& staticMeshes = m_Renderer.GetCulledStaticMeshes();
+		const auto& skeletalMeshes = m_Renderer.GetCulledSkeletalMeshes();
+		const auto& staticMeshesBuffers = m_Renderer.GetStaticMeshesBuffers();
+		const auto& skeletalMeshesBuffers = m_Renderer.GetSkeletalMeshesBuffers();
+		const auto& singleSidedSprites = m_Renderer.GetSingleSidedSpritesRenderData();
+		const auto& doubleSidedSprites = m_Renderer.GetDoubleSidedSpritesRenderData();
+		const auto& singleSidedLitTexts = m_Renderer.GetSingleSidedTextsRenderData();
+		const auto& doubleSidedLitTexts = m_Renderer.GetDoubleSidedTextsRenderData();
+		const auto& singleSidedUnlitTexts = m_Renderer.GetSingleSidedUnlitTextsRenderData();
+		const auto& doubleSidedUnlitTexts = m_Renderer.GetDoubleSidedUnlitTextsRenderData();
 		auto& stats = m_Renderer.GetStats();
 
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
+		const auto drawMeshes = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
 		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Meshes: CSM Shadow pass");
-
-			auto& pipeline = m_MaskedMDLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedMeshesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
+			if (HasShadowCasters(staticMeshes, blendMode))
 			{
-				m_MaskedMDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedMeshesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
+				pass.Bind(pipelines.Meshes[uint32_t(blendMode)]);
+				RenderMeshesTask::DrawShadowCasters(cmd, staticMeshesBuffers, staticMeshes, blendMode, stats, view.CullingView, view.PushData);
 			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
+		};
+		const auto drawSkeletalMeshes = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
+		{
+			if (HasShadowCasters(skeletalMeshes, blendMode))
 			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
+				pass.Bind(pipelines.SkeletalMeshes[uint32_t(blendMode)]);
+				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, skeletalMeshesBuffers, skeletalMeshes, blendMode, stats, view.CullingView, view.PushData);
 			}
+		};
+		const auto drawSprites = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
+		{
+			DrawQuadShadowCasters<RenderSpritesTask>(pass, pipelines.Sprites[uint32_t(blendMode)], singleSidedSprites, doubleSidedSprites, blendMode, view.PushData, stats);
+		};
+		const auto drawLitTexts = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
+		{
+			DrawQuadShadowCasters<RenderTextLitTask>(pass, pipelines.LitTexts[uint32_t(blendMode)], singleSidedLitTexts, doubleSidedLitTexts, blendMode, view.PushData, stats);
+		};
+		const auto drawUnlitTexts = [&](ShadowMapRenderPass& pass, const Ref<PipelineGraphics>& pipeline, MaterialBlendMode blendMode)
+		{
+			DrawQuadShadowCasters<RenderTextUnlitTask>(pass, pipeline, singleSidedUnlitTexts, doubleSidedUnlitTexts, blendMode, view.PushData, stats);
+		};
+
+		{
+			ShadowMapRenderPass pass(cmd, view.DepthFramebuffer);
+			drawMeshes(pass, MaterialBlendMode::Opaque);
+			drawMeshes(pass, MaterialBlendMode::Masked);
+			drawSkeletalMeshes(pass, MaterialBlendMode::Opaque);
+			drawSkeletalMeshes(pass, MaterialBlendMode::Masked);
+			drawSprites(pass, MaterialBlendMode::Opaque);
+			drawSprites(pass, MaterialBlendMode::Masked);
+			drawLitTexts(pass, MaterialBlendMode::Opaque);
+			drawLitTexts(pass, MaterialBlendMode::Masked);
+			drawUnlitTexts(pass, pipelines.UnlitTexts, MaterialBlendMode::Opaque);
 		}
 
-		// For point lights
-		if (!m_PointLightIndices.empty())
+		if (view.TranslucentFramebuffer)
 		{
-			auto& framebuffers = m_PLFramebuffers;
-			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_MaskedMPLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-				pipeline->SetBuffer(vpsBuffer, 1, 1);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_MaskedMeshesPLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_MaskedMPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_MaskedMeshesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Masked Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Masked Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
-			}
-		}
-
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			{
-				auto& pipeline = m_MaskedMSLPipeline;
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_MaskedMeshesSLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_MaskedMSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_MaskedMeshesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Masked Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Masked Meshes: Spot Lights Shadow pass");
-
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassOpaqueSkeletalMeshes(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.ShadowInstanceBuffer;
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Opaque)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Opacity Skeletal Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Opacity Skeletal Meshes shadow pass");
-
-		const auto& skinnedVertices = m_Renderer.GetSkinnedVertices();
-		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		auto& stats = m_Renderer.GetStats();
-
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opacity Skeletal Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opacity Skeletal Meshes: CSM Shadow pass");
-			
-			auto& pipeline = m_OpacitySMDLPipeline;
-			pipeline->SetBuffer(skinnedVertices, 0, 0);
-			pipeline->SetBuffer(ivb, 0, 1);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
-			}
-		}
-
-		// For point lights
-		if (!m_PointLightIndices.empty())
-		{
-			const auto& framebuffers = m_PLFramebuffers;
-			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_OpacitySMPLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 0, 0);
-				pipeline->SetBuffer(ivb, 0, 1);
-				pipeline->SetBuffer(vpsBuffer, 0, 2);
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Opacity Skeletal Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Opacity Skeletal Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
-			}
-		}
-
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			{
-				auto& pipeline = m_OpacitySMSLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 0, 0);
-				pipeline->SetBuffer(ivb, 0, 1);
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Opacity Skeletal Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Opacity Skeletal Meshes: Spot Lights Shadow pass");
-
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Opaque, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
-			}
+			ShadowMapRenderPass pass(cmd, view.TranslucentFramebuffer);
+			drawUnlitTexts(pass, pipelines.TranslucentUnlitTexts, MaterialBlendMode::Translucent);
+			drawMeshes(pass, MaterialBlendMode::Translucent);
+			drawSkeletalMeshes(pass, MaterialBlendMode::Translucent);
+			drawSprites(pass, MaterialBlendMode::Translucent);
+			drawLitTexts(pass, MaterialBlendMode::Translucent);
 		}
 	}
 
-	void ShadowPassTask::ShadowPassTranslucentSkeletalMeshes(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::RenderDirectionalLightShadowMaps(const Ref<CommandBuffer>& cmd)
 	{
-		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.ShadowInstanceBuffer;
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Translucent)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
+		const auto& dirLight = m_Renderer.GetDirectionalLight();
+		if (!m_Renderer.HasDirectionalLight() || !dirLight.DoesCastShadows())
 			return;
 
-		EG_GPU_TIMING_SCOPED(cmd, "Translucent Skeletal Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Translucent Skeletal Meshes shadow pass");
+		EG_GPU_TIMING_SCOPED(cmd, "Dir Light Shadow pass");
+		EG_CPU_TIMING_SCOPED("Dir Light Shadow pass");
 
-		const auto& skinnedVertices = m_Renderer.GetSkinnedVertices();
-		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
+		const LightTypePipelines pipelines = GetDirectionalLightPipelines();
+		PreparePipelines(pipelines);
+
 		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		auto& stats = m_Renderer.GetStats();
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
+		for (uint32_t i = 0; i < (uint32_t)m_DLFramebuffers.size(); ++i)
 		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Skeletal Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Skeletal Meshes: CSM Shadow pass");
-
-			auto& pipeline = m_TranslucentSMDLPipeline;
-			auto& framebuffers = m_DLCFramebuffers;
-
-			pipeline->SetBuffer(skinnedVertices, 1, 0);
-			pipeline->SetBuffer(ivb, 1, 1);
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSkeletalMeshesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentSMDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentSkeletalMeshesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			for (uint32_t i = 0; i < framebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_DirLightFirstCullingView + i, &viewProj, framebuffers[i]);
-			}
-		}
-
-		// For point lights
-		if (!m_PointLightIndices.empty())
-		{
-			const auto& framebuffers = m_PLCFramebuffers;
-			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_TranslucentSMPLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 1, 0);
-				pipeline->SetBuffer(ivb, 1, 1);
-				pipeline->SetBuffer(vpsBuffer, 1, 2);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSkeletalMeshesPLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentSMPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentSkeletalMeshesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Translucent Skeletal Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Translucent Skeletal Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
-			}
-		}
-
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			const auto& framebuffers = m_SLCFramebuffers;
-
-			{
-				auto& pipeline = m_TranslucentSMSLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 1, 0);
-				pipeline->SetBuffer(ivb, 1, 1);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSkeletalMeshesSLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentSMSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentSkeletalMeshesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Translucent Skeletal Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Translucent Skeletal Meshes: Spot Lights Shadow pass");
-
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Translucent, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassMaskedSkeletalMeshes(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& meshes = m_Renderer.GetCulledSkeletalMeshes();
-		const auto& ivb = meshes.ShadowInstanceBuffer;
-		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
-		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(MaterialBlendMode::Masked)];
-		if (singleSided.GetNumMeshes() == 0 && doubleSided.GetNumMeshes() == 0)
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Masked Skeletal Meshes shadow pass");
-		EG_CPU_TIMING_SCOPED("Masked Skeletal Meshes shadow pass");
-
-		const auto& skinnedVertices = m_Renderer.GetSkinnedVertices();
-		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		auto& stats = m_Renderer.GetStats();
-
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Skeletal Meshes: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Skeletal Meshes: CSM Shadow pass");
-
-			auto& pipeline = m_MaskedSMDLPipeline;
-
-			pipeline->SetBuffer(skinnedVertices, 1, 0);
-			pipeline->SetBuffer(ivb, 1, 1);
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSkeletalMeshesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedSMDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedSkeletalMeshesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_DirLightFirstCullingView + i, &viewProj, m_DLFramebuffers[i]);
-			}
-		}
-
-		// For point lights
-		if (!m_PointLightIndices.empty())
-		{
-			auto& framebuffers = m_PLFramebuffers;
-
-			{
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_MaskedSMPLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 1, 0);
-				pipeline->SetBuffer(ivb, 1, 1);
-				pipeline->SetBuffer(vpsBuffer, 1, 2);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSkeletalMeshesPLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_MaskedSMPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_MaskedSkeletalMeshesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Masked Skeletal Meshes: Point Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Masked Skeletal Meshes: Point Lights Shadow pass");
-
-					for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-					{
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_PointLightsFirstCullingView + uint32_t(i), &i, framebuffers[i]);
-					}
-				}
-			}
-		}
-
-		// For spot lights
-		if (!m_SpotLightIndices.empty())
-		{
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			{
-				auto& pipeline = m_MaskedSMSLPipeline;
-				pipeline->SetBuffer(skinnedVertices, 1, 0);
-				pipeline->SetBuffer(ivb, 1, 1);
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSkeletalMeshesSLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_MaskedSMSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_MaskedSkeletalMeshesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				{
-					EG_GPU_TIMING_SCOPED(cmd, "Masked Skeletal Meshes: Spot Lights Shadow pass");
-					EG_CPU_TIMING_SCOPED("Masked Skeletal Meshes: Spot Lights Shadow pass");
-
-					for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-					{
-						const size_t index = m_SpotLightIndices[i];
-						const auto& spotLight = spotLights[index];
-						const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-						RenderSkeletalMeshesTask::DrawShadowCasters(cmd, pipeline, buffers, meshes, MaterialBlendMode::Masked, stats, m_SpotLightsFirstCullingView + uint32_t(i), &viewProj, framebuffers[i]);
-					}
-				}
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassOpaqueSprites(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedSpritesRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedSpritesRenderData();
-
-		if (singleSided.Opaque.IsEmpty() && doubleSided.Opaque.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Opacity Sprites shadow pass");
-		EG_CPU_TIMING_SCOPED("Opacity Sprites shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetSpritesTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opacity Sprites: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opacity Sprites: CSM Shadow pass");
-
-			auto& pipeline = m_OpacitySDLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opacity Sprites: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opacity Sprites: Point Lights Shadow pass");
-
-			auto& framebuffers = m_PLFramebuffers;
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_OpacitySPLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetBuffer(vpsBuffer, 0, 1);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opacity Sprites: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opacity Sprites: Spot Lights Shadow pass");
-
-			const auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-
-			auto& pipeline = m_OpacitySSLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				const auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassTranslucentSprites(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedSpritesRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedSpritesRenderData();
-
-		if (singleSided.Translucent.IsEmpty() && doubleSided.Translucent.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Translucent Sprites shadow pass");
-		EG_CPU_TIMING_SCOPED("Translucent Sprites shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetSpritesTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Sprites: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Sprites: CSM Shadow pass");
-
-			auto& pipeline = m_TranslucentSDLPipeline;
-			auto& framebuffers = m_DLCFramebuffers;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSpritesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentSDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentSpritesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-			for (uint32_t i = 0; i < framebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-
-		// Point lights
-		{
-			const auto& framebuffers = m_PLCFramebuffers;
-
-			if (m_PointLightIndices.size())
-			{
-				EG_GPU_TIMING_SCOPED(cmd, "Translucent Sprites: Point Lights Shadow pass");
-				EG_CPU_TIMING_SCOPED("Translucent Sprites: Point Lights Shadow pass");
-
-				auto& vpsBuffer = m_PLVPsBuffer;
-				auto& pipeline = m_TranslucentSPLPipeline;
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSpritesPLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentSPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentSpritesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-				pipeline->SetBuffer(vpsBuffer, 1, 1);
-
-				for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-				{
-					cmd->SetGraphicsCullMode(CullMode::Front);
-					RenderSpritesTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &i, stats, framebuffers[i]);
-					cmd->SetGraphicsCullMode(CullMode::None);
-					RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				}
-			}
-		}
-
-		// Spot lights
-		{
-			const auto& framebuffers = m_SLCFramebuffers;
-
-			if (m_SpotLightIndices.size())
-			{
-				EG_GPU_TIMING_SCOPED(cmd, "Translucent Sprites: Spot Lights Shadow pass");
-				EG_CPU_TIMING_SCOPED("Translucent Sprites: Spot Lights Shadow pass");
-
-				auto& spotLights = m_Renderer.GetCulledSpotLights();
-				auto& pipeline = m_TranslucentSSLPipeline;
-
-				const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-				const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentSpritesSLTexturesUpdatedFrames[currentFrameIndex];
-				if (bTexturesDirty)
-				{
-					m_TranslucentSSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-					m_TranslucentSpritesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-				}
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-				pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-				pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-				for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-				{
-					const size_t index = m_SpotLightIndices[i];
-					const auto& spotLight = spotLights[index];
-					const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-					cmd->SetGraphicsCullMode(CullMode::Front);
-					RenderSpritesTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-					cmd->SetGraphicsCullMode(CullMode::None);
-					RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				}
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassMaskedSprites(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedSpritesRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedSpritesRenderData();
-
-		if (singleSided.Masked.IsEmpty() && doubleSided.Masked.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Masked Sprites shadow pass");
-		EG_CPU_TIMING_SCOPED("Masked Sprites shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetSpritesTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Sprites: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Sprites: CSM Shadow pass");
-
-			auto& pipeline = m_MaskedSDLPipeline;
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSpritesDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedSDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedSpritesDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Sprites: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Sprites: Point Lights Shadow pass");
-
-			auto& framebuffers = m_PLFramebuffers;
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_MaskedSPLPipeline;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSpritesPLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedSPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedSpritesPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetBuffer(vpsBuffer, 1, 1);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Sprites: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Sprites: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			auto& pipeline = m_MaskedSSLPipeline;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedSpritesSLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedSSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedSpritesSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderSpritesTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderSpritesTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
+			ShadowMapView view;
+			view.DepthFramebuffer = m_DLFramebuffers[i];
+			view.PushData = &lightMatrices[dirLight.ViewProjOffset + i];
+			view.CullingView = m_DirLightFirstCullingView + i;
+			if (bTranslucencyShadowsEnabled && i < m_DLCFramebuffers.size())
+				view.TranslucentFramebuffer = m_DLCFramebuffers[i];
+			RenderShadowMap(cmd, pipelines, view);
 		}
 	}
 
-	void ShadowPassTask::ShadowPassOpaqueLitTexts(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd)
 	{
-		const auto& singleSided = m_Renderer.GetSingleSidedTextsRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedTextsRenderData();
-		if (singleSided.Opaque.IsEmpty() && doubleSided.Opaque.IsEmpty())
+		if (m_PointLightIndices.empty())
 			return;
 
-		EG_GPU_TIMING_SCOPED(cmd, "Opaque Lit Texts shadow pass");
-		EG_CPU_TIMING_SCOPED("Opaque Lit Texts shadow pass");
+		EG_GPU_TIMING_SCOPED(cmd, "Point Lights Shadow pass");
+		EG_CPU_TIMING_SCOPED("Point Lights Shadow pass");
 
-		const auto& transformsBuffer = m_Renderer.GetTextsTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
+		const LightTypePipelines pipelines = GetPointLightPipelines();
+		PreparePipelines(pipelines);
 
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
+		const auto& pointLights = m_Renderer.GetCulledPointLights();
+		for (uint32_t i = 0; i < (uint32_t)m_PointLightIndices.size(); ++i)
 		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opaque Lit Texts: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opaque Lit Texts: CSM Shadow pass");
+			EG_CORE_ASSERT(pointLights[m_PointLightIndices[i]].ShadowMapIndex == i);
 
-			auto& pipeline = m_OpaqueLitTDLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opaque Lit Texts: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opaque Lit Texts: Point Lights Shadow pass");
-
-			auto& framebuffers = m_PLFramebuffers;
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_OpaqueLitTPLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetBuffer(vpsBuffer, 0, 1);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Opaque Lit Texts: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Opaque Lit Texts: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			auto& pipeline = m_OpaqueLitTSLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				const auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassTranslucentLitTexts(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedTextsRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedTextsRenderData();
-		if (singleSided.Translucent.IsEmpty() && doubleSided.Translucent.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Translucent Lit Texts shadow pass");
-		EG_CPU_TIMING_SCOPED("Translucent Lit Texts shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetTextsTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Lit Texts: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Lit Texts: CSM Shadow pass");
-
-			auto& pipeline = m_TranslucentLitTDLPipeline;
-			auto& framebuffers = m_DLCFramebuffers;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentLitTextsDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentLitTDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentLitTextsDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (uint32_t i = 0; i < framebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Lit Texts: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Lit Texts: Point Lights Shadow pass");
-
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_TranslucentLitTPLPipeline;
-			const auto& framebuffers = m_PLCFramebuffers;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentLitTextsPLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentLitTPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentLitTextsPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetBuffer(vpsBuffer, 1, 1);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Lit Texts: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Lit Texts: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& pipeline = m_TranslucentLitTSLPipeline;
-			const auto& framebuffers = m_SLCFramebuffers;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_TranslucentLitTextsSLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_TranslucentLitTSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_TranslucentLitTextsSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				const auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Translucent.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-	}
-	
-	void ShadowPassTask::ShadowPassMaskedLitTexts(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedTextsRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedTextsRenderData();
-		if (singleSided.Masked.IsEmpty() && doubleSided.Masked.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Masked Lit Texts shadow pass");
-		EG_CPU_TIMING_SCOPED("Masked Lit Texts shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetTextsTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		const uint32_t currentFrameIndex = RenderManager::GetCurrentFrameIndex();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Lit Texts: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Lit Texts: CSM Shadow pass");
-
-			auto& pipeline = m_MaskedLitTDLPipeline;
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedLitTextsDLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedLitTDLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedLitTextsDLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Lit Texts: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Lit Texts: Point Lights Shadow pass");
-
-			auto& framebuffers = m_PLFramebuffers;
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_MaskedLitTPLPipeline;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedLitTextsPLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedLitTPLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedLitTextsPLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetBuffer(vpsBuffer, 1, 1);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Masked Lit Texts: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Masked Lit Texts: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			auto& framebuffers = m_SLFramebuffers;
-			auto& pipeline = m_MaskedLitTSLPipeline;
-
-			const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-			const bool bTexturesDirty = texturesChangedFrame >= m_MaskedLitTextsSLTexturesUpdatedFrames[currentFrameIndex];
-			if (bTexturesDirty)
-			{
-				m_MaskedLitTSLPipeline->SetImageSamplerArray(TextureSystem::GetImages(), TextureSystem::GetSamplers(), EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-				m_MaskedLitTextsSLTexturesUpdatedFrames[currentFrameIndex] = texturesChangedFrame + 1;
-			}
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
-			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(transformsBuffer, 1, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 3, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				const auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextLitTask::Draw(cmd, pipeline, singleSided.Masked.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextLitTask::Draw(cmd, pipeline, doubleSided.Masked.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
+			ShadowMapView view;
+			view.DepthFramebuffer = m_PLFramebuffers[i];
+			view.PushData = &i;
+			view.CullingView = m_PointLightsFirstCullingView + i;
+			if (bTranslucencyShadowsEnabled)
+				view.TranslucentFramebuffer = m_PLCFramebuffers[i];
+			RenderShadowMap(cmd, pipelines, view);
 		}
 	}
 
-	void ShadowPassTask::ShadowPassUnlitTexts(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::RenderSpotLightShadowMaps(const Ref<CommandBuffer>& cmd)
 	{
-		const auto& singleSided = m_Renderer.GetSingleSidedUnlitTextsRenderData();
-		const auto& doubleSided = m_Renderer.GetDoubleSidedUnlitTextsRenderData();
-
-		if (singleSided.Opaque.IsEmpty() && doubleSided.Opaque.IsEmpty())
+		if (m_SpotLightIndices.empty())
 			return;
 
-		EG_GPU_TIMING_SCOPED(cmd, "Unlit Texts shadow pass");
-		EG_CPU_TIMING_SCOPED("Unlit Texts shadow pass");
+		EG_GPU_TIMING_SCOPED(cmd, "Spot Lights Shadow pass");
+		EG_CPU_TIMING_SCOPED("Spot Lights Shadow pass");
 
-		const auto& transformsBuffer = m_Renderer.GetTextsTransformsBuffer();
+		const LightTypePipelines pipelines = GetSpotLightPipelines();
+		PreparePipelines(pipelines);
+
 		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
+		const auto& spotLights = m_Renderer.GetCulledSpotLights();
+		for (uint32_t i = 0; i < (uint32_t)m_SpotLightIndices.size(); ++i)
 		{
-			EG_GPU_TIMING_SCOPED(cmd, "Unlit Texts: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Unlit Texts: CSM Shadow pass");
+			const auto& spotLight = spotLights[m_SpotLightIndices[i]];
+			EG_CORE_ASSERT(spotLight.ShadowMapIndex == i);
 
-			auto& pipeline = m_UnlitTDLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, m_DLFramebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Unlit Texts: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Unlit Texts: Point Lights Shadow pass");
-
-			auto& framebuffers = m_PLFramebuffers;
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_UnlitTPLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetBuffer(vpsBuffer, 0, 1);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Unlit Texts: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Unlit Texts: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			uint32_t spotLightsCount = 0;
-			auto& framebuffers = m_SLFramebuffers;
-			auto& pipeline = m_UnlitTSLPipeline;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.Opaque.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-	}
-
-	void ShadowPassTask::ShadowPassTranslucentUnlitTexts(const Ref<CommandBuffer>& cmd)
-	{
-		const auto& singleSided = m_Renderer.GetSingleSidedUnlitTextsRenderData().Translucent;
-		const auto& doubleSided = m_Renderer.GetDoubleSidedUnlitTextsRenderData().Translucent;
-
-		if (singleSided.IsEmpty() && doubleSided.IsEmpty())
-			return;
-
-		EG_GPU_TIMING_SCOPED(cmd, "Translucent Unlit Texts shadow pass");
-		EG_CPU_TIMING_SCOPED("Translucent Unlit Texts shadow pass");
-
-		const auto& transformsBuffer = m_Renderer.GetTextsTransformsBuffer();
-		const auto& lightMatrices = m_Renderer.GetLightMatrices();
-		auto& stats = m_Renderer.GetStats();
-
-		// For directional light
-		const auto& dirLight = m_Renderer.GetDirectionalLight();
-		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Unlit Texts: CSM Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Unlit Texts: CSM Shadow pass");
-
-			auto& pipeline = m_TranslucentUnlitTDLPipeline;
-			auto& framebuffers = m_DLCFramebuffers;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-			for (uint32_t i = 0; i < m_DLFramebuffers.size(); ++i)
-			{
-				const auto& viewProj = lightMatrices[dirLight.ViewProjOffset + i];
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
-		}
-
-		// Point lights
-		if (m_PointLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Unlit Texts: Point Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Unlit Texts: Point Lights Shadow pass");
-
-			auto& vpsBuffer = m_PLVPsBuffer;
-			auto& pipeline = m_TranslucentUnlitTPLPipeline;
-			auto& framebuffers = m_PLCFramebuffers;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetBuffer(vpsBuffer, 0, 1);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_PointLightIndices.size(); ++i)
-			{
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.ShadowCastingQuads, &i, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.ShadowCastingQuads, &i, stats, framebuffers[i]);
-			}
-		}
-
-		// Spot lights
-		if (m_SpotLightIndices.size())
-		{
-			EG_GPU_TIMING_SCOPED(cmd, "Translucent Unlit Texts: Spot Lights Shadow pass");
-			EG_CPU_TIMING_SCOPED("Translucent Unlit Texts: Spot Lights Shadow pass");
-
-			auto& spotLights = m_Renderer.GetCulledSpotLights();
-			uint32_t spotLightsCount = 0;
-			auto& pipeline = m_TranslucentUnlitTSLPipeline;
-			const auto& framebuffers = m_SLCFramebuffers;
-			pipeline->SetBuffer(transformsBuffer, 0, 0);
-			pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
-
-			for (size_t i = 0; i < m_SpotLightIndices.size(); ++i)
-			{
-				const size_t index = m_SpotLightIndices[i];
-				auto& spotLight = spotLights[index];
-				const auto& viewProj = lightMatrices[spotLight.ViewProjOffset];
-
-				cmd->SetGraphicsCullMode(CullMode::Front);
-				RenderTextUnlitTask::Draw(cmd, pipeline, singleSided.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-				cmd->SetGraphicsCullMode(CullMode::None);
-				RenderTextUnlitTask::Draw(cmd, pipeline, doubleSided.ShadowCastingQuads, &viewProj, stats, framebuffers[i]);
-			}
+			ShadowMapView view;
+			view.DepthFramebuffer = m_SLFramebuffers[i];
+			view.PushData = &lightMatrices[spotLight.ViewProjOffset];
+			view.CullingView = m_SpotLightsFirstCullingView + i;
+			if (bTranslucencyShadowsEnabled)
+				view.TranslucentFramebuffer = m_SLCFramebuffers[i];
+			RenderShadowMap(cmd, pipelines, view);
 		}
 	}
 

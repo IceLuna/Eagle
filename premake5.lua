@@ -139,6 +139,14 @@ local function AddGameEagleDefines()
 	filter {}
 end
 
+-- The name of Eagle-Game's executable in each configuration
+GameTargetNames =
+{
+	Debug = "Eagle-Game-Debug",
+	ReleaseWithDebug = "Eagle-Game-ReleaseWithDebug",
+	Release = "Eagle-Game",
+}
+
 -- Eagle is built twice from the same sources: `Eagle` for the editor, and `Eagle-Runtime` for Eagle-Game, with `GameEagleDefines`
 local function EagleProject(name)
 	project(name)
@@ -228,6 +236,12 @@ local function EagleProject(name)
 			"_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING",
 			"SPDLOG_COMPILED_LIB",
 		}
+
+		for config, targetName in pairs(GameTargetNames) do
+			filter("configurations:" .. config)
+				defines { 'EG_GAME_EXE_NAME="' .. targetName .. '.exe"' }
+		end
+		filter {}
 
 		libdirs
 		{
@@ -452,11 +466,11 @@ project "Eagle-Editor"
 
 	postbuildcommands 
 	{
-		'{COPY} "%{cfg.targetdir}/%{prj.name}.exe" "."',
 		'{COPY} "%{LibDir.assimp}/assimp-vc143-mt.dll" "."',
 	}
 
 	filter "configurations:Debug"
+		targetname "%{prj.name}-Debug"
 		defines "EG_DEBUG"
 		runtime "Debug"
 		symbols "on"
@@ -470,6 +484,7 @@ project "Eagle-Editor"
 		}
 
 	filter "configurations:ReleaseWithDebug"
+		targetname "%{prj.name}-ReleaseWithDebug"
 		defines 
 		{
 			"EG_RELEASE_WITH_DEBUG",
@@ -597,6 +612,12 @@ project "Eagle-Game"
 		"SPDLOG_COMPILED_LIB",
 	}
 	AddGameEagleDefines()
+
+	for config, targetName in pairs(GameTargetNames) do
+		filter("configurations:" .. config)
+			targetname(targetName)
+	end
+	filter {}
 
 	linkoptions
 	{
