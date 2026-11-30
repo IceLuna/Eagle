@@ -6,6 +6,33 @@
 
 namespace Eagle
 {
+	// Keeps a light's shadow map index stable across frames,
+	// so that its shadow maps aren't reallocated when other lights appear or disappear
+	class ShadowMapSlots
+	{
+	public:
+		// Returns `EG_INVALID_SHADOW_MAP` if all slots are taken
+		uint32_t Acquire(uint32_t lightID);
+
+		void Update();
+
+		bool IsFree(uint32_t slot) const { return m_Slots[slot].bFree; }
+		uint32_t GetCount() const { return (uint32_t)m_Slots.size(); }
+
+	private:
+		struct Slot
+		{
+			uint32_t LightID = 0;
+			uint32_t UnusedFrames = 0;
+			bool bFree = true;
+		};
+
+		std::vector<Slot> m_Slots;
+		std::unordered_map<uint32_t, uint32_t> m_LightSlots; // Light ID -> slot
+
+		static constexpr uint32_t s_ReleaseDelay = 120;
+	};
+
 	class LightCullingTask : public RendererTask
 	{
 	public:
@@ -25,6 +52,9 @@ namespace Eagle
 
 		const auto& GetCulledPointLights() const { return m_CulledPointLights; }
 		const auto& GetCulledSpotLights() const { return m_CulledSpotLights; }
+
+		const ShadowMapSlots& GetPointLightShadowMapSlots() const { return m_PointLightShadowMapSlots; }
+		const ShadowMapSlots& GetSpotLightShadowMapSlots() const { return m_SpotLightShadowMapSlots; }
 
 		const Ref<Buffer>& GetCulledPointLightsBuffer() const { return m_CulledPointLightsBuffer; }
 		const Ref<Buffer>& GetCulledSpotLightsBuffer() const { return m_CulledSpotLightsBuffer; }
@@ -57,6 +87,9 @@ namespace Eagle
 
 		std::vector<LightsManagerTask::PointLight> m_CulledPointLights;
 		std::vector<LightsManagerTask::SpotLight> m_CulledSpotLights;
+
+		ShadowMapSlots m_PointLightShadowMapSlots;
+		ShadowMapSlots m_SpotLightShadowMapSlots;
 
 		uint32_t m_TilesBufferWidth = 0;
 

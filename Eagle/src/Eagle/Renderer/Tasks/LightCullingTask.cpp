@@ -14,6 +14,46 @@
 
 namespace Eagle
 {
+	uint32_t ShadowMapSlots::Acquire(uint32_t lightID)
+	{
+		auto it = m_LightSlots.find(lightID);
+		if (it == m_LightSlots.end())
+		{
+			uint32_t slot = 0;
+			while (slot < (uint32_t)m_Slots.size() && !m_Slots[slot].bFree)
+				++slot;
+
+			if (slot == (uint32_t)m_Slots.size())
+			{
+				if (slot >= EG_MAX_LIGHT_SHADOW_MAPS)
+					return EG_INVALID_SHADOW_MAP;
+				m_Slots.emplace_back();
+			}
+
+			m_Slots[slot].LightID = lightID;
+			m_Slots[slot].bFree = false;
+			it = m_LightSlots.emplace(lightID, slot).first;
+		}
+
+		m_Slots[it->second].UnusedFrames = 0;
+		return it->second;
+	}
+
+	void ShadowMapSlots::Update()
+	{
+		for (auto& slot : m_Slots)
+		{
+			if (!slot.bFree && ++slot.UnusedFrames > s_ReleaseDelay)
+			{
+				m_LightSlots.erase(slot.LightID);
+				slot.bFree = true;
+			}
+		}
+
+		while (!m_Slots.empty() && m_Slots.back().bFree)
+			m_Slots.pop_back();
+	}
+
 	LightCullingTask::LightCullingTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 	{
@@ -89,10 +129,11 @@ namespace Eagle
 
 		// Point lights
 		{
-			uint32_t shadowMapIndex = 0;
 			const auto& lights = m_Renderer.GetPointLights();
-			for (const auto& light : lights)
+			const auto& lightIDs = m_Renderer.GetPointLightIDs();
+			for (size_t lightIndex = 0; lightIndex < lights.size(); ++lightIndex)
 			{
+				const auto& light = lights[lightIndex];
 				const ::Sphere sphere = SphereFromPointLight((::PointLight&)light, view);
 				if (SphereInsideFrustum(sphere, frustum, nearClipVS, maxDepthVS))
 				{
@@ -103,11 +144,9 @@ namespace Eagle
 						{
 							const float distance2 = glm::distance2(cameraPos, light.Position);
 							const bool bInShadowRange = distance2 <= maxShadowDistance2;
-							emplaced.SetCastsShadows(bInShadowRange);
 							if (bInShadowRange)
-							{
-								emplaced.ShadowMapIndex = shadowMapIndex++;
-							}
+								emplaced.ShadowMapIndex = m_PointLightShadowMapSlots.Acquire(lightIDs[lightIndex]);
+							emplaced.SetCastsShadows(emplaced.ShadowMapIndex != EG_INVALID_SHADOW_MAP);
 						}
 					}
 				}
@@ -116,10 +155,11 @@ namespace Eagle
 
 		// Spot lights
 		{
-			uint32_t shadowMapIndex = 0;
 			const auto& lights = m_Renderer.GetSpotLights();
-			for (const auto& light : lights)
+			const auto& lightIDs = m_Renderer.GetSpotLightIDs();
+			for (size_t lightIndex = 0; lightIndex < lights.size(); ++lightIndex)
 			{
+				const auto& light = lights[lightIndex];
 				const ::Cone cone = ConeFromSpotLight((::SpotLight&)light, view);
 				if (ConeInsideFrustum(cone, frustum, nearClipVS, maxDepthVS))
 				{
@@ -128,15 +168,16 @@ namespace Eagle
 					{
 						const float distance2 = glm::distance2(cameraPos, light.Position);
 						const bool bInShadowRange = distance2 <= maxShadowDistance2;
-						emplaced.bCastsShadows = bInShadowRange ? 1u : 0u;
 						if (bInShadowRange)
-						{
-							emplaced.ShadowMapIndex = shadowMapIndex++;
-						}
+							emplaced.ShadowMapIndex = m_SpotLightShadowMapSlots.Acquire(lightIDs[lightIndex]);
+						emplaced.bCastsShadows = emplaced.ShadowMapIndex != EG_INVALID_SHADOW_MAP ? 1u : 0u;
 					}
 				}
 			}
 		}
+
+		m_PointLightShadowMapSlots.Update();
+		m_SpotLightShadowMapSlots.Update();
 
 		if (!m_CulledPointLights.empty())
 			cmd->Write(m_CulledPointLightsBuffer, m_CulledPointLights.data(), sizeof(PointLight) * m_CulledPointLights.size(), 0, m_CulledPointLightsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);

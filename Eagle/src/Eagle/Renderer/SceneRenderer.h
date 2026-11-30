@@ -220,6 +220,8 @@ namespace Eagle
 
 		const auto& GetPointLights() const { return m_LightsManagerTask->GetPointLights(); }
 		const auto& GetSpotLights() const { return m_LightsManagerTask->GetSpotLights(); }
+		const auto& GetPointLightIDs() const { return m_LightsManagerTask->GetPointLightIDs(); }
+		const auto& GetSpotLightIDs() const { return m_LightsManagerTask->GetSpotLightIDs(); }
 		const auto& GetCulledPointLights() const { return m_LightCullingTask->GetCulledPointLights(); }
 		const auto& GetCulledSpotLights() const { return m_LightCullingTask->GetCulledSpotLights(); }
 		const auto& GetDirectionalLight() const { return m_LightsManagerTask->GetDirectionalLight(); }

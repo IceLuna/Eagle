@@ -19,6 +19,7 @@
 #include "RenderTextLitTask.h"
 #include "RenderTextUnlitTask.h"
 #include "FrustumCullingTask.h"
+#include "LightCullingTask.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
@@ -284,9 +285,38 @@ namespace Eagle
 		auto& translucentFramebuffers = m_PLCFramebuffers;
 		auto& translucentPipeline = m_TranslucentMPLPipeline;
 
+		// Preallocate
+		const ShadowMapSlots& slots = m_Renderer.GetLightCullingTask()->GetPointLightShadowMapSlots();
+		const uint32_t slotsCount = slots.GetCount();
+		shadowMaps.resize(slotsCount, RenderManager::GetDummyDepthCubeImage());
+		framebuffers.resize(slotsCount);
+		if (bTranslucencyShadowsEnabled)
+		{
+			coloredShadowMaps.resize(slotsCount, RenderManager::GetDummyImageCube());
+			translucentFramebuffers.resize(slotsCount);
+			if (bUseVolumetricLights)
+				depthShadowMaps.resize(slotsCount, RenderManager::GetDummyImageR16Cube());
+		}
+
+		// Release the shadow-maps & framebuffers of free slots
+		for (uint32_t slot = 0; slot < slotsCount; ++slot)
+		{
+			if (!slots.IsFree(slot))
+				continue;
+
+			shadowMaps[slot] = RenderManager::GetDummyDepthCubeImage();
+			framebuffers[slot].reset();
+			if (bTranslucencyShadowsEnabled)
+			{
+				coloredShadowMaps[slot] = RenderManager::GetDummyImageCube();
+				translucentFramebuffers[slot].reset();
+				if (bUseVolumetricLights)
+					depthShadowMaps[slot] = RenderManager::GetDummyImageR16Cube();
+			}
+		}
+
 		m_PLVPs.clear();
 		m_PointLightIndices.clear();
-		uint32_t pointLightsCount = 0;
 		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
 		const float shadowMaxDistance = m_Renderer.GetShadowMaxDistance();
 		const auto& plMatrices = m_Renderer.GetPointLightMatrices();
@@ -303,16 +333,10 @@ namespace Eagle
 
 			m_PointLightIndices.push_back(plIndex);
 			const float distanceToCamera = glm::length(cameraPos - pointLight.Position);
-			const uint32_t& i = pointLightsCount;
+			const uint32_t i = pointLight.ShadowMapIndex;
 
 			const glm::uvec3 smSize = glm::uvec3(GetPointLightSMSize2(m_Settings.PointLightShadowMapSize, distanceToCamera, pointLight.Radius, shadowMaxDistance), 1u);
-			if (i >= framebuffers.size())
-			{
-				// Create SM & framebuffer
-				shadowMaps.emplace_back(CreateDepthImage(smSize, "PointLight_SM" + std::to_string(i), true));
-				framebuffers.push_back(Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle()));
-			}
-			else if (glm::uvec2(smSize) != framebuffers[i]->GetSize())
+			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
 				shadowMaps[i] = CreateDepthImage(smSize, "PointLight_SM" + std::to_string(i), true);
@@ -322,33 +346,17 @@ namespace Eagle
 			if (bTranslucencyShadowsEnabled)
 			{
 				bool bUpdateFb = false;
-				if (i < coloredShadowMaps.size())
+				if (smSize != coloredShadowMaps[i]->GetSize())
 				{
-					if (smSize != coloredShadowMaps[i]->GetSize())
-					{
-						coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "PointLight_SMC" + std::to_string(i), true);
-						bUpdateFb = true;
-					}
-				}
-				else
-				{
-					coloredShadowMaps.emplace_back(CreateColoredFilterImage(smSize, "PointLight_SMC" + std::to_string(i), true));
+					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "PointLight_SMC" + std::to_string(i), true);
 					bUpdateFb = true;
 				}
 
 				if (bUseVolumetricLights)
 				{
-					if (i < depthShadowMaps.size())
+					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						if (smSize != depthShadowMaps[i]->GetSize())
-						{
-							depthShadowMaps[i] = CreateDepthImage16(smSize, "PointLight_SMCD" + std::to_string(i), true);
-							bUpdateFb = true;
-						}
-					}
-					else
-					{
-						depthShadowMaps.emplace_back(CreateDepthImage16(smSize, "PointLight_SMCD" + std::to_string(i), true));
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "PointLight_SMCD" + std::to_string(i), true);
 						bUpdateFb = true;
 					}
 				}
@@ -362,15 +370,9 @@ namespace Eagle
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					Ref<Framebuffer> fb = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
-					if (i >= translucentFramebuffers.size())
-						translucentFramebuffers.push_back(fb);
-					else
-						translucentFramebuffers[i] = fb;
+					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
 				}
 			}
-
-			++pointLightsCount;
 		}
 
 		const size_t requiredSize = m_PLVPs.size() * sizeof(glm::mat4);
@@ -380,19 +382,6 @@ namespace Eagle
 		}
 		if (requiredSize > 0)
 			cmd->Write(m_PLVPsBuffer, m_PLVPs.data(), requiredSize, 0, m_PLVPsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
-
-		// Release unused shadow-maps & framebuffers
-		shadowMaps.resize(pointLightsCount);
-		framebuffers.resize(pointLightsCount);
-
-		// Release unused shadow-maps & framebuffers
-		if (bTranslucencyShadowsEnabled)
-		{
-			coloredShadowMaps.resize(pointLightsCount);
-			if (bUseVolumetricLights)
-				depthShadowMaps.resize(pointLightsCount);
-			translucentFramebuffers.resize(pointLightsCount);
-		}
 	}
 	
 	void ShadowPassTask::HandleSpotLightResources(const Ref<CommandBuffer>& cmd)
@@ -410,7 +399,36 @@ namespace Eagle
 		auto& translucentFramebuffers = m_SLCFramebuffers;
 		auto& translucentPipeline = m_TranslucentMSLPipeline;
 
-		uint32_t spotLightsCount = 0;
+		// Preallocate
+		const ShadowMapSlots& slots = m_Renderer.GetLightCullingTask()->GetSpotLightShadowMapSlots();
+		const uint32_t slotsCount = slots.GetCount();
+		shadowMaps.resize(slotsCount, RenderManager::GetDummyDepthImage());
+		framebuffers.resize(slotsCount);
+		if (bTranslucencyShadowsEnabled)
+		{
+			coloredShadowMaps.resize(slotsCount, RenderManager::GetDummyImage());
+			translucentFramebuffers.resize(slotsCount);
+			if (bUseVolumetricLights)
+				depthShadowMaps.resize(slotsCount, RenderManager::GetDummyImageR16());
+		}
+
+		// Release the shadow-maps & framebuffers of free slots
+		for (uint32_t slot = 0; slot < slotsCount; ++slot)
+		{
+			if (!slots.IsFree(slot))
+				continue;
+
+			shadowMaps[slot] = RenderManager::GetDummyDepthImage();
+			framebuffers[slot].reset();
+			if (bTranslucencyShadowsEnabled)
+			{
+				coloredShadowMaps[slot] = RenderManager::GetDummyImage();
+				translucentFramebuffers[slot].reset();
+				if (bUseVolumetricLights)
+					depthShadowMaps[slot] = RenderManager::GetDummyImageR16();
+			}
+		}
+
 		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
 		const float shadowMaxDistance = m_Renderer.GetShadowMaxDistance();
 		m_SpotLightIndices.clear();
@@ -423,16 +441,10 @@ namespace Eagle
 			m_SpotLightIndices.push_back(slIndex);
 
 			const float distanceToCamera = glm::length(cameraPos - spotLight.Position);
-			const uint32_t& i = spotLightsCount;
+			const uint32_t i = spotLight.ShadowMapIndex;
 
 			const glm::uvec3 smSize = glm::uvec3(GetSpotLightSMSize(distanceToCamera, shadowMaxDistance), 1u);
-			if (i >= framebuffers.size())
-			{
-				// Create SM & framebuffer
-				shadowMaps.emplace_back(CreateDepthImage(smSize, "SpotLight_SM" + std::to_string(i), false));
-				framebuffers.push_back(Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle()));
-			}
-			else if (glm::uvec2(smSize) != framebuffers[i]->GetSize())
+			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
 				shadowMaps[i] = CreateDepthImage(smSize, "SpotLight_SM" + std::to_string(i), false);
@@ -442,33 +454,17 @@ namespace Eagle
 			if (bTranslucencyShadowsEnabled)
 			{
 				bool bUpdateFb = false;
-				if (i < coloredShadowMaps.size())
+				if (smSize != coloredShadowMaps[i]->GetSize())
 				{
-					if (smSize != coloredShadowMaps[i]->GetSize())
-					{
-						coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "SpotLight_SMC" + std::to_string(i), false);
-						bUpdateFb = true;
-					}
-				}
-				else
-				{
-					coloredShadowMaps.emplace_back(CreateColoredFilterImage(smSize, "SpotLight_SMC" + std::to_string(i), false));
+					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "SpotLight_SMC" + std::to_string(i), false);
 					bUpdateFb = true;
 				}
 
 				if (bUseVolumetricLights)
 				{
-					if (i < depthShadowMaps.size())
+					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						if (smSize != depthShadowMaps[i]->GetSize())
-						{
-							depthShadowMaps[i] = CreateDepthImage16(smSize, "SpotLight_SMCD" + std::to_string(i), false);
-							bUpdateFb = true;
-						}
-					}
-					else
-					{
-						depthShadowMaps.emplace_back(CreateDepthImage16(smSize, "SpotLight_SMCD" + std::to_string(i), false));
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "SpotLight_SMCD" + std::to_string(i), false);
 						bUpdateFb = true;
 					}
 				}
@@ -482,28 +478,9 @@ namespace Eagle
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					Ref<Framebuffer> fb = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
-					if (i >= translucentFramebuffers.size())
-						translucentFramebuffers.push_back(fb);
-					else
-						translucentFramebuffers[i] = fb;
+					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
 				}
 			}
-
-			++spotLightsCount;
-		}
-
-		// Release unused shadow-maps & framebuffers
-		shadowMaps.resize(spotLightsCount);
-		framebuffers.resize(spotLightsCount);
-
-		// Release unused shadow-maps & framebuffers
-		if (bTranslucencyShadowsEnabled)
-		{
-			coloredShadowMaps.resize(spotLightsCount);
-			if (bUseVolumetricLights)
-				depthShadowMaps.resize(spotLightsCount);
-			translucentFramebuffers.resize(spotLightsCount);
 		}
 	}
 
@@ -609,23 +586,30 @@ namespace Eagle
 				m_UnclearedShadowMaps.push_back(sm);
 		};
 
-		for (const auto& sm : m_PLShadowMaps)
-			clearDepth(sm);
-		for (const auto& sm : m_SLShadowMaps)
-			clearDepth(sm);
-
-		for (const auto& sm : m_PLCShadowMaps)
-			clearColor(sm, coloredClearValue);
-		for (const auto& sm : m_SLCShadowMaps)
-			clearColor(sm, coloredClearValue);
+		const auto clearSlot = [&](uint32_t slot, bool bVolumetricLight, const std::vector<Ref<Image>>& shadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
+		{
+			clearDepth(shadowMaps[slot]);
+			if (bTranslucencyShadowsEnabled)
+			{
+				clearColor(coloredShadowMaps[slot], coloredClearValue);
+				if (bUseVolumetricLights)
+					clearColoredDepth(coloredDepthShadowMaps[slot], bVolumetricLight);
+			}
+		};
 
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		for (size_t i = 0; i < m_PLCDShadowMaps.size(); ++i)
-			clearColoredDepth(m_PLCDShadowMaps[i], (i < m_PointLightIndices.size()) && pointLights[m_PointLightIndices[i]].IsVolumetric());
+		for (const size_t index : m_PointLightIndices)
+		{
+			const auto& pointLight = pointLights[index];
+			clearSlot(pointLight.ShadowMapIndex, pointLight.IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
+		}
 
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
-		for (size_t i = 0; i < m_SLCDShadowMaps.size(); ++i)
-			clearColoredDepth(m_SLCDShadowMaps[i], (i < m_SpotLightIndices.size()) && spotLights[m_SpotLightIndices[i]].IsVolumetric());
+		for (const size_t index : m_SpotLightIndices)
+		{
+			const auto& spotLight = spotLights[index];
+			clearSlot(spotLight.ShadowMapIndex, spotLight.IsVolumetric(), m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
+		}
 
 		const auto& dirLight = m_Renderer.GetDirectionalLight();
 		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
@@ -654,8 +638,26 @@ namespace Eagle
 	{
 		std::vector<Ref<Image>>& shadowMaps = m_ShadowMapsToSample;
 		shadowMaps.clear();
-		for (const auto* lightShadowMaps : { &m_PLShadowMaps, &m_SLShadowMaps, &m_PLCShadowMaps, &m_SLCShadowMaps, &m_PLCDShadowMaps, &m_SLCDShadowMaps })
-			shadowMaps.insert(shadowMaps.end(), lightShadowMaps->begin(), lightShadowMaps->end());
+
+		// The shadow maps of the lights that weren't rendered this frame are already in the sampling layout
+		const auto addSlot = [&](uint32_t slot, const std::vector<Ref<Image>>& lightShadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
+		{
+			shadowMaps.push_back(lightShadowMaps[slot]);
+			if (bTranslucencyShadowsEnabled)
+			{
+				shadowMaps.push_back(coloredShadowMaps[slot]);
+				if (bUseVolumetricLights)
+					shadowMaps.push_back(coloredDepthShadowMaps[slot]);
+			}
+		};
+
+		const auto& pointLights = m_Renderer.GetCulledPointLights();
+		for (const size_t index : m_PointLightIndices)
+			addSlot(pointLights[index].ShadowMapIndex, m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
+
+		const auto& spotLights = m_Renderer.GetCulledSpotLights();
+		for (const size_t index : m_SpotLightIndices)
+			addSlot(spotLights[index].ShadowMapIndex, m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
 
 		// While unused, the directional light's shadow maps are a shared dummy image in each slot.
 		// Each image is added once, so that the barrier doesn't transition an image twice
@@ -991,14 +993,14 @@ namespace Eagle
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
 		for (uint32_t i = 0; i < (uint32_t)m_PointLightIndices.size(); ++i)
 		{
-			EG_CORE_ASSERT(pointLights[m_PointLightIndices[i]].ShadowMapIndex == i);
+			const uint32_t slot = pointLights[m_PointLightIndices[i]].ShadowMapIndex;
 
 			ShadowMapView view;
-			view.DepthFramebuffer = m_PLFramebuffers[i];
-			view.PushData = &i;
+			view.DepthFramebuffer = m_PLFramebuffers[slot];
+			view.PushData = &i; // Index into `m_PLVPs`
 			view.CullingView = m_PointLightsFirstCullingView + i;
 			if (bTranslucencyShadowsEnabled)
-				view.TranslucentFramebuffer = m_PLCFramebuffers[i];
+				view.TranslucentFramebuffer = m_PLCFramebuffers[slot];
 			RenderShadowMap(cmd, pipelines, view);
 		}
 	}
@@ -1019,14 +1021,14 @@ namespace Eagle
 		for (uint32_t i = 0; i < (uint32_t)m_SpotLightIndices.size(); ++i)
 		{
 			const auto& spotLight = spotLights[m_SpotLightIndices[i]];
-			EG_CORE_ASSERT(spotLight.ShadowMapIndex == i);
+			const uint32_t slot = spotLight.ShadowMapIndex;
 
 			ShadowMapView view;
-			view.DepthFramebuffer = m_SLFramebuffers[i];
+			view.DepthFramebuffer = m_SLFramebuffers[slot];
 			view.PushData = &lightMatrices[spotLight.ViewProjOffset];
 			view.CullingView = m_SpotLightsFirstCullingView + i;
 			if (bTranslucencyShadowsEnabled)
-				view.TranslucentFramebuffer = m_SLCFramebuffers[i];
+				view.TranslucentFramebuffer = m_SLCFramebuffers[slot];
 			RenderShadowMap(cmd, pipelines, view);
 		}
 	}

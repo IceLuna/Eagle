@@ -51,8 +51,10 @@ namespace Eagle
 	void LightsManagerTask::SetPointLights(const std::vector<const PointLightComponent*>& pointLights)
 	{
 		std::vector<PointLight> tempData;
+		std::vector<uint32_t> lightIDs;
 		std::vector<glm::mat4> matrices;
 		tempData.reserve(pointLights.size());
+		lightIDs.reserve(pointLights.size());
 		matrices.reserve(pointLights.size() * 6); // For each face
 
 		bool bHasVolumetric = false;
@@ -63,6 +65,7 @@ namespace Eagle
 			const float radius = pointLight->GetRadius();
 			bHasVolumetric |= bVolumetric;
 
+			lightIDs.push_back(pointLight->Parent.GetID());
 			auto& light = tempData.emplace_back();
 			light.Position = pointLight->GetWorldTransform().Location;
 			light.Radius = radius;
@@ -82,10 +85,11 @@ namespace Eagle
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
-		RenderManager::Submit([task = shared_from_this(), pointLights = std::move(tempData), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([task = shared_from_this(), pointLights = std::move(tempData), lightIDs = std::move(lightIDs), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
 		{
 			auto thisRef = Cast<LightsManagerTask>(task);
 			thisRef->m_PointLights = std::move(pointLights);
+			thisRef->m_PointLightIDs = std::move(lightIDs);
 			thisRef->m_PointLightMatrices = std::move(lightMatrices);
 			thisRef->bHasVolumetricPointLights = bHasVolumetric;
 			thisRef->bPointLightsDirty = true;
@@ -95,8 +99,10 @@ namespace Eagle
 	void LightsManagerTask::SetSpotLights(const std::vector<const SpotLightComponent*>& spotLights)
 	{
 		std::vector<SpotLight> tempData;
+		std::vector<uint32_t> lightIDs;
 		std::vector<glm::mat4> matrices;
 		tempData.reserve(spotLights.size());
+		lightIDs.reserve(spotLights.size());
 		matrices.reserve(spotLights.size());
 
 		bool bHasVolumetric = false;
@@ -105,6 +111,7 @@ namespace Eagle
 			constexpr float nearPlane = EG_POINT_LIGHT_NEAR;
 			constexpr float aspectRatio = 1.f;
 
+			lightIDs.push_back(spotLight->Parent.GetID());
 			auto& light = tempData.emplace_back();
 
 			const float outerAngle = glm::clamp(spotLight->GetOuterCutOffAngle(), 1.f, 80.f);
@@ -132,10 +139,11 @@ namespace Eagle
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
-		RenderManager::Submit([task = shared_from_this(), spotLights = std::move(tempData), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([task = shared_from_this(), spotLights = std::move(tempData), lightIDs = std::move(lightIDs), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
 		{
 			auto thisRef = Cast<LightsManagerTask>(task);
 			thisRef->m_SpotLights = std::move(spotLights);
+			thisRef->m_SpotLightIDs = std::move(lightIDs);
 			thisRef->m_SpotLightMatrices = std::move(lightMatrices);
 			thisRef->bHasVolumetricSpotLights = bHasVolumetric;
 			thisRef->bSpotLightsDirty = true;

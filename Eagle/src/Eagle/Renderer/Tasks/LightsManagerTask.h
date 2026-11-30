@@ -119,6 +119,8 @@ namespace Eagle
 
 		const std::vector<PointLight>& GetPointLights() const { return m_PointLights; }
 		const std::vector<SpotLight>& GetSpotLights() const { return m_SpotLights; }
+		const std::vector<uint32_t>& GetPointLightIDs() const { return m_PointLightIDs; }
+		const std::vector<uint32_t>& GetSpotLightIDs() const { return m_SpotLightIDs; }
 		const DirectionalLight& GetDirectionalLight() const { return m_DirectionalLight; }
 		const std::vector<glm::mat4>& GetLightMatrices() const { return m_LightMatrices; }
 		const std::vector<glm::mat4>& GetPointLightMatrices() const { return m_PointLightMatrices; }
@@ -137,6 +139,8 @@ namespace Eagle
 	private:
 		std::vector<PointLight> m_PointLights;
 		std::vector<SpotLight> m_SpotLights;
+		std::vector<uint32_t> m_PointLightIDs; // Entity IDs of `m_PointLights`
+		std::vector<uint32_t> m_SpotLightIDs; // Entity IDs of `m_SpotLights`
 		DirectionalLight m_DirectionalLight{};
 
 		std::vector<glm::mat4> m_LightMatrices;
