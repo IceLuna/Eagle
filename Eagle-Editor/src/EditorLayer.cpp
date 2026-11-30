@@ -2733,7 +2733,8 @@ namespace Eagle
 
 		if (m_ShowDirtyAssetMessage)
 		{
-			ImGui::OpenPopup("Unsaved assets");
+			if (!UI::OpenModalPopup("Unsaved assets"))
+				return result;
 
 			// Always center this window when appearing
 			ImVec2 center = ImGui::GetMainViewport()->GetCenter();

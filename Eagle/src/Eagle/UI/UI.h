@@ -257,6 +257,10 @@ namespace Eagle::UI
 	void PushButtonSelectedStyleColors();
 	void PopButtonSelectedStyleColors();
 
+	// For a modal popup that's opened every frame while it should be shown, call this instead of `ImGui::OpenPopup`.
+	// It opens the popup unless another modal popup is open, then this one waits until that one closes. Returns whether the popup is open.
+	bool OpenModalPopup(std::string_view name);
+
 	ButtonType ShowMessage(const std::string_view title, const std::string_view message, ButtonType buttons);
 	ButtonType InputPopup(const std::string_view title, const std::string_view hint, std::string& input);
 

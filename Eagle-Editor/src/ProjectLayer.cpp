@@ -178,7 +178,8 @@ namespace Eagle
 		UI::ButtonType buttons = UI::ButtonType::OKCancel;
 
 		UI::ButtonType pressedButton = UI::ButtonType::None;
-		ImGui::OpenPopup(title.data());
+		if (!UI::OpenModalPopup(title.data()))
+			return pressedButton;
 
 		// Always center this window when appearing
 		ImVec2 center = ImGui::GetMainViewport()->GetCenter();

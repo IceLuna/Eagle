@@ -4,6 +4,7 @@
 #include "Eagle/Core/Project.h"
 #include "Eagle/Utils/PlatformUtils.h"
 #include "Eagle/Utils/Utils.h"
+#include "Eagle/UI/UI.h"
 
 #include <imgui/imgui.h>
 #include <yaml-cpp/yaml.h>
@@ -208,7 +209,8 @@ namespace Eagle
 			return;
 
 		constexpr const char* popupTitle = "Project Files";
-		ImGui::OpenPopup(popupTitle);
+		if (!UI::OpenModalPopup(popupTitle))
+			return;
 
 		const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
 		ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));

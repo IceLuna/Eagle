@@ -103,7 +103,8 @@ namespace Eagle
 
 		if (*pOpen)
 		{
-			ImGui::OpenPopup(windowName);
+			if (!UI::OpenModalPopup(windowName))
+				return false;
 
 			// Always center this window when appearing
 			ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -326,7 +327,8 @@ namespace Eagle
 
 		if (*pOpen)
 		{
-			ImGui::OpenPopup(windowName);
+			if (!UI::OpenModalPopup(windowName))
+				return false;
 
 			// Always center this window when appearing
 			ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -519,7 +521,8 @@ namespace Eagle
 
 		if (*pOpen)
 		{
-			ImGui::OpenPopup(windowName);
+			if (!UI::OpenModalPopup(windowName))
+				return false;
 
 			// Always center this window when appearing
 			ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -574,7 +577,8 @@ namespace Eagle
 
 		if (*pOpen)
 		{
-			ImGui::OpenPopup(windowName);
+			if (!UI::OpenModalPopup(windowName))
+				return false;
 
 			// Always center this window when appearing
 			ImVec2 center = ImGui::GetMainViewport()->GetCenter();

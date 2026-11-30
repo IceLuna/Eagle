@@ -2367,10 +2367,32 @@ namespace Eagle::UI
 			UI::PushItemDisabled();
 	}
 
+	bool OpenModalPopup(std::string_view name)
+	{
+		if (ImGui::IsPopupOpen(name.data()))
+			return true;
+
+		// Another modal popup that's shown, at this popup's level or above it. The popups below it are the ones being submitted right now
+		// (this popup is opened from inside them, as their child), so they don't count.
+		// One that wasn't submitted last frame isn't waited for, since it might never be closed
+		const ImGuiContext& g = *GImGui;
+		for (int i = g.BeginPopupStack.Size; i < g.OpenPopupStack.Size; ++i)
+		{
+			const ImGuiWindow* popup = g.OpenPopupStack[i].Window;
+			if (popup && (popup->Flags & ImGuiWindowFlags_Modal) && (popup->Active || popup->WasActive))
+				return false;
+		}
+
+		ImGui::OpenPopup(name.data());
+		return true;
+	}
+
 	ButtonType ShowMessage(const std::string_view title, const std::string_view message, ButtonType buttons)
 	{
+		if (!OpenModalPopup(title))
+			return ButtonType::None;
+
 		ButtonType pressedButton = ButtonType::None;
-		ImGui::OpenPopup(title.data());
 
 		// Always center this window when appearing
 		ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -2391,10 +2413,11 @@ namespace Eagle::UI
 	
 	ButtonType InputPopup(const std::string_view title, const std::string_view hint, std::string& input)
 	{
-		ButtonType buttons = ButtonType::OKCancel;
+		if (!OpenModalPopup(title))
+			return ButtonType::None;
 
+		ButtonType buttons = ButtonType::OKCancel;
 		ButtonType pressedButton = ButtonType::None;
-		ImGui::OpenPopup(title.data());
 
 		// Always center this window when appearing
 		ImVec2 center = ImGui::GetMainViewport()->GetCenter();
