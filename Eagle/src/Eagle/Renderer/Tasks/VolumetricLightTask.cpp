@@ -172,7 +172,7 @@ namespace Eagle
 		bTranslucentShadows = options.bTranslucentShadows;
 
 		ImageSpecifications specs;
-		specs.Format = ImageFormat::R16G16B16A16_Float; // rgb - in-scattered light, a - transmittance
+		specs.Format = ImageFormat::R11G11B10_Float;
 		specs.Size = glm::uvec3(GetResourceSize(m_Renderer.GetHDROutput()->GetSize()), 1u);
 		specs.Usage = ImageUsage::Sampled | ImageUsage::Storage;
 		m_VolumetricsImage = Image::Create(specs, "PBR_Volumetric");

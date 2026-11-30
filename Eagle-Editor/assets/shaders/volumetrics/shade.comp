@@ -5,7 +5,7 @@
 #include "common_structures.h"
 #include "volumetrics/common.h"
 
-layout(set = 0, binding = 0, rgba16f) uniform writeonly image2D g_Result; // rgb - in-scattered light, a - transmittance
+layout(set = 0, binding = 0, r11f_g11f_b10f) uniform writeonly image2D g_Result;
 layout(set = 0, binding = 1, r32f) uniform writeonly image2D g_ResultDepth;
 layout(set = 0, binding = 2) uniform sampler2D g_DepthTexture;
 layout(set = 0, binding = 3) buffer IndirectArgs
@@ -228,12 +228,10 @@ void main()
     // Scattering coef
     Lo *= g_FogAlbedo * g_Density;
 
-    const float transmittance = Transmittance(min(distance(worldPos, g_CameraPos), g_VolumetricMaxDistance));
-
-    imageStore(g_Result, pixelCoords, vec4(Lo, transmittance));
+    imageStore(g_Result, pixelCoords, vec4(Lo, 0.f));
     imageStore(g_ResultDepth, pixelCoords, vec4(Volumetric_GetLinearDepth(g_ProjInv, uv, depth)));
 
-    if (any(greaterThan(Lo, vec3(0))) || transmittance < 1.f)
+    if (any(greaterThan(Lo, vec3(0))))
     {
         // We just need an indication that we have something on the screen that's worth applying
         g_DispatchArgs.x = 1;

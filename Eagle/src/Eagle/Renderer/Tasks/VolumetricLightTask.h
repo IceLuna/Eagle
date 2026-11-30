@@ -39,7 +39,7 @@ namespace Eagle
 		Ref<PipelineCompute> m_PrepareArgsPipeline;
 
 		VolumetricLightsSettings m_VolumetricSettings;
-		Ref<Image> m_VolumetricsImage; // Volumetric effect is rendered separately into here. rgb - in-scattered light, a - transmittance
+		Ref<Image> m_VolumetricsImage; // Volumetric effect is rendered separately into here
 		Ref<Image> m_VolumetricsImageBlurred;
 		Ref<Image> m_VolumetricsDepthImage; // Linear depth that each pixel of `m_VolumetricsImage` was traced to
 		Ref<Image> m_FogNoise;

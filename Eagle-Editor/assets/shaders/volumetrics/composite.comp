@@ -45,7 +45,7 @@ void main()
     const ivec2 offsets[4] = ivec2[](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1));
     const float bilinearWeights[4] = float[]((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
 
-    vec4 volumetric = vec4(0);
+    vec3 volumetric = vec3(0);
     float weightsSum = 0;
     ivec2 closestPixel = clamp(lowResBase, ivec2(0), lowResMax);
     float closestDepthDifference = FLT_MAX;
@@ -64,14 +64,14 @@ void main()
 
         if (depthDifference < EG_VOLUMETRIC_DEPTH_TOLERANCE)
         {
-            volumetric += bilinearWeights[i] * texelFetch(g_Volumetric, lowResPixel, 0);
+            volumetric += bilinearWeights[i] * texelFetch(g_Volumetric, lowResPixel, 0).rgb;
             weightsSum += bilinearWeights[i];
         }
     }
 
     // Re-normalize
-    volumetric = (weightsSum > 1e-4) ? (volumetric / weightsSum) : texelFetch(g_Volumetric, closestPixel, 0);
+    volumetric = (weightsSum > 1e-4) ? (volumetric / weightsSum) : texelFetch(g_Volumetric, closestPixel, 0).rgb;
 
     const vec3 scene = imageLoad(g_Result, pixelCoords).rgb;
-    imageStore(g_Result, pixelCoords, vec4(scene * volumetric.a + volumetric.rgb, 1.f));
+    imageStore(g_Result, pixelCoords, vec4(scene + volumetric, 1.f));
 }
