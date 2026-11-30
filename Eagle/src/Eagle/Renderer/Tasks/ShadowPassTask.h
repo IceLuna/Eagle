@@ -155,6 +155,7 @@ namespace Eagle
 		std::vector<Ref<Framebuffer>> m_DLCFramebuffers;
 
 		std::vector<RenderTargetClear> m_ShadowMapClears;
+		std::vector<Ref<Image>> m_UnclearedShadowMaps;
 		std::vector<Ref<Image>> m_ShadowMapsToSample;
 
 		// For opacity meshes

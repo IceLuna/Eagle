@@ -598,6 +598,17 @@ namespace Eagle
 		const auto clearDepth = [this](const Ref<Image>& sm) { m_ShadowMapClears.push_back({ .Image = sm, .Depth = depthClearValue }); };
 		const auto clearColor = [this](const Ref<Image>& sm, const glm::vec4& color) { m_ShadowMapClears.push_back({ .Image = sm, .Color = color }); };
 
+		// No need to clear volumetrics depth buffer is the light is not volumetric.
+		// TODO: don't allocate these buffers in the first place, if a light is not volumetric.
+		m_UnclearedShadowMaps.clear();
+		const auto clearColoredDepth = [&](const Ref<Image>& sm, bool bVolumetricLight)
+		{
+			if (bVolumetricLight)
+				clearColor(sm, depthClearValue4);
+			else
+				m_UnclearedShadowMaps.push_back(sm);
+		};
+
 		for (const auto& sm : m_PLShadowMaps)
 			clearDepth(sm);
 		for (const auto& sm : m_SLShadowMaps)
@@ -608,10 +619,13 @@ namespace Eagle
 		for (const auto& sm : m_SLCShadowMaps)
 			clearColor(sm, coloredClearValue);
 
-		for (const auto& sm : m_PLCDShadowMaps)
-			clearColor(sm, depthClearValue4);
-		for (const auto& sm : m_SLCDShadowMaps)
-			clearColor(sm, depthClearValue4);
+		const auto& pointLights = m_Renderer.GetCulledPointLights();
+		for (size_t i = 0; i < m_PLCDShadowMaps.size(); ++i)
+			clearColoredDepth(m_PLCDShadowMaps[i], (i < m_PointLightIndices.size()) && pointLights[m_PointLightIndices[i]].IsVolumetric());
+
+		const auto& spotLights = m_Renderer.GetCulledSpotLights();
+		for (size_t i = 0; i < m_SLCDShadowMaps.size(); ++i)
+			clearColoredDepth(m_SLCDShadowMaps[i], (i < m_SpotLightIndices.size()) && spotLights[m_SpotLightIndices[i]].IsVolumetric());
 
 		const auto& dirLight = m_Renderer.GetDirectionalLight();
 		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
@@ -626,12 +640,14 @@ namespace Eagle
 			}
 			if (bUseVolumetricLights)
 			{
+				const bool bVolumetricLight = dirLight.IsVolumetric();
 				for (const auto& sm : m_DLCDShadowMaps)
-					clearColor(sm, depthClearValue4);
+					clearColoredDepth(sm, bVolumetricLight);
 			}
 		}
 
 		cmd->ClearRenderTargets(m_ShadowMapClears);
+		cmd->TransitionLayouts(m_UnclearedShadowMaps, ImageLayoutType::RenderTarget);
 	}
 
 	void ShadowPassTask::PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd)

@@ -39,7 +39,17 @@ namespace Eagle
 				}
 			}
 
+			void SetIsVolumetric(bool bVolumetric)
+			{
+				uint32_t* value = (uint32_t*)&VolumetricFogIntensity;
+				if (bVolumetric)
+					*value = (*value) | 0x80000000;
+				else
+					*value = (*value) & (~0x80000000);
+			}
+
 			bool DoesCastShadows() const { return (*((uint32_t*)(&Radius2)) & 0x80000000) != 0; }
+			bool IsVolumetric() const { return (*((uint32_t*)(&VolumetricFogIntensity)) & 0x80000000) != 0; }
 		};
 
 		struct DirectionalLight
@@ -55,8 +65,18 @@ namespace Eagle
 			glm::vec3 Ambient;
 			float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
 
+			void SetIsVolumetric(bool bVolumetric)
+			{
+				uint32_t* value = (uint32_t*)&VolumetricFogIntensity;
+				if (bVolumetric)
+					*value = (*value) | 0x80000000;
+				else
+					*value = (*value) & (~0x80000000);
+			}
+
 			bool DoesCastShadows() const { return (Flags & EG_DIR_LIGHT_CASTS_SHADOWS_MASK) != 0; }
 			bool DoesCastScreenSpaceShadows() const { return (Flags & EG_DIR_LIGHT_CASTS_SCREEN_SPACE_SHADOWS_MASK) != 0; }
+			bool IsVolumetric() const { return (*((uint32_t*)(&VolumetricFogIntensity)) & 0x80000000) != 0; }
 		};
 
 		struct SpotLight
@@ -74,6 +94,17 @@ namespace Eagle
 			float Distance;
 			uint32_t bCastsShadows;
 			uint32_t ShadowMapIndex = EG_INVALID_SHADOW_MAP;
+
+			void SetIsVolumetric(bool bVolumetric)
+			{
+				uint32_t* value = (uint32_t*)&VolumetricFogIntensity;
+				if (bVolumetric)
+					*value = (*value) | 0x80000000;
+				else
+					*value = (*value) & (~0x80000000);
+			}
+
+			bool IsVolumetric() const { return (*((uint32_t*)(&VolumetricFogIntensity)) & 0x80000000) != 0; }
 		};
 
 	public:

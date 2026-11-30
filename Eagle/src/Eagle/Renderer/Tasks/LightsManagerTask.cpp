@@ -71,16 +71,15 @@ namespace Eagle
 			light.VolumetricFogIntensity = glm::max(pointLight->GetVolumetricFogIntensity(), 0.0f);
 			light.ViewProjOffset = (uint32_t)matrices.size();
 			light.SetCastsShadows(bCastsShadows);
+			light.SetIsVolumetric(bVolumetric);
 
 			const glm::mat4 projection = Math::Perspective(glm::radians(90.f), 1.f, EG_POINT_LIGHT_NEAR, radius);
 
 			for (int i = 0; i < 6; ++i)
 				matrices.emplace_back() = projection * glm::lookAt(light.Position, light.Position + s_Directions[i], s_UpVectors[i]);
 
-			uint32_t* intensity = (uint32_t*)&light.VolumetricFogIntensity;
-			*intensity = (*intensity) | (bVolumetric ? 0x80000000 : 0u);
-
 			EG_CORE_ASSERT(bCastsShadows == light.DoesCastShadows());
+			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
 		RenderManager::Submit([task = shared_from_this(), pointLights = std::move(tempData), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
@@ -124,13 +123,13 @@ namespace Eagle
 			light.Distance = distance;
 			light.bCastsShadows = uint32_t(spotLight->DoesCastShadows());
 			light.ViewProjOffset = uint32_t(matrices.size());
-
-			uint32_t* intensity = (uint32_t*)&light.VolumetricFogIntensity;
-			*intensity = (*intensity) | (bVolumetric ? 0x80000000 : 0u);
+			light.SetIsVolumetric(bVolumetric);
 
 			const float fovY = light.OuterCutOffRadians * 2.f;
 			const glm::mat4 view = glm::lookAt(light.Position, light.Position + light.Direction, spotLight->GetUpVector());
 			matrices.emplace_back() = Math::Perspective(fovY, aspectRatio, nearPlane, distance) * view;
+
+			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
 		RenderManager::Submit([task = shared_from_this(), spotLights = std::move(tempData), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
@@ -170,14 +169,12 @@ namespace Eagle
 				directionalLight.VolumetricFogIntensity = glm::max(volumetricFogIntensity, 0.f);
 				directionalLight.Flags = 0;
 				directionalLight.ViewProjOffset = 0u;
+				directionalLight.SetIsVolumetric(bVolumetric);
 
 				if (bCastsShadows)
 					directionalLight.Flags |= EG_DIR_LIGHT_CASTS_SHADOWS_MASK;
 				if (bCastsScreenSpaceShadows)
 					directionalLight.Flags |= EG_DIR_LIGHT_CASTS_SCREEN_SPACE_SHADOWS_MASK;
-
-				uint32_t* intensity = (uint32_t*)&directionalLight.VolumetricFogIntensity;
-				*intensity = (*intensity) | (bVolumetric ? 0x80000000 : 0u);
 
 				for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 					directionalLight.CascadePlaneDistances[i] = cascadeFarPlanes[i];
@@ -220,6 +217,8 @@ namespace Eagle
 					lightOrthoMatrix[3] += roundOffset;
 
 					thisRef->m_DirLightMatrices[index] = lightOrthoMatrix * lightViewMatrix;
+
+					EG_CORE_ASSERT(bVolumetric == directionalLight.IsVolumetric());
 				}
 			});
 		}
