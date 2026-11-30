@@ -177,7 +177,7 @@ namespace Eagle
 	{
 		ImageSpecifications depthSpecs;
 		depthSpecs.Format = Application::Get().GetRenderContext()->GetDepthFormat();
-		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
+		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled;
 		depthSpecs.bIsCube = bCube;
 		depthSpecs.Size = size;
 		return Image::Create(depthSpecs, debugName);
@@ -187,7 +187,7 @@ namespace Eagle
 	{
 		ImageSpecifications specs;
 		specs.Format = ImageFormat::R8G8B8A8_UNorm;
-		specs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
+		specs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled;
 		specs.bIsCube = bCube;
 		specs.Size = size;
 		return Image::Create(specs, debugName);
@@ -197,7 +197,7 @@ namespace Eagle
 	{
 		ImageSpecifications depthSpecs;
 		depthSpecs.Format = ImageFormat::R16_Float;
-		depthSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
+		depthSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled;
 		depthSpecs.bIsCube = bCube;
 		depthSpecs.Size = size;
 		return Image::Create(depthSpecs, debugName);
