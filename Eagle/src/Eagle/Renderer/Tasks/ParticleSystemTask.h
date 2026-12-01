@@ -250,7 +250,7 @@ namespace Eagle
 		SortTask m_SortTranslucent;
 
 		constexpr static uint32_t s_InvalidEmitterIndex = uint32_t(-1);
-		constexpr static uint32_t s_InitialMaxParticles = 100000u;
+		constexpr static uint32_t s_InitialMaxParticles = 10000u;
 		constexpr static float s_DefaultTimeScale = -1.f;
 	};
 }

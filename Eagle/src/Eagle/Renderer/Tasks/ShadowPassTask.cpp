@@ -204,6 +204,21 @@ namespace Eagle
 		return Image::Create(depthSpecs, debugName);
 	}
 
+	static void CreateNonVolumetricPipeline(const Ref<PipelineGraphics>& pipeline, Ref<PipelineGraphics>& nonVolumetricPipeline)
+	{
+		PipelineGraphicsState state = pipeline->GetState();
+
+		// Here we're assuming the volumetric depth is the last one. Assert, in case it ever changes, since it uses `Max` blend op
+		EG_CORE_ASSERT(state.ColorAttachments.back().BlendingState.BlendOp == BlendOperation::Max);
+		state.ColorAttachments.pop_back();
+
+		ShaderDefines defines = state.FragmentShader->GetDefines();
+		defines.erase("EG_OUTPUT_DEPTH");
+		state.FragmentShader = Shader::Create(state.FragmentShader->GetPath(), ShaderType::Fragment, defines);
+
+		nonVolumetricPipeline = PipelineGraphics::Create(state);
+	}
+
 	ShadowPassTask::ShadowPassTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 		, m_DLShadowMaps(EG_CASCADES_COUNT)
@@ -239,6 +254,7 @@ namespace Eagle
 
 		InitUnlitTextsPipelines();
 		InitTranslucentUnlitTextsPipelines();
+		InitNonVolumetricPipelines();
 
 		BufferSpecifications pointLightsVPBufferSpecs;
 		pointLightsVPBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
@@ -352,7 +368,8 @@ namespace Eagle
 					bUpdateFb = true;
 				}
 
-				if (bUseVolumetricLights)
+				const bool bVolumetricDepth = bUseVolumetricLights && pointLight.IsVolumetric();
+				if (bVolumetricDepth)
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
@@ -360,17 +377,24 @@ namespace Eagle
 						bUpdateFb = true;
 					}
 				}
+				else if (bUseVolumetricLights && depthShadowMaps[i] != RenderManager::GetDummyImageR16Cube())
+				{
+					depthShadowMaps[i] = RenderManager::GetDummyImageR16Cube();
+					bUpdateFb = true;
+				}
 
 				if (bUpdateFb)
 				{
 					std::vector<Ref<Image>> attachments;
 					attachments.reserve(3);
 					attachments.push_back(coloredShadowMaps[i]);
-					if (bUseVolumetricLights)
+					if (bVolumetricDepth)
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
+					// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
+					const auto& renderPassPipeline = (bVolumetricDepth || !bUseVolumetricLights) ? translucentPipeline : m_NonVolumetricPLPipelines.Meshes;
+					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle());
 				}
 			}
 		}
@@ -460,7 +484,8 @@ namespace Eagle
 					bUpdateFb = true;
 				}
 
-				if (bUseVolumetricLights)
+				const bool bVolumetricDepth = bUseVolumetricLights && spotLight.IsVolumetric();
+				if (bVolumetricDepth)
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
@@ -468,17 +493,24 @@ namespace Eagle
 						bUpdateFb = true;
 					}
 				}
+				else if (bUseVolumetricLights && depthShadowMaps[i] != RenderManager::GetDummyImageR16())
+				{
+					depthShadowMaps[i] = RenderManager::GetDummyImageR16();
+					bUpdateFb = true;
+				}
 
 				if (bUpdateFb)
 				{
 					std::vector<Ref<Image>> attachments;
 					attachments.reserve(3);
 					attachments.push_back(coloredShadowMaps[i]);
-					if (bUseVolumetricLights)
+					if (bVolumetricDepth)
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, translucentPipeline->GetRenderPassHandle());
+					// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
+					const auto& renderPassPipeline = (bVolumetricDepth || !bUseVolumetricLights) ? translucentPipeline : m_NonVolumetricSLPipelines.Meshes;
+					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle());
 				}
 			}
 		}
@@ -492,6 +524,10 @@ namespace Eagle
 			CreateIfNeededDirectionalLightShadowMaps();
 			if (bTranslucencyShadowsEnabled)
 			{
+				const bool bVolumetricDepth = bUseVolumetricLights && dirLight.IsVolumetric();
+				if (bVolumetricDepth != (m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16()))
+					FreeColoredDirectionalLightShadowMaps();
+
 				CreateIfNeededColoredDirectionalLightShadowMaps();
 				if (m_DLCFramebuffers.empty())
 					InitColoredDirectionalLightFramebuffers(m_DLCFramebuffers, m_TranslucentMDLPipeline);
@@ -575,25 +611,14 @@ namespace Eagle
 		const auto clearDepth = [this](const Ref<Image>& sm) { m_ShadowMapClears.push_back({ .Image = sm, .Depth = depthClearValue }); };
 		const auto clearColor = [this](const Ref<Image>& sm, const glm::vec4& color) { m_ShadowMapClears.push_back({ .Image = sm, .Color = color }); };
 
-		// No need to clear volumetrics depth buffer is the light is not volumetric.
-		// TODO: don't allocate these buffers in the first place, if a light is not volumetric.
-		m_UnclearedShadowMaps.clear();
-		const auto clearColoredDepth = [&](const Ref<Image>& sm, bool bVolumetricLight)
-		{
-			if (bVolumetricLight)
-				clearColor(sm, depthClearValue4);
-			else
-				m_UnclearedShadowMaps.push_back(sm);
-		};
-
 		const auto clearSlot = [&](uint32_t slot, bool bVolumetricLight, const std::vector<Ref<Image>>& shadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
 		{
 			clearDepth(shadowMaps[slot]);
 			if (bTranslucencyShadowsEnabled)
 			{
 				clearColor(coloredShadowMaps[slot], coloredClearValue);
-				if (bUseVolumetricLights)
-					clearColoredDepth(coloredDepthShadowMaps[slot], bVolumetricLight);
+				if (bUseVolumetricLights && bVolumetricLight)
+					clearColor(coloredDepthShadowMaps[slot], depthClearValue4);
 			}
 		};
 
@@ -622,16 +647,14 @@ namespace Eagle
 				for (const auto& sm : m_DLCShadowMaps)
 					clearColor(sm, coloredClearValue);
 			}
-			if (bUseVolumetricLights)
+			if (bUseVolumetricLights && dirLight.IsVolumetric())
 			{
-				const bool bVolumetricLight = dirLight.IsVolumetric();
 				for (const auto& sm : m_DLCDShadowMaps)
-					clearColoredDepth(sm, bVolumetricLight);
+					clearColor(sm, depthClearValue4);
 			}
 		}
 
 		cmd->ClearRenderTargets(m_ShadowMapClears);
-		cmd->TransitionLayouts(m_UnclearedShadowMaps, ImageLayoutType::RenderTarget);
 	}
 
 	void ShadowPassTask::PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd)
@@ -640,24 +663,24 @@ namespace Eagle
 		shadowMaps.clear();
 
 		// The shadow maps of the lights that weren't rendered this frame are already in the sampling layout
-		const auto addSlot = [&](uint32_t slot, const std::vector<Ref<Image>>& lightShadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
+		const auto addSlot = [&](uint32_t slot, bool bVolumetricLight, const std::vector<Ref<Image>>& lightShadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
 		{
 			shadowMaps.push_back(lightShadowMaps[slot]);
 			if (bTranslucencyShadowsEnabled)
 			{
 				shadowMaps.push_back(coloredShadowMaps[slot]);
-				if (bUseVolumetricLights)
+				if (bUseVolumetricLights && bVolumetricLight)
 					shadowMaps.push_back(coloredDepthShadowMaps[slot]);
 			}
 		};
 
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
 		for (const size_t index : m_PointLightIndices)
-			addSlot(pointLights[index].ShadowMapIndex, m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
+			addSlot(pointLights[index].ShadowMapIndex, pointLights[index].IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
 
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
 		for (const size_t index : m_SpotLightIndices)
-			addSlot(spotLights[index].ShadowMapIndex, m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
+			addSlot(spotLights[index].ShadowMapIndex, spotLights[index].IsVolumetric(), m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
 
 		// While unused, the directional light's shadow maps are a shared dummy image in each slot.
 		// Each image is added once, so that the barrier doesn't transition an image twice
@@ -702,6 +725,7 @@ namespace Eagle
 			InitTranslucentSpritesPipelines();
 			InitTranslucentLitTextsPipelines();
 			InitTranslucentUnlitTextsPipelines();
+			InitNonVolumetricPipelines();
 		}
 
 		if (bDirLightChanged)
@@ -806,6 +830,53 @@ namespace Eagle
 		pipelines.SkeletalMeshesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSkeletalMeshesSLTexturesUpdatedFrames[frameIndex], &m_TranslucentSkeletalMeshesSLTexturesUpdatedFrames[frameIndex]);
 		pipelines.SpritesTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedSpritesSLTexturesUpdatedFrames[frameIndex], &m_TranslucentSpritesSLTexturesUpdatedFrames[frameIndex]);
 		pipelines.LitTextsTexturesUpdatedFrame = MakeBlendModeArray<uint64_t*>(nullptr, &m_MaskedLitTextsSLTexturesUpdatedFrames[frameIndex], &m_TranslucentLitTextsSLTexturesUpdatedFrames[frameIndex]);
+		return pipelines;
+	}
+
+	void ShadowPassTask::InitNonVolumetricPipelines()
+	{
+		m_NonVolumetricDLPipelines = {};
+		m_NonVolumetricPLPipelines = {};
+		m_NonVolumetricSLPipelines = {};
+
+		// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
+		if (!bUseVolumetricLights)
+			return;
+
+		const auto init = [](NonVolumetricPipelines& result, const Ref<PipelineGraphics>& meshes, const Ref<PipelineGraphics>& skeletalMeshes,
+			const Ref<PipelineGraphics>& sprites, const Ref<PipelineGraphics>& litTexts, const Ref<PipelineGraphics>& unlitTexts)
+		{
+			CreateNonVolumetricPipeline(meshes, result.Meshes);
+			CreateNonVolumetricPipeline(skeletalMeshes, result.SkeletalMeshes);
+			CreateNonVolumetricPipeline(sprites, result.Sprites);
+			CreateNonVolumetricPipeline(litTexts, result.LitTexts);
+			CreateNonVolumetricPipeline(unlitTexts, result.UnlitTexts);
+		};
+
+		init(m_NonVolumetricDLPipelines, m_TranslucentMDLPipeline, m_TranslucentSMDLPipeline, m_TranslucentSDLPipeline, m_TranslucentLitTDLPipeline, m_TranslucentUnlitTDLPipeline);
+		init(m_NonVolumetricPLPipelines, m_TranslucentMPLPipeline, m_TranslucentSMPLPipeline, m_TranslucentSPLPipeline, m_TranslucentLitTPLPipeline, m_TranslucentUnlitTPLPipeline);
+		init(m_NonVolumetricSLPipelines, m_TranslucentMSLPipeline, m_TranslucentSMSLPipeline, m_TranslucentSSLPipeline, m_TranslucentLitTSLPipeline, m_TranslucentUnlitTSLPipeline);
+	}
+
+	ShadowPassTask::LightTypePipelines ShadowPassTask::GetNonVolumetricPipelines(LightTypePipelines pipelines, NonVolumetricPipelines& nonVolumetricPipelines)
+	{
+		if (!bUseVolumetricLights)
+			return pipelines;
+
+		const uint32_t frameIndex = RenderManager::GetCurrentFrameIndex();
+		const uint32_t translucent = uint32_t(MaterialBlendMode::Translucent);
+
+		pipelines.Meshes[translucent] = nonVolumetricPipelines.Meshes;
+		pipelines.SkeletalMeshes[translucent] = nonVolumetricPipelines.SkeletalMeshes;
+		pipelines.Sprites[translucent] = nonVolumetricPipelines.Sprites;
+		pipelines.LitTexts[translucent] = nonVolumetricPipelines.LitTexts;
+		pipelines.TranslucentUnlitTexts = nonVolumetricPipelines.UnlitTexts;
+
+		pipelines.MeshesTexturesUpdatedFrame[translucent] = &nonVolumetricPipelines.MeshesTexturesUpdatedFrames[frameIndex];
+		pipelines.SkeletalMeshesTexturesUpdatedFrame[translucent] = &nonVolumetricPipelines.SkeletalMeshesTexturesUpdatedFrames[frameIndex];
+		pipelines.SpritesTexturesUpdatedFrame[translucent] = &nonVolumetricPipelines.SpritesTexturesUpdatedFrames[frameIndex];
+		pipelines.LitTextsTexturesUpdatedFrame[translucent] = &nonVolumetricPipelines.LitTextsTexturesUpdatedFrames[frameIndex];
+
 		return pipelines;
 	}
 
@@ -963,7 +1034,9 @@ namespace Eagle
 		EG_GPU_TIMING_SCOPED(cmd, "Dir Light Shadow pass");
 		EG_CPU_TIMING_SCOPED("Dir Light Shadow pass");
 
-		const LightTypePipelines pipelines = GetDirectionalLightPipelines();
+		LightTypePipelines pipelines = GetDirectionalLightPipelines();
+		if (!dirLight.IsVolumetric())
+			pipelines = GetNonVolumetricPipelines(pipelines, m_NonVolumetricDLPipelines);
 		PreparePipelines(pipelines);
 
 		const auto& lightMatrices = m_Renderer.GetLightMatrices();
@@ -989,11 +1062,15 @@ namespace Eagle
 
 		const LightTypePipelines pipelines = GetPointLightPipelines();
 		PreparePipelines(pipelines);
+		const LightTypePipelines nonVolumetricPipelines = GetNonVolumetricPipelines(pipelines, m_NonVolumetricPLPipelines);
+		if (bUseVolumetricLights)
+			PreparePipelines(nonVolumetricPipelines);
 
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
 		for (uint32_t i = 0; i < (uint32_t)m_PointLightIndices.size(); ++i)
 		{
-			const uint32_t slot = pointLights[m_PointLightIndices[i]].ShadowMapIndex;
+			const auto& pointLight = pointLights[m_PointLightIndices[i]];
+			const uint32_t slot = pointLight.ShadowMapIndex;
 
 			ShadowMapView view;
 			view.DepthFramebuffer = m_PLFramebuffers[slot];
@@ -1001,7 +1078,7 @@ namespace Eagle
 			view.CullingView = m_PointLightsFirstCullingView + i;
 			if (bTranslucencyShadowsEnabled)
 				view.TranslucentFramebuffer = m_PLCFramebuffers[slot];
-			RenderShadowMap(cmd, pipelines, view);
+			RenderShadowMap(cmd, pointLight.IsVolumetric() ? pipelines : nonVolumetricPipelines, view);
 		}
 	}
 
@@ -1015,6 +1092,9 @@ namespace Eagle
 
 		const LightTypePipelines pipelines = GetSpotLightPipelines();
 		PreparePipelines(pipelines);
+		const LightTypePipelines nonVolumetricPipelines = GetNonVolumetricPipelines(pipelines, m_NonVolumetricSLPipelines);
+		if (bUseVolumetricLights)
+			PreparePipelines(nonVolumetricPipelines);
 
 		const auto& lightMatrices = m_Renderer.GetLightMatrices();
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
@@ -1029,7 +1109,7 @@ namespace Eagle
 			view.CullingView = m_SpotLightsFirstCullingView + i;
 			if (bTranslucencyShadowsEnabled)
 				view.TranslucentFramebuffer = m_SLCFramebuffers[slot];
-			RenderShadowMap(cmd, pipelines, view);
+			RenderShadowMap(cmd, spotLight.IsVolumetric() ? pipelines : nonVolumetricPipelines, view);
 		}
 	}
 
@@ -2402,8 +2482,9 @@ namespace Eagle
 
 	void ShadowPassTask::InitColoredDirectionalLightShadowMaps()
 	{
+		const bool bVolumetricDepth = bUseVolumetricLights && m_Renderer.GetDirectionalLight().IsVolumetric();
 		m_DLCShadowMaps.resize(EG_CASCADES_COUNT);
-		if (bUseVolumetricLights)
+		if (bVolumetricDepth)
 			m_DLCDShadowMaps.resize(EG_CASCADES_COUNT);
 		else
 			std::fill(m_DLCDShadowMaps.begin(), m_DLCDShadowMaps.end(), RenderManager::GetDummyImageR16());
@@ -2413,7 +2494,7 @@ namespace Eagle
 		{
 			const glm::uvec3 size = glm::uvec3(csmSizes[i], csmSizes[i], 1);
 			m_DLCShadowMaps[i] = CreateColoredFilterImage(size, std::string("CSMShadowMap_Colored") + std::to_string(i), false);
-			if (bUseVolumetricLights)
+			if (bVolumetricDepth)
 				m_DLCDShadowMaps[i] = CreateDepthImage16(size, std::string("CSMShadowMap_Colored_Depth") + std::to_string(i), false);
 		}
 	}
@@ -2422,7 +2503,10 @@ namespace Eagle
 	{
 		const auto& csmSizes = m_Settings.DirLightShadowMapSizes;
 		const auto& nonTraslucentShadowMaps = m_DLShadowMaps;
-		const void* renderPassHandle = pipeline->GetRenderPassHandle();
+
+		// Note: without volumetric depth, the framebuffers are used with the non-volumetric pipelines
+		const bool bVolumetricDepth = m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16();
+		const void* renderPassHandle = (bVolumetricDepth || !bUseVolumetricLights ? pipeline : m_NonVolumetricDLPipelines.Meshes)->GetRenderPassHandle();
 		framebuffers.resize(EG_CASCADES_COUNT);
 		for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 		{
@@ -2430,7 +2514,7 @@ namespace Eagle
 			attachments.reserve(3);
 
 			attachments.push_back(m_DLCShadowMaps[i]);
-			if (bUseVolumetricLights)
+			if (bVolumetricDepth)
 				attachments.push_back(m_DLCDShadowMaps[i]);
 			attachments.push_back(nonTraslucentShadowMaps[i]);
 

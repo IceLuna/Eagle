@@ -93,6 +93,24 @@ namespace Eagle
 			bool bPointLight = false;
 		};
 
+		// Translucent pipelines without the volumetric depth output, for non-volumetric lights. Only created when volumetric lights are used
+		struct NonVolumetricPipelines
+		{
+			Ref<PipelineGraphics> Meshes;
+			Ref<PipelineGraphics> SkeletalMeshes;
+			Ref<PipelineGraphics> Sprites;
+			Ref<PipelineGraphics> LitTexts;
+			Ref<PipelineGraphics> UnlitTexts;
+
+			uint64_t MeshesTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
+			uint64_t SkeletalMeshesTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
+			uint64_t SpritesTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
+			uint64_t LitTextsTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
+		};
+
+		void InitNonVolumetricPipelines();
+		LightTypePipelines GetNonVolumetricPipelines(LightTypePipelines pipelines, NonVolumetricPipelines& nonVolumetricPipelines);
+
 		struct ShadowMapView
 		{
 			Ref<Framebuffer> DepthFramebuffer;
@@ -155,7 +173,6 @@ namespace Eagle
 		std::vector<Ref<Framebuffer>> m_DLCFramebuffers;
 
 		std::vector<RenderTargetClear> m_ShadowMapClears;
-		std::vector<Ref<Image>> m_UnclearedShadowMaps;
 		std::vector<Ref<Image>> m_ShadowMapsToSample;
 
 		// For opacity meshes
@@ -227,6 +244,10 @@ namespace Eagle
 		Ref<PipelineGraphics> m_TranslucentUnlitTPLPipeline;
 		Ref<PipelineGraphics> m_TranslucentUnlitTSLPipeline;
 		Ref<PipelineGraphics> m_TranslucentUnlitTDLPipeline;
+
+		NonVolumetricPipelines m_NonVolumetricDLPipelines;
+		NonVolumetricPipelines m_NonVolumetricPLPipelines;
+		NonVolumetricPipelines m_NonVolumetricSLPipelines;
 
 		uint64_t m_MaskedMeshesDLTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
 		uint64_t m_MaskedMeshesPLTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
