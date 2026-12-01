@@ -1,3 +1,6 @@
+#ifndef EG_MATERIALS_REQUIRED
+#define EG_POSITION_ONLY
+#endif
 #include "mesh_vertex_input_layout.h"
 #include "outline/outline_common.h"
 

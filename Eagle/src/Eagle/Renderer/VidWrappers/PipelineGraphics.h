@@ -44,7 +44,8 @@ namespace Eagle
 		std::vector<Attachment> ResolveAttachments;
 		ShaderSpecializationInfo VertexSpecializationInfo;
 		ShaderSpecializationInfo FragmentSpecializationInfo;
-		std::vector<VertexInputAttribute> PerInstanceAttribs;
+		std::vector<VertexInputAttribute> PerInstanceAttribs; // Binding 1
+		std::vector<VertexInputAttribute> SecondaryVertexAttribs; // Binding 2. Per-vertex attributes stored in a separate vertex buffer
 		Ref<Shader> VertexShader = nullptr;
 		Ref<Shader> FragmentShader = nullptr; // Optional
 		Ref<Shader> GeometryShader = nullptr; // Optional

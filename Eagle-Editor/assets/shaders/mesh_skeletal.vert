@@ -8,9 +8,9 @@
 #endif
 
 layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX)
-readonly buffer SkinnedVertices
+readonly buffer SkinnedPositions
 {
-    Vertex g_SkinnedVertices[];
+    vec3 g_SkinnedPositions[];
 };
 
 layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX + 1)
@@ -52,6 +52,12 @@ readonly buffer PrevSkinnedVerticesPositions
 
 #ifndef EG_DEPTH_ONLY
 
+layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX + 5)
+readonly buffer SkinnedVertexAttributes
+{
+    VertexAttributes g_SkinnedAttributes[];
+};
+
 layout(location = 0) out mat3 o_TBN;
 layout(location = 3) out vec3 o_Normal;
 layout(location = 4) out vec2 o_TexCoords;
@@ -70,12 +76,13 @@ void main()
     const InstanceData instanceData = g_InstanceData[gl_InstanceIndex];
     
     const uint vertexIndex = GetVertexOffset(instanceData) + gl_VertexIndex;
-    const Vertex vertex = g_SkinnedVertices[vertexIndex];
+    const vec3 position = g_SkinnedPositions[vertexIndex];
 
     const uint transformIndex = GetTransformIndex(instanceData);
-    gl_Position = g_ViewProjection * vec4(vertex.Position, 1.0);
+    gl_Position = g_ViewProjection * vec4(position, 1.0);
 
 #ifndef EG_DEPTH_ONLY
+    const VertexAttributes vertex = g_SkinnedAttributes[vertexIndex];
     const mat4 model = g_Transforms[transformIndex];
     const uint materialIndex = GetMaterialIndex(instanceData);
     const uint objectID = GetObjectID(instanceData);
@@ -101,7 +108,7 @@ void main()
 #endif // #ifndef EG_DEPTH_ONLY
 
 #ifdef EG_MOTION
-    const vec4 curPos = g_ViewProjUnjittered * vec4(vertex.Position, 1.0);
+    const vec4 curPos = g_ViewProjUnjittered * vec4(position, 1.0);
     o_CurPos = curPos.xyw;
     {
         const vec3 prevVertexPos = g_PrevSkinnedVertexPosition[vertexIndex];

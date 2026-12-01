@@ -32,6 +32,14 @@ namespace Eagle
 		}
 	};
 
+	// Vertices are stored in two buffers separate buffers: positions in one buffers; and the rest of the attributes in the other one
+	struct VertexAttributes
+	{
+		glm::vec3 Normal;
+		glm::vec3 Tangent;
+		glm::vec2 TexCoords;
+	};
+
 	class StaticMesh
 	{
 	protected:

@@ -40,6 +40,7 @@ namespace Eagle
 			MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData = nullptr, CullMode singleSidedCullMode = CullMode::Front);
 
 		inline static const std::vector<PipelineGraphicsState::VertexInputAttribute> PerInstanceAttribs = { { 4u } }; // Locations of Per-Instance data in shader
+		inline static const std::vector<PipelineGraphicsState::VertexInputAttribute> SecondaryVertexAttribs = { { 1u }, { 2u }, { 3u } }; // Locations of `VertexAttributes` in shader
 
 	private:
 		void InitPipeline();

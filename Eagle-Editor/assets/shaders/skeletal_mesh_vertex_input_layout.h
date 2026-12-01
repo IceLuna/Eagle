@@ -20,9 +20,9 @@ struct SkeletalVertex
 	uvec2 BoneIDs;
 };
 
-struct Vertex
+// Vertices are stored in two buffers separate buffers: positions in one buffers; and the rest of the attributes in the other one
+struct VertexAttributes
 {
-	vec3 Position;
 	vec3 Normal;
 	vec3 Tangent;
 	vec2 TexCoords;

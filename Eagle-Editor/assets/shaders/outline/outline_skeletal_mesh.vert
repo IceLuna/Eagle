@@ -2,9 +2,9 @@
 #include "outline/outline_common.h"
 
 layout(scalar, set = EG_OUTLINE_GEOMETRY_SET, binding = 0)
-readonly buffer SkinnedVertices
+readonly buffer SkinnedPositions
 {
-    Vertex g_SkinnedVertices[];
+    vec3 g_SkinnedPositions[];
 };
 
 #ifdef EG_MATERIALS_REQUIRED
@@ -12,6 +12,12 @@ layout(scalar, set = EG_OUTLINE_GEOMETRY_SET, binding = 1)
 readonly buffer PerInstanceDataBuffer
 {
     InstanceData g_InstanceData[];
+};
+
+layout(scalar, set = EG_OUTLINE_GEOMETRY_SET, binding = 2)
+readonly buffer SkinnedVertexAttributes
+{
+    VertexAttributes g_SkinnedAttributes[];
 };
 #endif
 
@@ -23,12 +29,12 @@ layout(location = 2) flat out uint o_MaterialIndex;
 
 void main()
 {
-    const Vertex vertex = g_SkinnedVertices[g_PushData.VertexOffset + gl_VertexIndex];
-    gl_Position = g_PushData.ViewProj * vec4(vertex.Position, 1.0);
+    const uint vertexIndex = g_PushData.VertexOffset + gl_VertexIndex;
+    gl_Position = g_PushData.ViewProj * vec4(g_SkinnedPositions[vertexIndex], 1.0);
 
     o_StyleID = g_PushData.StyleID;
 #ifdef EG_MATERIALS_REQUIRED
-    o_TexCoords = vertex.TexCoords;
+    o_TexCoords = g_SkinnedAttributes[vertexIndex].TexCoords;
     o_MaterialIndex = GetMaterialIndex(g_InstanceData[gl_InstanceIndex]);
 #endif
 }

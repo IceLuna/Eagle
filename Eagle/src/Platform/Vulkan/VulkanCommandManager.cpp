@@ -72,6 +72,22 @@ namespace Eagle
 		return a.bEnableMultiViewRendering == b.bEnableMultiViewRendering && (!a.bEnableMultiViewRendering || a.MultiViewPasses == b.MultiViewPasses);
 	}
 
+	static void BindVertexBuffers(VkCommandBuffer cmd, const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& perInstanceBuffer, const Ref<Buffer>& secondaryVertexBuffer)
+	{
+		const Ref<Buffer>* buffers[] = { &vertexBuffer, &perInstanceBuffer, &secondaryVertexBuffer };
+		for (uint32_t binding = 0; binding < (uint32_t)std::size(buffers); ++binding)
+		{
+			const Ref<Buffer>& buffer = *buffers[binding];
+			if (!buffer)
+				continue;
+
+			EG_CORE_ASSERT(buffer->HasUsage(BufferUsage::VertexBuffer));
+			const VkBuffer vkBuffer = (VkBuffer)buffer->GetHandle();
+			const VkDeviceSize offset = 0;
+			vkCmdBindVertexBuffers(cmd, binding, 1, &vkBuffer, &offset);
+		}
+	}
+
 	//------------------
 	// COMMAND MANAGER
 	//------------------
@@ -508,7 +524,7 @@ namespace Eagle
 	}
 
 	void VulkanCommandBuffer::DrawIndexedInstanced(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset,
-		uint32_t instanceCount, uint32_t firstInstance, const Ref<Buffer>& perInstanceBuffer)
+		uint32_t instanceCount, uint32_t firstInstance, const Ref<Buffer>& perInstanceBuffer, const Ref<Buffer>& secondaryVertexBuffer)
 	{
 		EG_CORE_ASSERT(m_CurrentGraphicsPipeline);
 		EG_CORE_ASSERT(indexBuffer->HasUsage(BufferUsage::IndexBuffer));
@@ -516,29 +532,13 @@ namespace Eagle
 		Ref<Pipeline> purePipeline = Cast<Pipeline>(m_CurrentGraphicsPipeline);
 		CommitDescriptors(purePipeline, VK_PIPELINE_BIND_POINT_GRAPHICS);
 
-		uint32_t vertexBuffersCount = 0;
-		VkBuffer vertexBuffers[2] = { VK_NULL_HANDLE };
-		VkDeviceSize offsets[] = { 0, 0 };
-		if (vertexBuffer)
-		{
-			EG_CORE_ASSERT(vertexBuffer->HasUsage(BufferUsage::VertexBuffer));
-			vertexBuffers[vertexBuffersCount++] = (VkBuffer)vertexBuffer->GetHandle();
-		}
-		if (perInstanceBuffer)
-		{
-			EG_CORE_ASSERT(perInstanceBuffer->HasUsage(BufferUsage::VertexBuffer));
-			vertexBuffers[vertexBuffersCount++] = (VkBuffer)perInstanceBuffer->GetHandle();
-		}
-		if (vertexBuffersCount > 0)
-		{
-			vkCmdBindVertexBuffers(m_CommandBuffer, 0, vertexBuffersCount, vertexBuffers, offsets);
-		}
+		BindVertexBuffers(m_CommandBuffer, vertexBuffer, perInstanceBuffer, secondaryVertexBuffer);
 		vkCmdBindIndexBuffer(m_CommandBuffer, (VkBuffer)indexBuffer->GetHandle(), 0, VK_INDEX_TYPE_UINT32);
 		vkCmdDrawIndexed(m_CommandBuffer, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
 	}
 
 	void VulkanCommandBuffer::DrawIndexedInstancedIndirectCount(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, const Ref<Buffer>& indirectBuffer, const Ref<Buffer>& countBuffer,
-		const Ref<Buffer>& perInstanceBuffer, uint32_t maxDrawCount, size_t indirectOffset, size_t countBufferOffset)
+		const Ref<Buffer>& perInstanceBuffer, uint32_t maxDrawCount, size_t indirectOffset, size_t countBufferOffset, const Ref<Buffer>& secondaryVertexBuffer)
 	{
 		EG_CORE_ASSERT(m_CurrentGraphicsPipeline);
 		EG_CORE_ASSERT(indexBuffer->HasUsage(BufferUsage::IndexBuffer));
@@ -546,23 +546,7 @@ namespace Eagle
 		Ref<Pipeline> purePipeline = Cast<Pipeline>(m_CurrentGraphicsPipeline);
 		CommitDescriptors(purePipeline, VK_PIPELINE_BIND_POINT_GRAPHICS);
 
-		uint32_t vertexBuffersCount = 0;
-		VkBuffer vertexBuffers[2] = { VK_NULL_HANDLE };
-		VkDeviceSize offsets[] = { 0, 0 };
-		if (vertexBuffer)
-		{
-			EG_CORE_ASSERT(vertexBuffer->HasUsage(BufferUsage::VertexBuffer));
-			vertexBuffers[vertexBuffersCount++] = (VkBuffer)vertexBuffer->GetHandle();
-		}
-		if (perInstanceBuffer)
-		{
-			EG_CORE_ASSERT(perInstanceBuffer->HasUsage(BufferUsage::VertexBuffer));
-			vertexBuffers[vertexBuffersCount++] = (VkBuffer)perInstanceBuffer->GetHandle();
-		}
-		if (vertexBuffersCount > 0)
-		{
-			vkCmdBindVertexBuffers(m_CommandBuffer, 0, vertexBuffersCount, vertexBuffers, offsets);
-		}
+		BindVertexBuffers(m_CommandBuffer, vertexBuffer, perInstanceBuffer, secondaryVertexBuffer);
 
 		vkCmdBindIndexBuffer(m_CommandBuffer, (VkBuffer)indexBuffer->GetHandle(), 0, VK_INDEX_TYPE_UINT32);
 

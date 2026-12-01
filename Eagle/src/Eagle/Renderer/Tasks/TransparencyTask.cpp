@@ -201,7 +201,7 @@ namespace Eagle
 		EG_GPU_TIMING_SCOPED(cmd, "Transparency. Skeletal Meshes. Depth");
 		EG_CPU_TIMING_SCOPED("Transparency. Skeletal Meshes. Depth");
 
-		m_SkeletalMeshesDepthPipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), 0, 0);
+		m_SkeletalMeshesDepthPipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), 0, 0);
 		m_SkeletalMeshesDepthPipeline->SetBuffer(ivb, 0, 1);
 		m_SkeletalMeshesDepthPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 2);
 		m_SkeletalMeshesDepthPipeline->SetBuffer(m_OITBuffer, 5, 0);
@@ -347,9 +347,10 @@ namespace Eagle
 
 		m_SkeletalMeshesColorPipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
 		m_SkeletalMeshesColorPipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), EG_PERSISTENT_SET, EG_BINDING_MAX);
+		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), EG_PERSISTENT_SET, EG_BINDING_MAX);
 		m_SkeletalMeshesColorPipeline->SetBuffer(ivb, EG_PERSISTENT_SET, EG_BINDING_MAX + 1);
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkeletalMeshTransformsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 2);
+		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkinnedVertexAttributes(), EG_PERSISTENT_SET, EG_BINDING_MAX + 3);
 		
 		const auto& iblAsset = m_Renderer.GetSkybox();
 		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
@@ -569,7 +570,7 @@ namespace Eagle
 				EG_GPU_TIMING_SCOPED(cmd, "Transparency. Skeletal Meshes Entity IDs");
 				EG_CPU_TIMING_SCOPED("Transparency. Skeletal Meshes Entity IDs");
 
-				m_SkeletalMeshesEntityIDPipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), 0, 0);
+				m_SkeletalMeshesEntityIDPipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), 0, 0);
 				m_SkeletalMeshesEntityIDPipeline->SetBuffer(ivb, 0, 1);
 				m_SkeletalMeshesEntityIDPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 2);
 
@@ -707,6 +708,7 @@ namespace Eagle
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;
 		state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+		state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 
 		ShaderSpecializationInfo constants;
 		constants.MapEntries.push_back({ 0, 0, sizeof(uint32_t) });
@@ -919,10 +921,12 @@ namespace Eagle
 		m_SpritesEntityIDPipeline = PipelineGraphics::Create(state);
 
 		state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+		state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 		state.VertexShader = Shader::Create("transparency/mesh_transparency_entityID.vert", ShaderType::Vertex);
 		m_MeshesEntityIDPipeline = PipelineGraphics::Create(state);
 
 		state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
+		state.SecondaryVertexAttribs.clear();
 		state.VertexShader = Shader::Create("transparency/skeletal_mesh_transparency_entityID.vert", ShaderType::Vertex);
 		m_SkeletalMeshesEntityIDPipeline = PipelineGraphics::Create(state);
 

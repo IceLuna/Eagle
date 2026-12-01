@@ -208,7 +208,8 @@ namespace Eagle
 		const auto& GetSkeletalMeshesDrawData() const { return m_GeometryManagerTask->GetSkeletalMeshesDrawData(); }
 		const auto& GetSkeletalMeshesBuffers() const { return m_GeometryManagerTask->GetSkeletalMeshesBuffers(); }
 		const auto& GetSkeletalMeshes() const { return m_GeometryManagerTask->GetSkeletalMeshes(); }
-		const auto& GetSkinnedVertices() const { return m_SkinCacheTask->GetSkinnedVertices(); }
+		const auto& GetSkinnedPositions() const { return m_SkinCacheTask->GetSkinnedPositions(); }
+		const auto& GetSkinnedVertexAttributes() const { return m_SkinCacheTask->GetSkinnedVertexAttributes(); }
 		const auto& GetSkinnedAABBs() const { return m_SkinCacheTask->GetSkinnedAABBs(); }
 		const auto& GetPrevSkinnedVerticesPositions() const { return m_SkinCacheTask->GetPrevSkinnedVerticesPositions(); }
 

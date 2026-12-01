@@ -1,4 +1,5 @@
 #include "defines.h"
+#define EG_POSITION_ONLY
 #include "mesh_vertex_input_layout.h"
 
 layout(binding = 0) readonly buffer MeshTransformsBuffer

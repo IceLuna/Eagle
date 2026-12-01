@@ -217,7 +217,12 @@ namespace Eagle
 
 	using StaticMeshesMap = ankerl::unordered_dense::map<MeshKey<StaticMesh>, std::vector<MeshInstance<PerInstanceData>>>;
 	using SkeletalMeshesMap = ankerl::unordered_dense::map<MeshKey<SkeletalMesh>, std::vector<MeshInstance<SkeletalPerInstanceData>>>;
-	using StaticMeshGeometryData = MeshGeometryData<Vertex, PerInstanceData>;
+	// `VertexBuffer` stores everything but positions, which are stored in `PositionBuffer`
+	struct StaticMeshGeometryData : MeshGeometryData<VertexAttributes, PerInstanceData>
+	{
+		Ref<Buffer> PositionBuffer;
+		std::vector<glm::vec3> Positions;
+	};
 	using SkeletalMeshGeometryData = MeshGeometryData<SkeletalVertex, SkeletalPerInstanceData>;
 
 	struct MeshDrawData

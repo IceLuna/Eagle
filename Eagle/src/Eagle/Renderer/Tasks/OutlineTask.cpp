@@ -303,7 +303,8 @@ namespace Eagle
 		const Ref<Image> maskPlaceholder = Image::Create(placeholderSpecs, "Outline_MaskPlaceholder");
 		const Ref<Image>& depthPlaceholder = RenderManager::GetDummyDepthImage();
 
-		auto create = [&maskPlaceholder, &depthPlaceholder](OutlinePipeline& outPipeline, const Ref<Shader>& vs, const Ref<Shader>& fs, const std::vector<PipelineGraphicsState::VertexInputAttribute>& perInstanceAttribs = {})
+		auto create = [&maskPlaceholder, &depthPlaceholder](OutlinePipeline& outPipeline, const Ref<Shader>& vs, const Ref<Shader>& fs, const std::vector<PipelineGraphicsState::VertexInputAttribute>& perInstanceAttribs = {},
+			const std::vector<PipelineGraphicsState::VertexInputAttribute>& secondaryVertexAttribs = {})
 		{
 			ColorAttachment maskAttachment;
 			maskAttachment.Image = maskPlaceholder;
@@ -326,12 +327,13 @@ namespace Eagle
 			state.VertexShader = vs;
 			state.FragmentShader = fs;
 			state.PerInstanceAttribs = perInstanceAttribs;
+			state.SecondaryVertexAttribs = secondaryVertexAttribs;
 			outPipeline.Pipeline = PipelineGraphics::Create(state);
 		};
 
 		// Static meshes
-		create(m_MeshPipeline, Shader::Create("outline/outline_mesh.vert", ShaderType::Vertex), maskFS, RenderMeshesTask::PerInstanceAttribs);
-		create(m_MaskedMeshPipeline, Shader::Create("outline/outline_mesh.vert", ShaderType::Vertex, materials), maskedMaskFS, RenderMeshesTask::PerInstanceAttribs);
+		create(m_MeshPipeline, Shader::Create("outline/outline_mesh.vert", ShaderType::Vertex), maskFS, RenderMeshesTask::PerInstanceAttribs, RenderMeshesTask::SecondaryVertexAttribs);
+		create(m_MaskedMeshPipeline, Shader::Create("outline/outline_mesh.vert", ShaderType::Vertex, materials), maskedMaskFS, RenderMeshesTask::PerInstanceAttribs, RenderMeshesTask::SecondaryVertexAttribs);
 
 		// Skeletal meshes
 		create(m_SkeletalMeshPipeline, Shader::Create("outline/outline_skeletal_mesh.vert", ShaderType::Vertex), maskFS, RenderSkeletalMeshesTask::PerInstanceAttribs);
@@ -457,7 +459,8 @@ namespace Eagle
 		if (draws.empty())
 			return;
 
-		const auto& vb = bSkeletal ? s_NullBuffer : m_Renderer.GetStaticMeshesBuffers().VertexBuffer;
+		const auto& vb = bSkeletal ? s_NullBuffer : m_Renderer.GetStaticMeshesBuffers().PositionBuffer;
+		const auto& secondaryVb = bSkeletal ? s_NullBuffer : m_Renderer.GetStaticMeshesBuffers().VertexBuffer;
 		const auto& ivb = bSkeletal ? s_NullBuffer : m_Renderer.GetStaticMeshesBuffers().InstanceBuffer;
 		const auto& ib = bSkeletal ? m_Renderer.GetSkeletalMeshesBuffers().IndexBuffer : m_Renderer.GetStaticMeshesBuffers().IndexBuffer;
 		auto& stats = m_Renderer.GetStats();
@@ -474,7 +477,7 @@ namespace Eagle
 
 			cmd->SetGraphicsCullMode(draw.bDoubleSided ? CullMode::None : CullMode::Back);
 			cmd->SetGraphicsRootConstants(&pushData, nullptr);
-			cmd->DrawIndexedInstanced(vb, ib, draw.IndexCount, draw.FirstIndex, vertexOffset, 1u, draw.InstanceIndex, ivb);
+			cmd->DrawIndexedInstanced(vb, ib, draw.IndexCount, draw.FirstIndex, vertexOffset, 1u, draw.InstanceIndex, ivb, secondaryVb);
 			++stats.DrawCalls;
 		}
 		cmd->EndGraphics();
@@ -540,11 +543,11 @@ namespace Eagle
 
 		// Skeletal meshes
 		{
-			const auto& skinnedVertices = m_Renderer.GetSkinnedVertices();
+			const auto& skinnedPositions = m_Renderer.GetSkinnedPositions();
 			if (!draws.SkeletalMeshes.empty())
 			{
 				auto& pipeline = m_SkeletalMeshPipeline.Pipeline;
-				pipeline->SetBuffer(skinnedVertices, 0, 0);
+				pipeline->SetBuffer(skinnedPositions, 0, 0);
 				pipeline->SetImageSampler(sceneDepth, Sampler::PointSampler, 1, 0);
 				DrawMeshes(cmd, pipeline, draws.SkeletalMeshes, true);
 			}
@@ -552,8 +555,9 @@ namespace Eagle
 			{
 				BindMaterials(m_MaskedSkeletalMeshPipeline);
 				auto& pipeline = m_MaskedSkeletalMeshPipeline.Pipeline;
-				pipeline->SetBuffer(skinnedVertices, 1, 0);
+				pipeline->SetBuffer(skinnedPositions, 1, 0);
 				pipeline->SetBuffer(m_Renderer.GetSkeletalMeshesBuffers().InstanceBuffer, 1, 1);
+				pipeline->SetBuffer(m_Renderer.GetSkinnedVertexAttributes(), 1, 2);
 				pipeline->SetImageSampler(sceneDepth, Sampler::PointSampler, 3, 0);
 				DrawMeshes(cmd, pipeline, draws.MaskedSkeletalMeshes, true);
 			}

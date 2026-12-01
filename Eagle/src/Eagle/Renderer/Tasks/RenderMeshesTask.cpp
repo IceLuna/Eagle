@@ -111,6 +111,7 @@ namespace Eagle
 		}
 
 		state.PerInstanceAttribs = PerInstanceAttribs;
+		state.SecondaryVertexAttribs = SecondaryVertexAttribs;
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;
 
@@ -144,14 +145,16 @@ namespace Eagle
 		if (singleSided.GetNumMeshes() > 0)
 		{
 			cmd->SetGraphicsCullMode(CullMode::Back);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, singleSided.Result.IndirectArgsBuffer, singleSided.Result.DrawCountBuffer, ivb, singleSided.Result.MaxDrawCalls);
+			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, singleSided.Result.IndirectArgsBuffer, singleSided.Result.DrawCountBuffer, ivb, singleSided.Result.MaxDrawCalls,
+				0, 0, buffers.VertexBuffer);
 			++stats.DrawCalls;
 		}
 
 		if (doubleSided.GetNumMeshes() > 0)
 		{
 			cmd->SetGraphicsCullMode(CullMode::None);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, doubleSided.Result.IndirectArgsBuffer, doubleSided.Result.DrawCountBuffer, ivb, doubleSided.Result.MaxDrawCalls);
+			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, doubleSided.Result.IndirectArgsBuffer, doubleSided.Result.DrawCountBuffer, ivb, doubleSided.Result.MaxDrawCalls,
+				0, 0, buffers.VertexBuffer);
 			++stats.DrawCalls;
 		}
 
@@ -171,8 +174,8 @@ namespace Eagle
 		{
 			const auto& result = singleSided.ShadowResult;
 			cmd->SetGraphicsCullMode(singleSidedCullMode);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
-				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex));
+			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
+				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex), buffers.VertexBuffer);
 			++stats.DrawCalls;
 		}
 
@@ -180,8 +183,8 @@ namespace Eagle
 		{
 			const auto& result = doubleSided.ShadowResult;
 			cmd->SetGraphicsCullMode(CullMode::None);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.VertexBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
-				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex));
+			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
+				result.GetIndirectArgsOffset(viewIndex), result.GetDrawCountOffset(viewIndex), buffers.VertexBuffer);
 			++stats.DrawCalls;
 		}
 	}

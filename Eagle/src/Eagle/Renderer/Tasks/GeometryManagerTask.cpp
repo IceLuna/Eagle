@@ -328,9 +328,12 @@ namespace Eagle
 			}
 		}
 
-		template <typename VertexType, typename PerInstanceDataType, typename MeshesMapType>
-		static void UploadMeshes(const Ref<CommandBuffer>& cmd, MeshGeometryData<VertexType, PerInstanceDataType>& buffers, MeshesMapType& meshes)
+		template <typename GeometryDataType, typename MeshesMapType>
+		static void UploadMeshes(const Ref<CommandBuffer>& cmd, GeometryDataType& buffers, MeshesMapType& meshes)
 		{
+			using VertexType = typename decltype(buffers.Vertices)::value_type;
+			constexpr bool bSeparatePositions = std::is_same_v<GeometryDataType, StaticMeshGeometryData>;
+
 			auto& vb = buffers.VertexBuffer;
 			auto& ib = buffers.IndexBuffer;
 
@@ -364,13 +367,32 @@ namespace Eagle
 			buffers.Vertices.reserve(currentVertexSize / sizeof(VertexType));
 			buffers.Indices.reserve(currentIndexSize / sizeof(Index));
 
+			if constexpr (bSeparatePositions)
+			{
+				const size_t currentPositionSize = vertexOffset * sizeof(glm::vec3);
+				if (currentPositionSize > buffers.PositionBuffer->GetSize())
+					buffers.PositionBuffer->Resize((currentPositionSize * 3) / 2);
+
+				buffers.Positions.clear();
+				buffers.Positions.reserve(vertexOffset);
+			}
+
 			uint32_t firstIndex = 0u;
 			for (auto& [meshKey, instances] : meshes)
 			{
 				auto& mesh = meshKey.Mesh;
 				const uint32_t materialsCount = mesh->GetMaterialSlotsCount();
 				const auto& meshVertices = mesh->GetVertices();
-				buffers.Vertices.insert(buffers.Vertices.end(), meshVertices.begin(), meshVertices.end());
+				if constexpr (bSeparatePositions)
+				{
+					for (const Vertex& vertex : meshVertices)
+					{
+						buffers.Positions.push_back(vertex.Position);
+						buffers.Vertices.push_back({ vertex.Normal, vertex.Tangent, vertex.TexCoords });
+					}
+				}
+				else
+					buffers.Vertices.insert(buffers.Vertices.end(), meshVertices.begin(), meshVertices.end());
 
 				meshKey.PerMaterialIndices.resize(materialsCount);
 				for (uint32_t i = 0; i < materialsCount; ++i)
@@ -387,6 +409,11 @@ namespace Eagle
 			}
 
 			cmd->Write(vb, buffers.Vertices.data(), buffers.Vertices.size() * sizeof(VertexType), 0, vb->GetLayout(), BufferReadAccess::Vertex);
+			if constexpr (bSeparatePositions)
+			{
+				const auto& pb = buffers.PositionBuffer;
+				cmd->Write(pb, buffers.Positions.data(), buffers.Positions.size() * sizeof(glm::vec3), 0, pb->GetLayout(), BufferReadAccess::Vertex);
+			}
 			cmd->Write(ib, buffers.Indices.data(), buffers.Indices.size() * sizeof(Index), 0, ib->GetLayout(), BufferReadAccess::Index);
 		}
 	}
@@ -412,6 +439,7 @@ namespace Eagle
 			transformsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
 
 			m_StaticMeshesBuffers.VertexBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_VertexBuffer");
+			m_StaticMeshesBuffers.PositionBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_PositionBuffer");
 			m_StaticMeshesBuffers.InstanceBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_InstanceVertexBuffer");
 			m_StaticMeshesBuffers.IndexBuffer = Buffer::Create(indexSpecs, "StaticMeshes_IndexBuffer");
 			m_StaticMeshesBuffers.TransformsBuffer = Buffer::Create(transformsBufferSpecs, "StaticMeshes_TransformsBuffer");

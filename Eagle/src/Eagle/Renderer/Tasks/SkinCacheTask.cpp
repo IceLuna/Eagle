@@ -22,7 +22,8 @@ namespace Eagle
 		specs.Size = baseVertexBufferSize;
 		specs.Layout = BufferLayoutType::StorageBuffer;
 		specs.Usage = BufferUsage::StorageBuffer;
-		m_SkinnedVertices = Buffer::Create(specs, "SkinnedVertices");
+		m_SkinnedPositions = Buffer::Create(specs, "SkinnedPositions");
+		m_SkinnedAttributes = Buffer::Create(specs, "SkinnedVertexAttributes");
 
 		specs.Size = 100 * s_AABBSize;
 		m_AABBs = Buffer::Create(specs, "SkinnedAABBs");
@@ -76,11 +77,16 @@ namespace Eagle
 		{
 			m_PrevSkinnedVerticesPosition.reset();
 		}
-		const size_t requiredSize = totalVertices * sizeof(Vertex);
-		if (m_SkinnedVertices->GetSize() < requiredSize)
+		const size_t requiredPositionsSize = totalVertices * sizeof(glm::vec3);
+		if (m_SkinnedPositions->GetSize() < requiredPositionsSize)
 		{
-			m_SkinnedVertices->Resize((requiredSize * 3) / 2);
+			m_SkinnedPositions->Resize((requiredPositionsSize * 3) / 2);
 			bVerticesValid = false;
+		}
+		const size_t requiredAttributesSize = totalVertices * sizeof(VertexAttributes);
+		if (m_SkinnedAttributes->GetSize() < requiredAttributesSize)
+		{
+			m_SkinnedAttributes->Resize((requiredAttributesSize * 3) / 2);
 		}
 
 		// Allocate AABB buffer
@@ -105,16 +111,18 @@ namespace Eagle
 		auto& stats = m_Renderer.GetStats();
 		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
 		m_Pipeline->SetBuffer(buffers.VertexBuffer, 0, 0);
-		m_Pipeline->SetBuffer(m_SkinnedVertices, 0, 1);
+		m_Pipeline->SetBuffer(m_SkinnedPositions, 0, 1);
 		m_Pipeline->SetBuffer(m_Renderer.GetSkeletalMeshTransformsBuffer(), 0, 2);
 		m_Pipeline->SetBuffer(m_AABBs, 0, 3);
 		if (bMotionRequired)
 		{
 			m_Pipeline->SetBuffer(m_PrevSkinnedVerticesPosition, 0, 4);
 		}
+		m_Pipeline->SetBuffer(m_SkinnedAttributes, 0, 5);
 		m_Pipeline->SetBufferArray(m_Renderer.GetAnimationTransformsBuffers(), 1, 0);
 
-		cmd->Barrier(m_SkinnedVertices);
+		cmd->Barrier(m_SkinnedPositions);
+		cmd->Barrier(m_SkinnedAttributes);
 		cmd->TransitionLayout(buffers.VertexBuffer, BufferReadAccess::Vertex, BufferLayoutType::StorageBuffer);
 
 		struct PushData
@@ -156,7 +164,8 @@ namespace Eagle
 		}
 
 		cmd->TransitionLayout(buffers.VertexBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex);
-		cmd->Barrier(m_SkinnedVertices);
+		cmd->Barrier(m_SkinnedPositions);
+		cmd->Barrier(m_SkinnedAttributes);
 
 		// Prepare AABBs for use by other passes
 		{

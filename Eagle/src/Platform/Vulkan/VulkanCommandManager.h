@@ -74,9 +74,9 @@ namespace Eagle
 		void DrawInstanced(const Ref<Buffer>& perInstanceBuffer, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) override;
 		void DrawInstancedIndirect(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& args, size_t offset, uint32_t drawCount, uint32_t stride, const Ref<Buffer>& perInstanceBuffer) override;
 		void DrawIndexedInstanced(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset,
-			uint32_t instanceCount, uint32_t firstInstance, const Ref<Buffer>& perInstanceBuffer) override;
+			uint32_t instanceCount, uint32_t firstInstance, const Ref<Buffer>& perInstanceBuffer, const Ref<Buffer>& secondaryVertexBuffer = nullptr) override;
 		void DrawIndexedInstancedIndirectCount(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, const Ref<Buffer>& indirectBuffer, const Ref<Buffer>& countBuffer,
-			const Ref<Buffer>& perInstanceBuffer, uint32_t maxDrawCount, size_t indirectOffset = 0, size_t countBufferOffset = 0) override;
+			const Ref<Buffer>& perInstanceBuffer, uint32_t maxDrawCount, size_t indirectOffset = 0, size_t countBufferOffset = 0, const Ref<Buffer>& secondaryVertexBuffer = nullptr) override;
 		void DrawIndexed(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, uint32_t indexCount, uint32_t firstIndex, uint32_t vertexOffset) override;
 		void ExecuteSecondary(const Ref<CommandBuffer>& secondaryCmd) override;
 

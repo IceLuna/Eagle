@@ -3,9 +3,9 @@
 #include "skeletal_mesh_vertex_input_layout.h"
 
 layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX)
-readonly buffer SkinnedVertices
+readonly buffer SkinnedPositions
 {
-    Vertex g_SkinnedVertices[];
+    vec3 g_SkinnedPositions[];
 };
 
 layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX + 1)
@@ -29,6 +29,12 @@ readonly buffer MeshTransformsBuffer
     mat4 g_Transforms[];
 };
 
+layout(scalar, set = EG_PERSISTENT_SET, binding = EG_BINDING_MAX + 4)
+readonly buffer SkinnedVertexAttributes
+{
+    VertexAttributes g_SkinnedAttributes[];
+};
+
 layout(location = 0) out vec3 o_Normal;
 layout(location = 1) out vec2 o_TexCoords;
 #ifdef EG_MASKED
@@ -40,9 +46,9 @@ void main()
     const InstanceData instanceData = g_InstanceData[gl_InstanceIndex];
     
     const uint vertexIndex = GetVertexOffset(instanceData) + gl_VertexIndex;
-    const Vertex vertex = g_SkinnedVertices[vertexIndex];
+    const VertexAttributes vertex = g_SkinnedAttributes[vertexIndex];
 
-    gl_Position = g_ViewProjection * vec4(vertex.Position, 1.0);
+    gl_Position = g_ViewProjection * vec4(g_SkinnedPositions[vertexIndex], 1.0);
 
     const uint transformIndex = GetTransformIndex(instanceData);
     const mat4 model = g_Transforms[transformIndex];

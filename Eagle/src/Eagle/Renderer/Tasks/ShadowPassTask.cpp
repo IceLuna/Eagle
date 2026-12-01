@@ -915,10 +915,13 @@ namespace Eagle
 			if (HasShadowCasters(skeletalMeshes, blendMode))
 			{
 				const auto& pipeline = pipelines.SkeletalMeshes[i];
-				pipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), set, 0);
+				pipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), set, 0);
 				pipeline->SetBuffer(skeletalMeshes.ShadowInstanceBuffer, set, 1);
 				if (bMaterials)
+				{
+					pipeline->SetBuffer(m_Renderer.GetSkinnedVertexAttributes(), set, 3);
 					SetMaterialResources(pipeline, *pipelines.SkeletalMeshesTexturesUpdatedFrame[i]);
+				}
 				if (bPointLight)
 					pipeline->SetBuffer(m_PLVPsBuffer, set, 2);
 			}
@@ -1130,6 +1133,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 			m_OpacityMDLPipeline = PipelineGraphics::Create(state);
 
 			const ShaderDefines defines = { {"EG_MATERIALS_REQUIRED", ""} };
@@ -1157,6 +1161,7 @@ namespace Eagle
 			state.bEnableMultiViewRendering = true;
 			state.MultiViewPasses = 6;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 			m_OpacityMPLPipeline = PipelineGraphics::Create(state);
 
 			defines["EG_MATERIALS_REQUIRED"] = "";
@@ -1182,6 +1187,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 			m_OpacityMSLPipeline = PipelineGraphics::Create(state);
 
 			defines["EG_MATERIALS_REQUIRED"] = "";
@@ -1212,6 +1218,7 @@ namespace Eagle
 			PipelineGraphicsState state;
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, vertexDefines);
 
 			ColorAttachment colorAttachment;
@@ -1266,6 +1273,7 @@ namespace Eagle
 			state.bEnableMultiViewRendering = true;
 			state.MultiViewPasses = 6;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
@@ -1318,6 +1326,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);

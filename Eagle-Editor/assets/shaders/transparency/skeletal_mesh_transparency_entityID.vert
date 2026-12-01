@@ -2,9 +2,9 @@
 #include "skeletal_mesh_vertex_input_layout.h"
 
 layout(scalar, binding = 0)
-readonly buffer SkinnedVertices
+readonly buffer SkinnedPositions
 {
-    Vertex g_SkinnedVertices[];
+    vec3 g_SkinnedPositions[];
 };
 
 layout(scalar, binding = 1)
@@ -28,9 +28,7 @@ void main()
 {
     const InstanceData instanceData = g_InstanceData[gl_InstanceIndex];
     const uint vertexIndex = GetVertexOffset(instanceData) + gl_VertexIndex;
-    const Vertex vertex = g_SkinnedVertices[vertexIndex];
-
-    gl_Position = g_ViewProjection * vec4(vertex.Position, 1.0);
+    gl_Position = g_ViewProjection * vec4(g_SkinnedPositions[vertexIndex], 1.0);
  
     o_ObjectID = int(GetObjectID(instanceData));
 }

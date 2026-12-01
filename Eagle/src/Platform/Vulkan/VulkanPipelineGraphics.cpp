@@ -619,7 +619,7 @@ namespace Eagle
 		VkPipelineVertexInputStateCreateInfo vertexInput{};
 		vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
 
-		std::array<VkVertexInputBindingDescription, 2> vertexInputBindings;
+		std::array<VkVertexInputBindingDescription, 3> vertexInputBindings;
 		vertexInputBindings[0].binding = 0;
 		vertexInputBindings[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 		vertexInputBindings[0].stride = 0;
@@ -628,19 +628,28 @@ namespace Eagle
 		vertexInputBindings[1].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
 		vertexInputBindings[1].stride = 0;
 
+		vertexInputBindings[2].binding = 2;
+		vertexInputBindings[2].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+		vertexInputBindings[2].stride = 0;
+
 		auto vertexAttribs = vertexShader->GetInputAttribs();
 		if (vertexAttribs.size() > 0)
 		{
-			for (auto& attrib : m_State.PerInstanceAttribs)
+			const auto setBinding = [&vertexAttribs](const std::vector<PipelineGraphicsState::VertexInputAttribute>& attribs, uint32_t binding)
 			{
-				auto it = std::find_if(vertexAttribs.begin(), vertexAttribs.end(), [&attrib](const auto& it)
+				for (auto& attrib : attribs)
+				{
+					auto it = std::find_if(vertexAttribs.begin(), vertexAttribs.end(), [&attrib](const auto& it)
 					{
 						return it.location == attrib.Location;
 					});
 
-				if (it != vertexAttribs.end())
-					it->binding = 1;
-			}
+					if (it != vertexAttribs.end())
+						it->binding = binding;
+				}
+			};
+			setBinding(m_State.PerInstanceAttribs, 1);
+			setBinding(m_State.SecondaryVertexAttribs, 2);
 
 			for (auto& attrib : vertexAttribs)
 			{
@@ -649,7 +658,9 @@ namespace Eagle
 				vertexInputBindings[attrib.binding].stride += size;
 			}
 
-			vertexInput.vertexBindingDescriptionCount = m_State.PerInstanceAttribs.empty() ? 1 : 2;
+			// Only the bindings that the shader uses
+			const auto usedBindingsEnd = std::remove_if(vertexInputBindings.begin(), vertexInputBindings.end(), [](const auto& binding) { return binding.stride == 0; });
+			vertexInput.vertexBindingDescriptionCount = (uint32_t)std::distance(vertexInputBindings.begin(), usedBindingsEnd);
 			vertexInput.pVertexBindingDescriptions = vertexInputBindings.data();
 			vertexInput.vertexAttributeDescriptionCount = (uint32_t)vertexAttribs.size();
 			vertexInput.pVertexAttributeDescriptions = vertexAttribs.data();

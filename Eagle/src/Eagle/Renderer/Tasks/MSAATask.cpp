@@ -232,10 +232,11 @@ namespace Eagle
 
 			pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
 			pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
-			pipeline->SetBuffer(m_Renderer.GetSkinnedVertices(), EG_PERSISTENT_SET, EG_BINDING_MAX);
+			pipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), EG_PERSISTENT_SET, EG_BINDING_MAX);
 			pipeline->SetBuffer(ivb, EG_PERSISTENT_SET, EG_BINDING_MAX + 1);
 			pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 2);
 			pipeline->SetBuffer(m_Renderer.GetSkeletalMeshTransformsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 3);
+			pipeline->SetBuffer(m_Renderer.GetSkinnedVertexAttributes(), EG_PERSISTENT_SET, EG_BINDING_MAX + 4);
 		};
 
 		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
@@ -354,6 +355,7 @@ namespace Eagle
 		state.VertexShader = Shader::Create("msaa/msaa_mesh.vert", ShaderType::Vertex);
 		state.FragmentShader = m_MeshOpaqueDrawShader;
 		state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
+		state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;
 

@@ -19,9 +19,13 @@ struct InstanceData
 
 #ifndef EG_COMPUTE_VERTEX_LAYOUT
 layout(location = 0) in vec3 a_Position;
+
+#ifndef EG_POSITION_ONLY
+// These come from a separate VB
 layout(location = 1) in vec3 a_Normal;
 layout(location = 2) in vec3 a_Tangent;
 layout(location = 3) in vec2 a_TexCoords;
+#endif
 
 layout(location = 4) in uvec3 a_PerInstanceData;
 #endif
