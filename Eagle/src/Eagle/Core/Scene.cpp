@@ -682,7 +682,6 @@ namespace Eagle
 		UpdateAnimations(ts, !bForceAnimationsUpdate, false, false);
 		UpdateNavMesh(ts);
 		UpdateSceneSequences(ts, false);
-		ApplyCharacterControllerGravity(ts);
 		m_PhysicsScene->Simulate(ts, false);
 		AnimationSystem::UpdateRagdolls(*this, m_Ragdolls, m_AnimationTransforms);
 		if (bRender)
