@@ -1261,7 +1261,7 @@ namespace Eagle
         uint32_t MaxParticlesBudget = 4u * 1024u * 1024u;
         static constexpr uint32_t MinParticlesBudget = 1024u;
         float GridCellSize = 0.1f; // Editor Only. World-space size of the smallest grid cell
-        uint32_t TransparencyLayers = 4u;
+        uint32_t TransparencyLayers = 2u;
         bool bGeometricSpecularAA = true;
 
         SceneRendererInternalState InternalState; // Internal
