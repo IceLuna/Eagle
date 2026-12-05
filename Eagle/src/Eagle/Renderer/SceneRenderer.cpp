@@ -179,10 +179,12 @@ namespace Eagle
 			cameraCascadeFarPlanes[i] = camera->GetCascadeFarPlane(i);
 		}
 
+		const bool bPerspective = camera->GetProjectionMode() == CameraProjectionMode::Perspective;
+
 		RenderManager::Submit([renderer = shared_from_this(), viewMat, proj = camera->GetProjection(), viewPosition, viewDirection, bRenderGrid = m_bGridEnabled, options = m_EffectiveOptions,
 			cascadeProjections = std::move(cameraCascadeProjections), cascadeFarPlanes = std::move(cameraCascadeFarPlanes), shadowDistance = camera->GetShadowFarClip(),
 			cascadesSmoothTransitionAlpha = camera->GetCascadesSmoothTransitionAlpha(), zNear = camera->GetPerspectiveNearClip(), zFar = camera->GetPerspectiveFarClip(),
-			cameraFov = camera->GetPerspectiveVerticalFOV(), bProjectionFlipped = camera->IsProjectionFlipped(),
+			cameraFov = camera->GetPerspectiveVerticalFOV(), bProjectionFlipped = camera->IsProjectionFlipped(), bPerspective,
 			pickCoords, pickCoordsCount, pickSlotIndex, ts, gameTimeScale](const Ref<CommandBuffer>& cmd) mutable
 		{
 			renderer->m_DeltaTime = ts;
@@ -191,6 +193,7 @@ namespace Eagle
 			renderer->m_ZNear = zNear;
 			renderer->m_ZFar = zFar;
 			renderer->m_CameraFOV = cameraFov;
+			renderer->m_bPerspectiveCamera = bPerspective;
 			if (renderer->m_Options_RT != options)
 			{
 				renderer->m_Options_RT = options;

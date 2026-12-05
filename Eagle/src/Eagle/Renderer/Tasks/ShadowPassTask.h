@@ -129,8 +129,6 @@ namespace Eagle
 		void RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd);
 		void RenderSpotLightShadowMaps(const Ref<CommandBuffer>& cmd);
 
-		glm::uvec2 GetSpotLightSMSize(float distanceToCamera, float maxShadowDistance);
-
 	private:
 		ShadowMapsSettings m_Settings;
 

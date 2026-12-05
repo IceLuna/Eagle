@@ -714,7 +714,7 @@ namespace Eagle
 			barrier.subresourceRange.baseMipLevel = imageView.MipLevel;
 			barrier.subresourceRange.baseArrayLayer = imageView.Layer;
 			barrier.subresourceRange.layerCount = imageView.LayersCount;
-			barrier.subresourceRange.levelCount = imageView.LayersCount;
+			barrier.subresourceRange.levelCount = imageView.MipLevels;
 			barrier.subresourceRange.aspectMask = vulkanImage->GetTransitionAspectMask(oldLayout, newLayout);
 
 			VkPipelineStageFlags srcStage, dstStage;

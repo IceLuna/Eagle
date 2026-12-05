@@ -347,6 +347,7 @@ namespace Eagle
 		float GetZNear() const { return m_ZNear; }
 		float GetZFar() const { return m_ZFar; }
 		float GetFOV() const { return m_CameraFOV; }
+		bool IsPerspectiveCamera() const { return m_bPerspectiveCamera; }
 
 		// Needs to be called every frame
 		void SetDebugFrustumCulling(const glm::vec3& cameraPos, const glm::mat4& view, const Camera& camera, float aspectRatio);
@@ -461,6 +462,7 @@ namespace Eagle
 		float m_GameTimeScale = 1.f; // Render thread
 		float m_ZFar = 1.f;
 		float m_CameraFOV = 1.f;
+		bool m_bPerspectiveCamera = true;
 		SceneRendererSettings m_Options_RT; // Render thread
 		SceneRendererSettings m_Options;
 		SceneRendererSettings m_EffectiveOptions; // `m_Options` plus the post process override. This is what gets rendered

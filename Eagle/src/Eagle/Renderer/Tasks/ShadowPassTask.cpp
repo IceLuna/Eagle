@@ -135,43 +135,60 @@ namespace Eagle
 		pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
 	}
 
-	static glm::uvec2 GetPointLightSMSize2(uint pointLightShadowMapSize, float distance, float radius, float maxDistance)
+	// Shadow-map size at which a shadow-map texel is about as large as a screen pixel. Power of two, between 64 and `maxSize`.
+	// @range. Max distance from the light to its shadow receivers.
+	// @currentSize. Current size of the shadow-map. `0` if there's none
+	static uint32_t GetLocalLightSMSize(const SceneRenderer& renderer, uint32_t maxSize, uint32_t currentSize, float distanceToCamera, float range, float tanHalfFov)
 	{
-		float importance = radius / glm::max(distance, 0.001f);
+		// Screen pixel size at the distance `D` from the camera: `2 * D / (proj[1][1] * viewportHeight)`. With an orthographic camera, it doesn't depend on the distance.
+		// Shadow-map texel size at the distance `range` from the light: `2 * range * tanHalfFov / size`.
+		// If the camera is within the light's range, receivers can be at any distance from the camera, so the light's range is used as the minimal distance
+		const glm::mat4& proj = renderer.GetProjectionMatrix();
+		const bool bPerspective = renderer.IsPerspectiveCamera();
+		const float viewDistance = bPerspective ? glm::max(glm::max(distanceToCamera, range), 0.001f) : 1.0f;
 
-		// Normalize importance
-		float scale = glm::clamp(importance, 0.0f, 1.0f);
-		uint32_t size = uint32_t(pointLightShadowMapSize * scale);
-		
-		// Reduced in intervals of `32` to avoid frequent resolution changes and reallocation
-		const float reductionFactor = 32.0f;
-		const float k = glm::ceil(size / reductionFactor);
-		size = uint32_t(k * reductionFactor);
+		// The shadow map size at which one shadow texel covers about as much of the world as one screen pixel.
+		// Let `H` = viewport height, `P` = |proj[1][1]| (= 1 / tan(fov / 2) for a perspective camera), `S` = shadow-map size, `x` = distance from the light to a receiver.
+		//
+		// Screen pixel: at the depth `D`, the view is `2 * D * tan(fov / 2) = 2 * D / P` tall and it's split into `H` pixels:
+		//     pixel = 2 * D / (P * H)
+		// With an orthographic camera, the view is `2 / P` tall at any depth. It's the same formula with `D = 1`
+		//
+		// Shadow-map texel: at the distance `x`, the light's projection is `2 * x * tanHalfFov` wide and it's split into `S` texels:
+		//     texel = 2 * x * tanHalfFov / S
+		//
+		// texel = pixel:
+		//     2 * x * tanHalfFov / S = 2 * D / (P * H)
+		//     S = H * P * x * tanHalfFov / D
+		//
+		// `x = range`: receivers that are farther from the light get larger texels, and none are farther than its range.
+		// `D = viewDistance`: the distance from the camera to the light (a typical value. The worst case `distanceToCamera - range` would make the size grow without bound as the camera approaches the light's range).
+		// Inside the light's range, `D = range`, so the result is the largest useful size `H * P * tanHalfFov`. It also keeps the result continuous at `distanceToCamera = range`
+		const float desiredSize = float(renderer.GetViewportSize().y) * glm::abs(proj[1][1]) * range * tanHalfFov / viewDistance;
 
-		size = glm::max(64u, size);
+		// Power-of-two steps to avoid frequent resolution changes and reallocations
+		uint32_t size = 64u;
+		while (size < desiredSize && size < maxSize)
+			size *= 2u;
+		size = glm::min(size, maxSize);
 
-		return glm::uvec2(size);
-	}
-
-	glm::uvec2 ShadowPassTask::GetSpotLightSMSize(float distanceToCamera, float maxShadowDistance)
-	{
-		const float k = distanceToCamera / maxShadowDistance;
-
-		uint32_t scaler = 1u;
-		for (float f = 0.25f; f < 1.f; f += 0.25f)
-		{
-			if (k > f)
-				scaler *= 2u; // Resolution is getting two times lower each 25% of the distance
-			else
-				break; // early exit
-		}
-
-		constexpr glm::uvec2 minRes = glm::uvec2(64u);
-		
-		glm::uvec2 size = glm::uvec2(m_Settings.SpotLightShadowMapSize / scaler);
-		size = glm::max(minRes, size);
+		// Go a step down only when the desired size is well below the current size. Otherwise, the size would flip at the step boundary
+		if (size < currentSize && currentSize <= maxSize && desiredSize > 0.375f * float(currentSize))
+			size = currentSize;
 
 		return size;
+	}
+
+	static glm::uvec2 GetPointLightSMSize2(const SceneRenderer& renderer, uint32_t pointLightShadowMapSize, uint32_t currentSize, float distance, float radius)
+	{
+		// Each cube face covers 90 degrees
+		return glm::uvec2(GetLocalLightSMSize(renderer, pointLightShadowMapSize, currentSize, distance, radius, 1.f));
+	}
+
+	static glm::uvec2 GetSpotLightSMSize(const SceneRenderer& renderer, uint32_t spotLightShadowMapSize, uint32_t currentSize, float distanceToCamera, float distance, float outerCutOffRadians)
+	{
+		// The shadow projection's FOV is twice the outer angle
+		return glm::uvec2(GetLocalLightSMSize(renderer, spotLightShadowMapSize, currentSize, distanceToCamera, distance, glm::tan(outerCutOffRadians)));
 	}
 
 	static Ref<Image> CreateDepthImage(glm::uvec3 size, const std::string& debugName, bool bCube)
@@ -334,7 +351,6 @@ namespace Eagle
 		m_PLVPs.clear();
 		m_PointLightIndices.clear();
 		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
-		const float shadowMaxDistance = m_Renderer.GetShadowMaxDistance();
 		const auto& plMatrices = m_Renderer.GetPointLightMatrices();
 		for (size_t plIndex = 0; plIndex < pointLights.size(); ++plIndex)
 		{
@@ -351,7 +367,8 @@ namespace Eagle
 			const float distanceToCamera = glm::length(cameraPos - pointLight.Position);
 			const uint32_t i = pointLight.ShadowMapIndex;
 
-			const glm::uvec3 smSize = glm::uvec3(GetPointLightSMSize2(m_Settings.PointLightShadowMapSize, distanceToCamera, pointLight.Radius, shadowMaxDistance), 1u);
+			const uint32_t currentSize = framebuffers[i] ? framebuffers[i]->GetSize().x : 0u;
+			const glm::uvec3 smSize = glm::uvec3(GetPointLightSMSize2(m_Renderer, m_Settings.PointLightShadowMapSize, currentSize, distanceToCamera, pointLight.Radius), 1u);
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
@@ -454,7 +471,6 @@ namespace Eagle
 		}
 
 		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
-		const float shadowMaxDistance = m_Renderer.GetShadowMaxDistance();
 		m_SpotLightIndices.clear();
 		for (size_t slIndex = 0; slIndex < spotLights.size(); ++slIndex)
 		{
@@ -467,7 +483,8 @@ namespace Eagle
 			const float distanceToCamera = glm::length(cameraPos - spotLight.Position);
 			const uint32_t i = spotLight.ShadowMapIndex;
 
-			const glm::uvec3 smSize = glm::uvec3(GetSpotLightSMSize(distanceToCamera, shadowMaxDistance), 1u);
+			const uint32_t currentSize = framebuffers[i] ? framebuffers[i]->GetSize().x : 0u;
+			const glm::uvec3 smSize = glm::uvec3(GetSpotLightSMSize(m_Renderer, m_Settings.SpotLightShadowMapSize, currentSize, distanceToCamera, spotLight.Distance, spotLight.OuterCutOffRadians), 1u);
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
