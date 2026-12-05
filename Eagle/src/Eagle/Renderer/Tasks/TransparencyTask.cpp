@@ -69,7 +69,7 @@ namespace Eagle
 			BufferSpecifications specs{};
 			specs.Size = sizeof(UniformData);
 			specs.Usage = BufferUsage::UniformBuffer | BufferUsage::TransferDst;
-			m_UniformBuffer = Buffer::Create(specs, "TransparencyTask_UniformBuffer");
+			m_UniformBuffer = Buffer::Create(specs, "Transparency/Uniforms");
 		}
 
 		InitOITBuffer();
@@ -944,7 +944,7 @@ namespace Eagle
 		specs.Usage = BufferUsage::StorageTexelBuffer | BufferUsage::TransferDst;
 		specs.Size = size_t(size.x * size.y * m_Layers) * s_Stride;
 		specs.Layout = BufferLayoutType::StorageBuffer;
-		m_OITBuffer = Buffer::Create(specs, "OIT_Buffer");
+		m_OITBuffer = Buffer::Create(specs, "Transparency/OIT");
 	}
 	
 	bool TransparencyTask::SetSoftShadowsEnabled(bool bEnable)

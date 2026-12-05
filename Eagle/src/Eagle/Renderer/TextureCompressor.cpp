@@ -432,7 +432,7 @@ namespace Eagle
 			specs.Size = glm::uvec3(size, 1u);
 			specs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst;
 
-			inputImage = Image::Create(specs);
+			inputImage = Image::Create(specs, "Texture Compression/Input");
 		}
 		{
 			BufferSpecifications specs{};
@@ -440,7 +440,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferSrc;
 			specs.Layout = BufferLayoutType::StorageBuffer;
 
-			encodedBuffer = Buffer::Create(specs);
+			encodedBuffer = Buffer::Create(specs, "Texture Compression/Encoded");
 		}
 
 		struct PushData
@@ -498,7 +498,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferSrc;
 			specs.Layout = BufferLayoutType::StorageBuffer;
 
-			encodedBuffer = Buffer::Create(specs);
+			encodedBuffer = Buffer::Create(specs, "Texture Compression/Encoded");
 		}
 
 		struct PushData

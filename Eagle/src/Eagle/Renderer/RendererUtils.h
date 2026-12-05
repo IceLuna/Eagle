@@ -627,14 +627,28 @@ namespace Eagle
     struct GPUResourceDebugData
     {
         std::string Name;
-        size_t Size = 0; // in bytes
+        uint64_t Size = 0;
+        uint32_t HeapIndex = 0; // Into `GPUMemoryStats::Heaps`
+        bool bImage = false;
     };
-    
+
+    // A memory heap of the GPU, for example its own memory (VRAM), or the system RAM that it can use
+    struct GPUMemoryHeapStats
+    {
+        uint64_t Size = 0;
+        uint64_t Budget = 0; // How much this process can use. Past it, the driver may start moving memory out (for example, from VRAM to system RAM)
+        uint64_t Usage = 0; // Used by this process, including what's allocated outside of our allocator
+        uint64_t BlockBytes = 0; // Allocated by our allocator from the driver, in blocks
+        uint64_t AllocationBytes = 0; // Used by our allocations. `BlockBytes - AllocationBytes` is free space in the blocks
+        bool bDeviceLocal = false;
+    };
+
     struct GPUMemoryStats
     {
+        std::vector<GPUMemoryHeapStats> Heaps;
         std::vector<GPUResourceDebugData> Resources;
-        uint64_t Used = 0;
-        uint64_t Free = 0;
+        bool bResourcesTracked = false; // False if Eagle is built with `EG_NO_GPU_MEMORY_STATS`
+        bool bBudgetSupported = false; // Without `VK_EXT_memory_budget`, `Usage` and `Budget` are estimates. Usage only counts our allocator, the budget is 80% of the heap
     };
 
     struct RendererConfig

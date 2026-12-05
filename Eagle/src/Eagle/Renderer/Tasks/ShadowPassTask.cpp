@@ -260,7 +260,7 @@ namespace Eagle
 		pointLightsVPBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
 		pointLightsVPBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 		pointLightsVPBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_PLVPsBuffer = Buffer::Create(pointLightsVPBufferSpecs, "PointLightsVPs");
+		m_PLVPsBuffer = Buffer::Create(pointLightsVPBufferSpecs, "Shadow Maps/Point Lights/View Projections");
 
 		InitWithOptions(m_Renderer.GetOptions());
 	}
@@ -355,7 +355,7 @@ namespace Eagle
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
-				shadowMaps[i] = CreateDepthImage(smSize, "PointLight_SM" + std::to_string(i), true);
+				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Point Lights/Regular#" + std::to_string(i), true);
 				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 			}
 
@@ -364,7 +364,7 @@ namespace Eagle
 				bool bUpdateFb = false;
 				if (smSize != coloredShadowMaps[i]->GetSize())
 				{
-					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "PointLight_SMC" + std::to_string(i), true);
+					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "Shadow Maps/Point Lights/Colored#" + std::to_string(i), true);
 					bUpdateFb = true;
 				}
 
@@ -373,7 +373,7 @@ namespace Eagle
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						depthShadowMaps[i] = CreateDepthImage16(smSize, "PointLight_SMCD" + std::to_string(i), true);
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Point Lights/Colored Volumetric Depth#" + std::to_string(i), true);
 						bUpdateFb = true;
 					}
 				}
@@ -471,7 +471,7 @@ namespace Eagle
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
-				shadowMaps[i] = CreateDepthImage(smSize, "SpotLight_SM" + std::to_string(i), false);
+				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Spot Lights/Regular#" + std::to_string(i), false);
 				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle());
 			}
 
@@ -480,7 +480,7 @@ namespace Eagle
 				bool bUpdateFb = false;
 				if (smSize != coloredShadowMaps[i]->GetSize())
 				{
-					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "SpotLight_SMC" + std::to_string(i), false);
+					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "Shadow Maps/Spot Lights/Colored#" + std::to_string(i), false);
 					bUpdateFb = true;
 				}
 
@@ -489,7 +489,7 @@ namespace Eagle
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						depthShadowMaps[i] = CreateDepthImage16(smSize, "SpotLight_SMCD" + std::to_string(i), false);
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Spot Lights/Colored Volumetric Depth#" + std::to_string(i), false);
 						bUpdateFb = true;
 					}
 				}
@@ -2455,7 +2455,7 @@ namespace Eagle
 		for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 		{
 			const glm::uvec3 size = glm::uvec3(csmSizes[i], csmSizes[i], 1);
-			m_DLShadowMaps[i] = CreateDepthImage(size, std::string("CSMShadowMap") + std::to_string(i), false);
+			m_DLShadowMaps[i] = CreateDepthImage(size, std::string("Shadow Maps/Directional/Regular#") + std::to_string(i), false);
 		}
 
 		const void* renderPassHandle = m_OpacityMDLPipeline->GetRenderPassHandle();
@@ -2490,9 +2490,9 @@ namespace Eagle
 		for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 		{
 			const glm::uvec3 size = glm::uvec3(csmSizes[i], csmSizes[i], 1);
-			m_DLCShadowMaps[i] = CreateColoredFilterImage(size, std::string("CSMShadowMap_Colored") + std::to_string(i), false);
+			m_DLCShadowMaps[i] = CreateColoredFilterImage(size, std::string("Shadow Maps/Directional/Colored#") + std::to_string(i), false);
 			if (bVolumetricDepth)
-				m_DLCDShadowMaps[i] = CreateDepthImage16(size, std::string("CSMShadowMap_Colored_Depth") + std::to_string(i), false);
+				m_DLCDShadowMaps[i] = CreateDepthImage16(size, std::string("Shadow Maps/Directional/Colored Volumetric Depth#") + std::to_string(i), false);
 		}
 	}
 

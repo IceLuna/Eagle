@@ -29,7 +29,7 @@ namespace Eagle
         BufferSpecifications bufferSpecs{};
         bufferSpecs.Usage = BufferUsage::TransferDst | BufferUsage::TransferSrc;
         bufferSpecs.Size = CalculateImageMemorySize(m_Renderer.GetGBuffer().Depth->GetFormat(), size.x, size.y);
-        m_TempDepthCopy = Buffer::Create(bufferSpecs, "HZB. Temp Depth Copy");
+        m_TempDepthCopy = Buffer::Create(bufferSpecs, "Culling/HZB Temp Depth Copy");
 	}
 
 	void HZBTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)

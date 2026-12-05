@@ -25,10 +25,10 @@ namespace Eagle
 		
 		const auto& corePath = app.GetCorePath();
 		const auto basePath = corePath / "assets/textures/Editor";
-		m_OpenProjectIcon = Texture2D::Create(basePath / "openproject.png");
-		m_CreateProjectIcon = Texture2D::Create(basePath / "newproject.png");
-		m_UserProjectIcon = Texture2D::Create(basePath / "userproject.png");
-		m_EditorIcon = Texture2D::Create(basePath / "icon.png");
+		m_OpenProjectIcon = Texture2D::Create(basePath / "openproject.png", "Icons/");
+		m_CreateProjectIcon = Texture2D::Create(basePath / "newproject.png", "Icons/");
+		m_UserProjectIcon = Texture2D::Create(basePath / "userproject.png", "Icons/");
+		m_EditorIcon = Texture2D::Create(basePath / "icon.png", "Icons/");
 
 		const Path recentProjectsFile = corePath / "Saved/RecentProjects";
 		if (std::filesystem::exists(recentProjectsFile))

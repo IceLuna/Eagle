@@ -24,7 +24,7 @@ namespace Eagle
 		TextureSystem::RemoveTexture(m_GUID);
 	}
 
-	Ref<Texture2D> Texture2D::Create(const Path& path, const Texture2DSpecifications& specs)
+	Ref<Texture2D> Texture2D::Create(const Path& path, std::string_view debugNamePrefix, const Texture2DSpecifications& specs)
 	{
 		int width = 0, height = 0, channels = 0;
 		ScopedDataBuffer imageData = Utils::LoadTextureFromFile(path, &width, &height, &channels, 4);
@@ -41,7 +41,9 @@ namespace Eagle
 		{
 		case RendererAPIType::Vulkan:
 		{
-			auto texture2D = MakeRef<VulkanTexture2D>(imageFormat, glm::uvec2(width, height), imageData.Data(), specs, Utils::AsString(path.stem()));
+			const std::string pathName = Utils::AsString(path.stem());
+			const std::string debugName = debugNamePrefix.empty() ? pathName : debugNamePrefix.data() + pathName;
+			auto texture2D = MakeRef<VulkanTexture2D>(imageFormat, glm::uvec2(width, height), imageData.Data(), specs, debugName);
 			texture2D->CreateImageFromData(true); // It's here because can't call `shared_from_this` inside of a constructor
 			result = texture2D;
 			break;
@@ -105,13 +107,13 @@ namespace Eagle
 		}
 	}
 
-	Ref<TextureCube> TextureCube::Create(const Ref<Texture2D>& texture2D, uint32_t layerSize, uint32_t prefilterSize, bool bCompress)
+	Ref<TextureCube> TextureCube::Create(const Ref<Texture2D>& texture2D, uint32_t layerSize, uint32_t prefilterSize, bool bCompress, const std::string& debugName)
 	{
 		switch (RenderManager::GetAPI())
 		{
 		case RendererAPIType::Vulkan:
 		{
-			auto texture = MakeRef<VulkanTextureCube>(texture2D, layerSize, prefilterSize, bCompress);
+			auto texture = MakeRef<VulkanTextureCube>(texture2D, layerSize, prefilterSize, bCompress, debugName);
 			texture->GenerateIBL();
 			return texture;
 		}

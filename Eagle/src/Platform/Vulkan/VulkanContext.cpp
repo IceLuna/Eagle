@@ -329,9 +329,9 @@ namespace Eagle
 		Utils::DumpGPUInfo();
 	}
 
-	const GPUMemoryStats VulkanContext::GetMemoryStats() const
+	const GPUMemoryStats VulkanContext::GetMemoryStats(bool bIncludeResources) const
 	{
-		return VulkanAllocator::GetStats();
+		return VulkanAllocator::GetStats(bIncludeResources);
 	}
 
 	void VulkanContext::InitFunctions()

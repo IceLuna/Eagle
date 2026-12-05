@@ -42,10 +42,10 @@ namespace Eagle
 		matricesBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 		matricesBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 
-		m_PointLightsBuffer = Buffer::Create(pointLightsBufferSpecs, "Point Lights Buffer");
-		m_SpotLightsBuffer = Buffer::Create(spotLightsBufferSpecs, "Spot Lights Buffer");
-		m_DirectionalLightBuffer = Buffer::Create(directionalLightBufferSpecs, "Directional Light Buffer");
-		m_MatricesBuffer = Buffer::Create(matricesBufferSpecs, "Light Matrices Buffer");
+		m_PointLightsBuffer = Buffer::Create(pointLightsBufferSpecs, "Lights/Point Lights");
+		m_SpotLightsBuffer = Buffer::Create(spotLightsBufferSpecs, "Lights/Spot Lights");
+		m_DirectionalLightBuffer = Buffer::Create(directionalLightBufferSpecs, "Lights/Directional Light");
+		m_MatricesBuffer = Buffer::Create(matricesBufferSpecs, "Lights/Matrices");
 	}
 
 	void LightsManagerTask::SetPointLights(const std::vector<const PointLightComponent*>& pointLights)

@@ -28,13 +28,13 @@ namespace Eagle
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		specs.Layout = BufferLayoutType::StorageBuffer;
 		specs.Size = sizeof(float) * 2; // Exposure and Average Luminance
-		m_Exposure = Buffer::Create(specs, "Exposure");
+		m_Exposure = Buffer::Create(specs, "Post Processing/Exposure");
 
 		ImageSpecifications imageSpecs{};
 		imageSpecs.Size = glm::uvec3(m_Renderer.GetViewportSize(), 1u);
 		imageSpecs.Format = ImageFormat::R11G11B10_Float;
 		imageSpecs.Usage = ImageUsage::Storage | ImageUsage::Sampled;
-		m_Intermediate = Image::Create(imageSpecs, "Postprocessing_Intermediate");
+		m_Intermediate = Image::Create(imageSpecs, "Post Processing/Intermediate");
 
 		RenderManager::Submit([exposure = m_Exposure](const Ref<CommandBuffer>& cmd) mutable
 		{
@@ -139,7 +139,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer;
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Size = s_TileSize * s_TileSize * sizeof(uint32_t);
-			m_Histogram = Buffer::Create(specs, "Histogram");
+			m_Histogram = Buffer::Create(specs, "Post Processing/Histogram");
 		}
 
 		PipelineComputeState state{};

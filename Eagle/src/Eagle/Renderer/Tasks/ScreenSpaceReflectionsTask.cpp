@@ -268,7 +268,7 @@ namespace Eagle
 			specs.Format = ImageFormat::R16G16B16A16_Float;
 			specs.Size = glm::uvec3(m_Size, 1u);
 			specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc;
-			m_Normals = Image::Create(specs, "SSSR_Normals");
+			m_Normals = Image::Create(specs, "Reflections/SSSR/Normals");
 		}
 
 		// Result
@@ -277,7 +277,7 @@ namespace Eagle
 			specs.Format = ImageFormat::R16G16B16A16_Float;
 			specs.Size = glm::uvec3(m_Size, 1u);
 			specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferDst;
-			m_Result = Image::Create(specs, "SSSR_Result");
+			m_Result = Image::Create(specs, "Reflections/SSSR/Result");
 		}
 	}
 }

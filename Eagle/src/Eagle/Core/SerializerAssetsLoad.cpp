@@ -461,7 +461,7 @@ namespace Eagle
 		{
 			if (!compressedData.DataPerMip.empty() && compressedFormat != ImageFormat::Unknown && TextureCompressor::IsCompressionFormatSupported(compressedFormat))
 			{
-				texture = Texture2D::Create(Utils::AsString(pathToAsset.stem()), compressedFormat, glm::uvec2(width, height), compressedData.DataPerMip, specs);
+				texture = Texture2D::Create("Textures/" + Utils::AsString(pathToAsset.stem()), compressedFormat, glm::uvec2(width, height), compressedData.DataPerMip, specs);
 			}
 			else
 			{
@@ -470,7 +470,7 @@ namespace Eagle
 				compressedData = TextureCompressor::Compress(binary.GetDataBuffer(), targetNumChannels, specs.MipsCount, compression, bNormalMap);
 				if (compressedData)
 				{
-					texture = Texture2D::Create(Utils::AsString(pathToAsset.stem()), compressedData.Format, glm::uvec2(width, height), compressedData.DataPerMip, specs);
+					texture = Texture2D::Create("Textures/" + Utils::AsString(pathToAsset.stem()), compressedData.Format, glm::uvec2(width, height), compressedData.DataPerMip, specs);
 				}
 				else
 				{
@@ -492,7 +492,7 @@ namespace Eagle
 			}
 
 			const ImageFormat imageFormat = AssetTextureFormatToImageFormat(assetFormat);
-			texture = Texture2D::Create(Utils::AsString(pathToAsset.stem()), imageFormat, glm::uvec2(width, height), imageData.Data(), specs);
+			texture = Texture2D::Create("Textures/" + Utils::AsString(pathToAsset.stem()), imageFormat, glm::uvec2(width, height), imageData.Data(), specs);
 		}
 
 		class LocalAssetTexture2D : public AssetTexture2D
@@ -573,7 +573,7 @@ namespace Eagle
 		};
 
 		Ref<AssetTextureCube> asset = MakeRef<LocalAssetTextureCube>(pathToAsset, pathToRaw, guid, bAlwaysIncludeInGameBuilds, binary.GetDataBuffer(),
-			TextureCube::Create(Utils::AsString(pathToAsset.stem()), desiredFormat, imageData.Data(), glm::uvec2(width, height), layerSize, prefilterSize, bCompress), assetFormat);
+			TextureCube::Create("Textures/Cube Maps/" + Utils::AsString(pathToAsset.stem()), desiredFormat, imageData.Data(), glm::uvec2(width, height), layerSize, prefilterSize, bCompress), assetFormat);
 
 		return asset;
 	}

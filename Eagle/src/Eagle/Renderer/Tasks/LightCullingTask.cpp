@@ -63,15 +63,15 @@ namespace Eagle
 		specs.Layout = BufferLayoutType::StorageBuffer;
 		specs.Size = reserveCount * sizeof(LightsManagerTask::PointLight);
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_CulledPointLightsBuffer = Buffer::Create(specs, "LightCulling_PointLights_CameraView");
+		m_CulledPointLightsBuffer = Buffer::Create(specs, "Culling/Lights/Point Lights");
 
 		specs.Size = reserveCount * sizeof(LightsManagerTask::SpotLight);
-		m_CulledSpotLightsBuffer = Buffer::Create(specs, "LightCulling_SpotLights_CameraView");
+		m_CulledSpotLightsBuffer = Buffer::Create(specs, "Culling/Lights/Spot Lights");
 
 		specs.Layout = BufferReadAccess::Uniform;
 		specs.Usage = BufferUsage::UniformBuffer | BufferUsage::TransferDst;
 		specs.Size = 2 * sizeof(uint32_t);
-		m_CountersBuffer = Buffer::Create(specs, "LightCulling_Counters");
+		m_CountersBuffer = Buffer::Create(specs, "Culling/Lights/Counters");
 
 		InitPipelines();
 		OnResize(m_Renderer.GetViewportSize());
@@ -258,10 +258,10 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer;
 			specs.Size = totalSize;
 
-			m_Tiles_Opaque_PL = Buffer::Create(specs, "LightTiles_Opaque_PL");
-			m_Tiles_Opaque_SL = Buffer::Create(specs, "LightTiles_Opaque_SL");
-			m_Tiles_Translucent_PL = Buffer::Create(specs, "LightTiles_Translucent_PL");
-			m_Tiles_Translucent_SL = Buffer::Create(specs, "LightTiles_Translucent_SL");
+			m_Tiles_Opaque_PL = Buffer::Create(specs, "Culling/Lights/Opaque Point Lights Tiles");
+			m_Tiles_Opaque_SL = Buffer::Create(specs, "Culling/Lights/Opaque Spot Lights Tiles");
+			m_Tiles_Translucent_PL = Buffer::Create(specs, "Culling/Lights/Translucent Point Lights Tiles");
+			m_Tiles_Translucent_SL = Buffer::Create(specs, "Culling/Lights/Translucent Spot Lights Tiles");
 			return;
 		}
 

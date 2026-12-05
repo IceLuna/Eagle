@@ -139,7 +139,7 @@ namespace Eagle
     bool GraphEditor::OnImGuiRender(bool* pOpen)
     {
         if (!m_HeaderTexture)
-            m_HeaderTexture = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/BlueprintBackground.png");
+            m_HeaderTexture = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/BlueprintBackground.png", "Icons/");
         m_HeaderBackground = UI::GetTextureID(m_HeaderTexture);
 
         // Required to not mark asset as dirty.

@@ -25,22 +25,22 @@ namespace Eagle
 
 	void EditorResources::Init()
 	{
-		s_TextureIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/textureicon.png");
-		s_MeshIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/meshicon.png");
-		s_AudioIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/audioicon.png");
-		s_SoundGroupIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/soundgroupicon.png");
-		s_FontIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/fonticon.png");
-		s_PhysicsMaterialIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/physicsmaterialicon.png");
-		s_EntityIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/entityicon.png");
-		s_SceneIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/sceneicon.png");
-		s_AnimationIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationicon.png");
-		s_AnimationGraphIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationgraphicon.png");
-		s_AnimationBlendSpaceIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationblendspaceicon.png");
-		s_ParticleSystemIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/particlesystemicon.png");
-		s_MaterialIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/material.png");
-		s_BehaviorGraphIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/behaviorgraphicon.png");
-		s_SceneSequenceIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/scenesequenceicon.png");
-		s_UnknownIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/unknownicon.png");
+		s_TextureIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/textureicon.png", "Icons/");
+		s_MeshIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/meshicon.png", "Icons/");
+		s_AudioIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/audioicon.png", "Icons/");
+		s_SoundGroupIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/soundgroupicon.png", "Icons/");
+		s_FontIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/fonticon.png", "Icons/");
+		s_PhysicsMaterialIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/physicsmaterialicon.png", "Icons/");
+		s_EntityIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/entityicon.png", "Icons/");
+		s_SceneIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/sceneicon.png", "Icons/");
+		s_AnimationIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationicon.png", "Icons/");
+		s_AnimationGraphIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationgraphicon.png", "Icons/");
+		s_AnimationBlendSpaceIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/animationblendspaceicon.png", "Icons/");
+		s_ParticleSystemIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/particlesystemicon.png", "Icons/");
+		s_MaterialIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/material.png", "Icons/");
+		s_BehaviorGraphIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/behaviorgraphicon.png", "Icons/");
+		s_SceneSequenceIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/scenesequenceicon.png", "Icons/");
+		s_UnknownIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/unknownicon.png", "Icons/");
 
 		UI::SetOpenAssetCallback([](const Ref<Asset>& asset) { OpenAssetEditor(asset); });
 	}

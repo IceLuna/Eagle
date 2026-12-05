@@ -32,7 +32,7 @@ namespace Eagle
 
 	void AssetThumbnailRenderer::Render()
 	{
-		m_Image = Image::Create(m_Renderer->GetOutputImageSpecs(), "Thumbnail_Output");
+		m_Image = Image::Create(m_Renderer->GetOutputImageSpecs(), "Editor/Thumbnails");
 		m_Renderer->SetOutputImage(m_Image);
 		m_Scene->OnUpdate(Application::Get().GetTimestep(), true, true);
 		m_TempAsset.reset();

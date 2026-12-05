@@ -20,7 +20,7 @@ namespace Eagle
 		BufferSpecifications specs{};
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer | BufferUsage::TransferDst;
 		specs.Size = sizeof(PostprocessTileStatistics);
-		m_DispatchArgs = Buffer::Create(specs, "DOF_DispatchArgs");
+		m_DispatchArgs = Buffer::Create(specs, "Post Processing/Depth of Field/Dispatch Args");
 	}
 
 	void DOFTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
@@ -380,24 +380,24 @@ namespace Eagle
 			specs.Usage = ImageUsage::Storage | ImageUsage::Sampled;
 
 			specs.Format = ImageFormat::R16G16_Float; // Min depth, max COC
-			m_TileMax = Image::Create(specs, "DOF. Tile Max");
-			m_NeighborhoodMax = Image::Create(specs, "DOF. Neighborhood Max");
+			m_TileMax = Image::Create(specs, "Post Processing/Depth of Field/Tile Max");
+			m_NeighborhoodMax = Image::Create(specs, "Post Processing/Depth of Field/Neighborhood Max");
 
 			specs.Format = ImageFormat::R16_Float; // Min COC
-			m_TileMinCOC = Image::Create(specs, "DOF. Tile Min COC");
+			m_TileMinCOC = Image::Create(specs, "Post Processing/Depth of Field/Tile Min COC");
 
 			BufferSpecifications bufferSpecs{};
 			bufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			bufferSpecs.Size = specs.Size.x * specs.Size.y * sizeof(uint32_t);
 			bufferSpecs.Layout = BufferLayoutType::StorageBuffer;
-			m_EarlyExitTiles = Buffer::Create(bufferSpecs, "DOF_EarlyExitTiles");
-			m_CheapTiles = Buffer::Create(bufferSpecs, "DOF_CheapTiles");
-			m_ExpensiveTiles = Buffer::Create(bufferSpecs, "DOF_ExpensiveTiles");
+			m_EarlyExitTiles = Buffer::Create(bufferSpecs, "Post Processing/Depth of Field/Early Exit Tiles");
+			m_CheapTiles = Buffer::Create(bufferSpecs, "Post Processing/Depth of Field/Cheap Tiles");
+			m_ExpensiveTiles = Buffer::Create(bufferSpecs, "Post Processing/Depth of Field/Expensive Tiles");
 
 			specs.Size.y = m_Size.y;
-			m_TileMinCOCHorizontal = Image::Create(specs, "DOF. Tile Min COC Horizontal");
+			m_TileMinCOCHorizontal = Image::Create(specs, "Post Processing/Depth of Field/Tile Min COC Horizontal");
 			specs.Format = ImageFormat::R16G16_Float; // Min depth, max COC
-			m_TileMaxHorizontal = Image::Create(specs, "DOF. Tile Max Horizontal");
+			m_TileMaxHorizontal = Image::Create(specs, "Post Processing/Depth of Field/Tile Max Horizontal");
 		}
 
 		// Presort, Prefilter, Main, Postfilter, Alpha
@@ -410,15 +410,15 @@ namespace Eagle
 			{
 				auto temp = specs;
 				temp.Usage |= ImageUsage::TransferDst;
-				m_Presort = Image::Create(temp, "DOF. Presort");
+				m_Presort = Image::Create(temp, "Post Processing/Depth of Field/Presort");
 			}
-			m_Prefilter = Image::Create(specs, "DOF. Prefilter");
-			m_Main = Image::Create(specs, "DOF. Main");
-			m_Postfilter = Image::Create(specs, "DOF. Postfilter");
+			m_Prefilter = Image::Create(specs, "Post Processing/Depth of Field/Prefilter");
+			m_Main = Image::Create(specs, "Post Processing/Depth of Field/Main");
+			m_Postfilter = Image::Create(specs, "Post Processing/Depth of Field/Postfilter");
 
 			specs.Format = ImageFormat::R8_UNorm;
-			m_AlphaTemp = Image::Create(specs, "DOF. Alpha Temp");
-			m_AlphaResult = Image::Create(specs, "DOF. Alpha Result");
+			m_AlphaTemp = Image::Create(specs, "Post Processing/Depth of Field/Alpha Temp");
+			m_AlphaResult = Image::Create(specs, "Post Processing/Depth of Field/Alpha Result");
 		}
 	}
 }

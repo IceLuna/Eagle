@@ -127,7 +127,7 @@ GameEagleDefines =
 {
 	Debug = { "EG_GAME" },
 	ReleaseWithDebug = { "EG_GAME" },
-	Release = { "EG_GAME", "EG_NO_CPU_TIMINGS", "EG_NO_GPU_TIMINGS" },
+	Release = { "EG_GAME", "EG_NO_CPU_TIMINGS", "EG_NO_GPU_TIMINGS", "EG_NO_GPU_MEMORY_STATS" },
 }
 
 -- Adds `GameEagleDefines` to the current project

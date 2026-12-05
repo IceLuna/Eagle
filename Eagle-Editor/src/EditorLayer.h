@@ -5,6 +5,7 @@
 #include "Panels/ContentBrowserPanel.h"
 #include "Panels/ConsolePanel.h"
 #include "Panels/AssetUsagePanel.h"
+#include "Panels/GPUMemoryPanel.h"
 #include "Panels/ProjectSettingsTab.h"
 #include "Frames/EditorFrames.h"
 #include "Widgets/ViewportToolbar.h"
@@ -154,6 +155,7 @@ namespace Eagle
 		ContentBrowserPanel m_ContentBrowserPanel;
 		ConsolePanel m_ConsolePanel;
 		AssetUsagePanel m_AssetUsagePanel;
+		GPUMemoryPanel m_GPUMemoryPanel;
 		Scope<ProjectSettingsTab> m_ProjectSettingsTab;
 
 		UndoHistory m_UndoHistory;
@@ -241,7 +243,6 @@ namespace Eagle
 		bool m_bShowAbout = false;
 		bool m_bShowGPUTimings = false;
 		bool m_bShowCPUTimings = false;
-		bool m_bShowGPUMemoryUsage = false;
 
 		bool m_CloseEngineRequested = false;
 		bool m_HandlingCloseRequest = false;

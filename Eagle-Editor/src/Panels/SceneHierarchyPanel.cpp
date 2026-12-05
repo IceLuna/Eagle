@@ -13,7 +13,7 @@ namespace Eagle
 {
 	SceneHierarchyPanel::SceneHierarchyPanel()
 	{
-		m_RefreshIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/refresh.png");
+		m_RefreshIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/refresh.png", "Icons/");
 		SetHashID(0);
 	}
 

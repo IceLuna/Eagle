@@ -179,7 +179,7 @@ namespace Eagle
 
 		m_ImGuiLayer = Application::Get().GetImGuiLayer();
 
-		m_EditorIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/icon.png");
+		m_EditorIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/icon.png", "Icons/");
 		EditorFrames::Init(m_EditorIcon);
 		m_Window.SetTitleBarHitTestCallback(TitleBar::MakeHitTestCallback(ImGui::GetMainViewport()->ID));
 
@@ -250,8 +250,8 @@ namespace Eagle
 		soundSettings.VolumeMultiplier = 0.25f;
 		m_PlaySound = Sound2D::Create(Audio::Create(FileSystem::Read(Application::GetCorePath() / "assets/audio/playsound.wav")), soundSettings);
 
-		m_PlayButtonIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/playbutton.png");
-		m_StopButtonIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/stopbutton.png");
+		m_PlayButtonIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/playbutton.png", "Icons/");
+		m_StopButtonIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/stopbutton.png", "Icons/");
 	}
 
 	void EditorLayer::OnDetach()
@@ -1184,7 +1184,9 @@ namespace Eagle
 #ifdef EG_GPU_TIMINGS
 			UI::Property("Show GPU timings", m_bShowGPUTimings);
 #endif
-			UI::Property("Show GPU memory usage", m_bShowGPUMemoryUsage);
+			bool bShowGPUMemory = m_GPUMemoryPanel.IsOpened();
+			if (UI::Property("Show GPU memory usage", bShowGPUMemory))
+				m_GPUMemoryPanel.SetOpened(bShowGPUMemory);
 
 			SceneRendererSettings options = sceneRenderer->GetOptions();
 			if (UI::Property("Visualize CSM", options.bVisualizeCascades, "Red, green, blue, purple. Doesn't work if there's no directional light"))
@@ -1308,34 +1310,7 @@ namespace Eagle
 		}
 #endif
 
-		if (m_bShowGPUMemoryUsage)
-		{
-			constexpr float toMBs = 1.f / (1024 * 1024);
-			auto stats = Application::Get().GetRenderContext()->GetMemoryStats();
-
-			ImGui::Begin("GPU Memory usage", &m_bShowGPUMemoryUsage);
-			UI::BeginPropertyGrid("GPUMemUsage");
-
-			UI::Text("Resource name", "Size (MBs)");
-			ImGui::Separator();
-
-			UI::Text("Total usage: ", std::to_string(uint64_t(stats.Used * toMBs)));
-			UI::Text("Free: ", std::to_string(uint64_t(stats.Free * toMBs)));
-
-			ImGui::Separator();
-
-			std::sort(stats.Resources.begin(), stats.Resources.end(), [](const auto& a, const auto& b)
-			{
-				return a.Size > b.Size;
-			});
-
-			for (auto& resource : stats.Resources)
-				if (!resource.Name.empty())
-					UI::Text(resource.Name, std::to_string(resource.Size * toMBs));
-
-			UI::EndPropertyGrid();
-			ImGui::End();
-		}
+		m_GPUMemoryPanel.OnImGuiRender();
 	}
 
 	void EditorLayer::DrawSceneSettings()

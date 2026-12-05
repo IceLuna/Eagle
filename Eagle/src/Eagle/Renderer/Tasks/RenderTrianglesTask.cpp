@@ -21,7 +21,7 @@ namespace Eagle
 		linesVertexSpecs.Layout = BufferReadAccess::Vertex;
 		linesVertexSpecs.Usage = BufferUsage::VertexBuffer | BufferUsage::TransferDst;
 
-		m_VertexBuffer = Buffer::Create(linesVertexSpecs, "DebugTrianglesVertexBuffer");
+		m_VertexBuffer = Buffer::Create(linesVertexSpecs, "Debug Draw/Triangles");
 		m_Vertices.reserve(s_DefaultTrianglesVerticesCount);
 	}
 

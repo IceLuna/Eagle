@@ -447,7 +447,7 @@ namespace Eagle
         UIGraph::DrawLinks();
 
         if (!m_ArrowTexture)
-            m_ArrowTexture = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/arrow.png");
+            m_ArrowTexture = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/arrow.png", "Icons/");
 
         const ImTextureID textureID = UI::GetTextureID(m_ArrowTexture);
         if (textureID == ImTextureID_Invalid)

@@ -21,7 +21,7 @@ namespace Eagle
 		vertexSpecs.Size = s_BaseVertexBufferSize;
 		vertexSpecs.Layout = BufferReadAccess::Vertex;
 		vertexSpecs.Usage = BufferUsage::VertexBuffer | BufferUsage::TransferDst;
-		m_VertexBuffer = Buffer::Create(vertexSpecs, "DebugLines2D_VertexBuffer");
+		m_VertexBuffer = Buffer::Create(vertexSpecs, "Debug Draw/Lines 2D");
 	}
 
 	void RenderLines2DTask::SetLines(const std::vector<RendererLine2D>& lines)

@@ -438,11 +438,11 @@ namespace Eagle
 			transformsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 			transformsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
 
-			m_StaticMeshesBuffers.VertexBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_VertexBuffer");
-			m_StaticMeshesBuffers.PositionBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_PositionBuffer");
-			m_StaticMeshesBuffers.InstanceBuffer = Buffer::Create(vertexSpecs, "StaticMeshes_InstanceVertexBuffer");
-			m_StaticMeshesBuffers.IndexBuffer = Buffer::Create(indexSpecs, "StaticMeshes_IndexBuffer");
-			m_StaticMeshesBuffers.TransformsBuffer = Buffer::Create(transformsBufferSpecs, "StaticMeshes_TransformsBuffer");
+			m_StaticMeshesBuffers.VertexBuffer = Buffer::Create(vertexSpecs, "Geometry/Static Meshes/Vertices");
+			m_StaticMeshesBuffers.PositionBuffer = Buffer::Create(vertexSpecs, "Geometry/Static Meshes/Positions");
+			m_StaticMeshesBuffers.InstanceBuffer = Buffer::Create(vertexSpecs, "Geometry/Static Meshes/Instances");
+			m_StaticMeshesBuffers.IndexBuffer = Buffer::Create(indexSpecs, "Geometry/Static Meshes/Indices");
+			m_StaticMeshesBuffers.TransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Static Meshes/Transforms");
 		}
 
 		// Create Skeletal Mesh buffers
@@ -462,10 +462,10 @@ namespace Eagle
 			transformsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 			transformsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
 
-			m_SkeletalMeshesBuffers.VertexBuffer = Buffer::Create(vertexSpecs, "SkeletalMeshes_VertexBuffer");
-			m_SkeletalMeshesBuffers.InstanceBuffer = Buffer::Create(vertexSpecs, "SkeletalMeshes_InstanceVertexBuffer");
-			m_SkeletalMeshesBuffers.IndexBuffer = Buffer::Create(indexSpecs, "SkeletalMeshes_IndexBuffer");
-			m_SkeletalMeshesBuffers.TransformsBuffer = Buffer::Create(transformsBufferSpecs, "SkeletalMeshes_TransformsBuffer");
+			m_SkeletalMeshesBuffers.VertexBuffer = Buffer::Create(vertexSpecs, "Geometry/Skeletal Meshes/Vertices");
+			m_SkeletalMeshesBuffers.InstanceBuffer = Buffer::Create(vertexSpecs, "Geometry/Skeletal Meshes/Instances");
+			m_SkeletalMeshesBuffers.IndexBuffer = Buffer::Create(indexSpecs, "Geometry/Skeletal Meshes/Indices");
+			m_SkeletalMeshesBuffers.TransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Skeletal Meshes/Transforms");
 		}
 
 		// Create Sprite buffers
@@ -488,7 +488,7 @@ namespace Eagle
 			m_SingleSidedSprites.Init(vertexSpecs, indexSpecs);
 			m_DoubleSidedSprites.Init(vertexSpecs, indexSpecs);
 
-			m_SpritesTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Sprites_TransformsBuffer");
+			m_SpritesTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Sprites/Transforms");
 		}
 	
 		// Create Text buffers
@@ -514,7 +514,7 @@ namespace Eagle
 			m_SingleSidedUnlitTexts.Init(vertexSpecs, indexSpecs);
 			m_DoubleSidedUnlitTexts.Init(vertexSpecs, indexSpecs);
 
-			m_TextTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Text_TransformsBuffer");
+			m_TextTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Text/Transforms");
 		}
 	
 		InitWithOptions(m_Renderer.GetOptions());
@@ -651,7 +651,7 @@ namespace Eagle
 						transformsBufferSpecs.Size = currentBufferSize;
 						transformsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 						transformsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
-						animTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Meshes_AnimationTransformsBuffer_#" + std::to_string(animIndex));
+						animTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Skeletal Meshes/Animation Transforms#" + std::to_string(animIndex));
 					}
 					else if (currentBufferSize > animTransformsBuffer->GetSize())
 					{
@@ -683,17 +683,17 @@ namespace Eagle
 			transformsBufferSpecs.Size = m_StaticMeshesBuffers.TransformsBuffer->GetSize();
 			transformsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 			transformsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-			m_StaticMeshesBuffers.PrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Meshes_PrevTransformsBuffer");
+			m_StaticMeshesBuffers.PrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Static Meshes/Previous Transforms");
 
 			// Note: we're not storing prev transforms buffer. It's handled in a more optimal way inside SkinCacheTask by just copying last frame's skinned vertices
 			// transformsBufferSpecs.Size = m_SkeletalMeshesBuffers.TransformsBuffer->GetSize();
 			// m_SkeletalMeshesBuffers.PrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "SkeletalMeshes_PrevTransformsBuffer");
 
 			transformsBufferSpecs.Size = m_SpritesTransformsBuffer->GetSize();
-			m_SpritesPrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Sprites_PrevTransformsBuffer");
+			m_SpritesPrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Sprites/Previous Transforms");
 
 			transformsBufferSpecs.Size = m_TextTransformsBuffer->GetSize();
-			m_TextPrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Text_PrevTransformsBuffer");
+			m_TextPrevTransformsBuffer = Buffer::Create(transformsBufferSpecs, "Geometry/Text/Previous Transforms");
 		}
 	}
 

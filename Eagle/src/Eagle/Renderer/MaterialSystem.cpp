@@ -35,10 +35,10 @@ namespace Eagle
 		BufferSpecifications specs;
 		specs.Usage = BufferUsage::TransferDst | BufferUsage::StorageBuffer;
 		specs.Size = s_BaseMaterialsBuffer;
-		s_MaterialsBuffer = Buffer::Create(specs, "Materials");
+		s_MaterialsBuffer = Buffer::Create(specs, "Materials/Materials");
 
 		specs.Size = s_BaseMaterialsRawBuffer;
-		s_MaterialsRawBuffer = Buffer::Create(specs, "RawMaterials");
+		s_MaterialsRawBuffer = Buffer::Create(specs, "Materials/Raw Materials");
 	}
 
 	void MaterialSystem::Shutdown()

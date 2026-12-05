@@ -28,6 +28,21 @@ namespace Eagle
         public bool bTextureCompressionBC;
     }
 
+    // All values are in bytes
+    public struct VRAMUsage
+    {
+        // Including what the driver pre-allocates for it
+        public ulong Used;
+        public ulong Total;
+
+        // Past it, the driver may start moving memory to system RAM, which slows rendering down.
+        // It's lower than `Total` when other programs use VRAM too
+        public ulong Budget;
+
+        // If true, `Used` only counts the engine's own allocations, and `Budget` is 80% of `Total`
+        public bool bEstimated;
+    }
+
     public struct RendererVertex
     {
         public Vector3 Location;
@@ -537,6 +552,13 @@ namespace Eagle
             return info;
         }
 
+        public static VRAMUsage GetVRAMUsage()
+        {
+            VRAMUsage usage = new VRAMUsage();
+            GetVRAMUsage_Native(out usage.Used, out usage.Budget, out usage.Total, out usage.bEstimated);
+            return usage;
+        }
+
         public static void DrawLine(RendererLine line)
         {
             DrawLine_Native(ref line.Start.Color, ref line.End.Color, ref line.Start.Location, ref line.End.Location);
@@ -1023,6 +1045,9 @@ namespace Eagle
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetGPUInfo_Native(out string vendor, out string device, out string driverVersion, out string apiVersion, out ulong deviceVRAM, out float maxAnisotropy,
             out bool bTextureCompressionASTC_LDR, out bool bTextureCompressionETC2, out bool bTextureCompressionBC);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void GetVRAMUsage_Native(out ulong used, out ulong budget, out ulong total, out bool bEstimated);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void DrawLine_Native(ref Color3 startColor, ref Color3 endColor, ref Vector3 start, ref Vector3 end);

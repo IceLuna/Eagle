@@ -22,7 +22,7 @@ namespace Eagle
 		linesVertexSpecs.Layout = BufferReadAccess::Vertex;
 		linesVertexSpecs.Usage = BufferUsage::VertexBuffer | BufferUsage::TransferDst;
 
-		m_VertexBuffer = Buffer::Create(linesVertexSpecs, "DebugLinesVertexBuffer");
+		m_VertexBuffer = Buffer::Create(linesVertexSpecs, "Debug Draw/Lines");
 		m_Vertices.reserve(s_DefaultLinesVerticesCount);
 	}
 

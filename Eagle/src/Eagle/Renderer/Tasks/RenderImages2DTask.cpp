@@ -48,8 +48,8 @@ namespace Eagle
 		indexSpecs.Layout = BufferReadAccess::Index;
 		indexSpecs.Usage = BufferUsage::IndexBuffer | BufferUsage::TransferDst;
 
-		m_VertexBuffer = Buffer::Create(vertexSpecs, "Images2D_VertexBuffer");
-		m_IndexBuffer = Buffer::Create(indexSpecs, "Images2D_IndexBuffer");
+		m_VertexBuffer = Buffer::Create(vertexSpecs, "2D/Images/Vertices");
+		m_IndexBuffer = Buffer::Create(indexSpecs, "2D/Images/Indices");
 	}
 	
 	void RenderImages2DTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)

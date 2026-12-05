@@ -17,7 +17,7 @@ namespace Eagle
 		BufferSpecifications specs;
 		specs.Size = sizeof(FogData);
 		specs.Usage = BufferUsage::TransferDst | BufferUsage::UniformBuffer;
-		m_FogDataBuffer = Buffer::Create(specs, "FogData");
+		m_FogDataBuffer = Buffer::Create(specs, "Fog/Data");
 	}
 
 	void FogPassTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)

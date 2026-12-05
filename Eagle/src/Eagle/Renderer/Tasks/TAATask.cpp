@@ -39,10 +39,10 @@ namespace Eagle
 			colorSpecs.Format = m_FinalImage->GetFormat();
 			colorSpecs.Size = { size.x, size.y, 1 };
 			colorSpecs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst;
-			m_HistoryImage = Image::Create(colorSpecs, "TAA_History");
+			m_HistoryImage = Image::Create(colorSpecs, "Anti-Aliasing/TAA/History");
 
 			colorSpecs.Usage = ImageUsage::Storage | ImageUsage::TransferSrc;
-			m_Result = Image::Create(colorSpecs, "TAA_Result");
+			m_Result = Image::Create(colorSpecs, "Anti-Aliasing/TAA/Result");
 
 			cmd->TransitionLayout(m_HistoryImage, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
 			cmd->TransitionLayout(m_Result, ImageLayoutType::Unknown, ImageLayoutType::StorageImage);

@@ -23,7 +23,7 @@ namespace Eagle
 		BufferSpecifications specs{};
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer | BufferUsage::TransferDst;
 		specs.Size = sizeof(PostprocessTileStatistics);
-		m_DispatchArgs = Buffer::Create(specs, "DOF_DispatchArgs");
+		m_DispatchArgs = Buffer::Create(specs, "Post Processing/Motion Blur/Dispatch Args");
 	}
 
 	void MotionBlurTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
@@ -292,7 +292,7 @@ namespace Eagle
 			specs.Usage = ImageUsage::Storage | ImageUsage::TransferDst;
 			specs.Layout = ImageLayoutType::Unknown;
 			specs.MipsCount = 1;
-			m_ColorCopy = Image::Create(specs, "MotionBlur. Color copy");
+			m_ColorCopy = Image::Create(specs, "Post Processing/Motion Blur/Color Copy");
 		}
 
 		ImageSpecifications specs{};
@@ -300,20 +300,20 @@ namespace Eagle
 		specs.Usage = ImageUsage::Storage | ImageUsage::Sampled;
 		specs.Format = ImageFormat::R16G16_Float;
 
-		m_TileMin = Image::Create(specs, "MotionBlur. Tile Min");
-		m_TileMax = Image::Create(specs, "MotionBlur. Tile Max");
-		m_NeighborhoodMax = Image::Create(specs, "MotionBlur. Neighborhood Max");
+		m_TileMin = Image::Create(specs, "Post Processing/Motion Blur/Tile Min");
+		m_TileMax = Image::Create(specs, "Post Processing/Motion Blur/Tile Max");
+		m_NeighborhoodMax = Image::Create(specs, "Post Processing/Motion Blur/Neighborhood Max");
 
 		BufferSpecifications bufferSpecs{};
 		bufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		bufferSpecs.Size = specs.Size.x * specs.Size.y * sizeof(uint32_t);
 		bufferSpecs.Layout = BufferLayoutType::StorageBuffer;
-		m_EarlyExitTiles = Buffer::Create(bufferSpecs, "MotionBlur_EarlyExitTiles");
-		m_CheapTiles = Buffer::Create(bufferSpecs, "MotionBlur_CheapTiles");
-		m_ExpensiveTiles = Buffer::Create(bufferSpecs, "MotionBlur_ExpensiveTiles");
+		m_EarlyExitTiles = Buffer::Create(bufferSpecs, "Post Processing/Motion Blur/Early Exit Tiles");
+		m_CheapTiles = Buffer::Create(bufferSpecs, "Post Processing/Motion Blur/Cheap Tiles");
+		m_ExpensiveTiles = Buffer::Create(bufferSpecs, "Post Processing/Motion Blur/Expensive Tiles");
 
 		specs.Size.y = m_Size.y;
-		m_TileMinHorizontal = Image::Create(specs, "MotionBlur. Tile Min Horizontal");
-		m_TileMaxHorizontal = Image::Create(specs, "MotionBlur. Tile Max Horizontal");
+		m_TileMinHorizontal = Image::Create(specs, "Post Processing/Motion Blur/Tile Min Horizontal");
+		m_TileMaxHorizontal = Image::Create(specs, "Post Processing/Motion Blur/Tile Max Horizontal");
 	}
 }

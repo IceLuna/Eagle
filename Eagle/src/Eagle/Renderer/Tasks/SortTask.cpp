@@ -212,7 +212,7 @@ namespace Eagle
             specs.Size = sizeof(uint32_t) * m_MaxEntries;
             specs.Usage = BufferUsage::StorageBuffer;
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_SortScratchBuffer = Buffer::Create(specs, "Sort_SortScratchBuffer");
+            m_SortScratchBuffer = Buffer::Create(specs, "Sorting/Sort Scratch");
         }
 
         if (m_bHasPayload)
@@ -221,7 +221,7 @@ namespace Eagle
             specs.Size = sizeof(uint32_t) * m_MaxEntries;
             specs.Usage = BufferUsage::StorageBuffer;
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_PayloadScratchBuffer = Buffer::Create(specs, "Sort_PayloadScratchBuffer");
+            m_PayloadScratchBuffer = Buffer::Create(specs, "Sorting/Payload Scratch");
         }
 
         {
@@ -229,7 +229,7 @@ namespace Eagle
             specs.Size = scratchBufferSize;
             specs.Usage = BufferUsage::StorageBuffer;
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_ScratchBuffer = Buffer::Create(specs, "Sort_ScratchBuffer");
+            m_ScratchBuffer = Buffer::Create(specs, "Sorting/Scratch");
         }
 
         {
@@ -237,7 +237,7 @@ namespace Eagle
             specs.Size = reducedScratchBufferSize;
             specs.Usage = BufferUsage::StorageBuffer;
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_ReducedScratchBuffer = Buffer::Create(specs, "Sort_ReducedScratchBuffer");
+            m_ReducedScratchBuffer = Buffer::Create(specs, "Sorting/Reduced Scratch");
         }
 
         if (m_bIndirect)
@@ -246,8 +246,8 @@ namespace Eagle
             specs.Size = sizeof(uint32_t) * 3;
             specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer;
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_IndirectCountScatterArgsBuffer = Buffer::Create(specs, "Sort_IndirectCountScatterArgsBuffer");
-            m_IndirectReduceScanArgsBuffer = Buffer::Create(specs, "Sort_IndirectReduceScanArgsBuffer");
+            m_IndirectCountScatterArgsBuffer = Buffer::Create(specs, "Sorting/Count Scatter Args");
+            m_IndirectReduceScanArgsBuffer = Buffer::Create(specs, "Sorting/Reduce Scan Args");
         }
 
         {
@@ -255,7 +255,7 @@ namespace Eagle
             specs.Size = sizeof(SortData);
             specs.Usage = BufferUsage::StorageBuffer | (m_bIndirect ? BufferUsage::None : BufferUsage::TransferDst);
             specs.Layout = BufferLayoutType::StorageBuffer;
-            m_SortDataBuffer = Buffer::Create(specs, "Sort_IndirectDataBuffer");
+            m_SortDataBuffer = Buffer::Create(specs, "Sorting/Data");
         }
     }
 

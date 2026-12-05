@@ -269,7 +269,7 @@ namespace Eagle
 			depthSpecs.Size = m_MSAADepth ? m_MSAADepth->GetSize() : glm::uvec3(m_Renderer.GetViewportSize(), 1u);
 			depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
 			depthSpecs.SamplesCount = samples;
-			m_MSAADepth = Image::Create(depthSpecs, "MSAA_Depth");
+			m_MSAADepth = Image::Create(depthSpecs, "Anti-Aliasing/MSAA/Depth");
 		}
 
 		// Normals
@@ -280,7 +280,7 @@ namespace Eagle
 			normalSpecs.Size = m_MSAANormals ? m_MSAANormals->GetSize() : glm::uvec3(m_Renderer.GetViewportSize(), 1u);
 			normalSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled;
 			normalSpecs.SamplesCount = samples;
-			m_MSAANormals = Image::Create(normalSpecs, "MSAA_Normals");
+			m_MSAANormals = Image::Create(normalSpecs, "Anti-Aliasing/MSAA/Normals");
 		}
 	}
 

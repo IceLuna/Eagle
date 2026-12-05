@@ -329,7 +329,7 @@ namespace Eagle
 
 		Texture2DSpecifications specs{};
 		specs.FilterMode = FilterMode::Point;
-		s_RendererData->HilbertCurve = Texture2D::Create("Hilbert Curve", ImageFormat::R16_UInt, glm::uvec2(size), data, specs);
+		s_RendererData->HilbertCurve = Texture2D::Create("Engine/Noise/Hilbert Curve", ImageFormat::R16_UInt, glm::uvec2(size), data, specs);
 	}
 
 	static void InitWhiteNoise()
@@ -353,7 +353,7 @@ namespace Eagle
 
 		Texture2DSpecifications specs{};
 		specs.FilterMode = FilterMode::Point;
-		s_RendererData->WhiteNoise = Texture2D::Create("White Noise", ImageFormat::R8G8B8A8_UNorm, glm::uvec2(size), whitenoise, specs);
+		s_RendererData->WhiteNoise = Texture2D::Create("Engine/Noise/White Noise", ImageFormat::R8G8B8A8_UNorm, glm::uvec2(size), whitenoise, specs);
 	}
 
 	static void InitBlueNoise()
@@ -380,7 +380,7 @@ namespace Eagle
 
 		Texture2DSpecifications specs{};
 		specs.FilterMode = FilterMode::Point;
-		s_RendererData->BlueNoise = Texture2D::Create("Blue Noise", ImageFormat::R8G8B8A8_UNorm, glm::uvec2(size), bluenoise, specs);
+		s_RendererData->BlueNoise = Texture2D::Create("Engine/Noise/Blue Noise", ImageFormat::R8G8B8A8_UNorm, glm::uvec2(size), bluenoise, specs);
 	}
 
 	void RenderManager::Init()
@@ -427,13 +427,13 @@ namespace Eagle
 		const uint32_t red = 0xff0000ff;
 		const uint32_t green = 0xff00ff00;
 		const uint32_t blue = 0xffff0000;
-		Texture2D::WhiteTexture = Texture2D::Create("White", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &whitePixel);
-		Texture2D::BlackTexture = Texture2D::Create("Black", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blackPixel);
-		Texture2D::GrayTexture = Texture2D::Create("Gray", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &half);
-		Texture2D::RedTexture = Texture2D::Create("Red", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &red);
-		Texture2D::GreenTexture = Texture2D::Create("Green", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &green);
-		Texture2D::BlueTexture = Texture2D::Create("Blue", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blue);
-		Texture2D::DummyTexture = Texture2D::Create("None", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blackPixel);
+		Texture2D::WhiteTexture = Texture2D::Create("Engine/Default Textures/White", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &whitePixel);
+		Texture2D::BlackTexture = Texture2D::Create("Engine/Default Textures/Black", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blackPixel);
+		Texture2D::GrayTexture = Texture2D::Create("Engine/Default Textures/Gray", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &half);
+		Texture2D::RedTexture = Texture2D::Create("Engine/Default Textures/Red", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &red);
+		Texture2D::GreenTexture = Texture2D::Create("Engine/Default Textures/Green", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &green);
+		Texture2D::BlueTexture = Texture2D::Create("Engine/Default Textures/Blue", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blue);
+		Texture2D::DummyTexture = Texture2D::Create("Engine/Default Textures/None", ImageFormat::R8G8B8A8_UNorm, {1, 1}, &blackPixel);
 
 		if (!bGame)
 		{
@@ -447,7 +447,7 @@ namespace Eagle
 		dummyBufferSpecs.Size = 4;
 		dummyBufferSpecs.Usage = BufferUsage::StorageBuffer;
 		dummyBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
-		Buffer::Dummy = Buffer::Create(dummyBufferSpecs, "DummyBuffer");
+		Buffer::Dummy = Buffer::Create(dummyBufferSpecs, "Engine/Dummy Buffer");
 
 		Sampler::PointSampler = Sampler::Create(FilterMode::Point, AddressMode::Wrap, CompareOperation::Never, 0.f, 0.f, 1.f);
 		Sampler::PointSamplerClamp = Sampler::Create(FilterMode::Point, AddressMode::Clamp, CompareOperation::Never, 0.f, 0.f, 1.f);
@@ -462,37 +462,37 @@ namespace Eagle
 		colorSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
 
 		colorSpecs.Format = ImageFormat::R11G11B10_Float;
-		s_RendererData->DummyRGBA11FImage = Image::Create(colorSpecs, "DummyRGBA11F");
+		s_RendererData->DummyRGBA11FImage = Image::Create(colorSpecs, "Engine/Dummy Images/RGBA11F");
 		colorSpecs.Format = ImageFormat::R16G16B16A16_Float;
-		s_RendererData->DummyRGBA16FImage = Image::Create(colorSpecs, "DummyRGBA16F");
+		s_RendererData->DummyRGBA16FImage = Image::Create(colorSpecs, "Engine/Dummy Images/RGBA16F");
 		colorSpecs.Format = ImageFormat::R32G32B32A32_Float;
-		s_RendererData->DummyRGBA32FImage = Image::Create(colorSpecs, "DummyRGBA32F");
+		s_RendererData->DummyRGBA32FImage = Image::Create(colorSpecs, "Engine/Dummy Images/RGBA32F");
 
 		colorSpecs.Format = ImageFormat::R8G8B8A8_UNorm;
-		s_RendererData->DummyImage = Image::Create(colorSpecs, "Dummy2D");
+		s_RendererData->DummyImage = Image::Create(colorSpecs, "Engine/Dummy Images/2D");
 
 		colorSpecs.Format = ImageFormat::R16_Float;
-		s_RendererData->DummyImageR16 = Image::Create(colorSpecs, "Dummy2D_R16");
+		s_RendererData->DummyImageR16 = Image::Create(colorSpecs, "Engine/Dummy Images/2D R16");
 		
 		colorSpecs.bIsCube = true;
-		s_RendererData->DummyImageR16Cube = Image::Create(colorSpecs, "Dummy2D_R16_Cube");
+		s_RendererData->DummyImageR16Cube = Image::Create(colorSpecs, "Engine/Dummy Images/Cube R16");
 
 		colorSpecs.Format = ImageFormat::R8G8B8A8_UNorm;
-		s_RendererData->DummyImageCube = Image::Create(colorSpecs, "DummyCube");
+		s_RendererData->DummyImageCube = Image::Create(colorSpecs, "Engine/Dummy Images/Cube");
 		colorSpecs.bIsCube = false;
 
 		colorSpecs.Type = ImageType::Type3D;
-		s_RendererData->DummyImage3D = Image::Create(colorSpecs, "Dummy3D");
+		s_RendererData->DummyImage3D = Image::Create(colorSpecs, "Engine/Dummy Images/3D");
 		colorSpecs.Type = ImageType::Type2D;
 
 		{
 			colorSpecs.Size = { RendererConfig::BRDFLUTSize, RendererConfig::BRDFLUTSize, 1 };
 			colorSpecs.Format = ImageFormat::R16G16_Float;
-			s_RendererData->BRDFLUTImage = Image::Create(colorSpecs, "BRDFLUT_Image");
+			s_RendererData->BRDFLUTImage = Image::Create(colorSpecs, "Engine/BRDF LUT");
 		}
 
-		s_RendererData->DummyCubeDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "DummyDepthImage_Cube", true);
-		s_RendererData->DummyDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "DummyDepthImage", false);
+		s_RendererData->DummyCubeDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth Cube", true);
+		s_RendererData->DummyDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth", false);
 
 		s_RendererData->IBLVertex     = Shader::Create("ibl.vert", ShaderType::Vertex);
 		s_RendererData->IBLFrag       = Shader::Create("ibl.frag", ShaderType::Fragment);
@@ -508,7 +508,7 @@ namespace Eagle
 		InitBlueNoise();
 		InitWhiteNoise();
 
-		s_RendererData->DummyIBL = TextureCube::Create(Texture2D::BlackTexture, 1, 1, false);
+		s_RendererData->DummyIBL = TextureCube::Create(Texture2D::BlackTexture, 1, 1, false, "Engine/Dummy IBL");
 
 		RenderManager::Submit([](const Ref<CommandBuffer>& cmd)
 		{

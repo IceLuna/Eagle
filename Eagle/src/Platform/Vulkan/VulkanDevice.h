@@ -35,6 +35,7 @@ namespace Eagle
 	struct DeviceSupportedFeatures
 	{
 		bool bSupportsConservativeRasterization = false;
+		bool bSupportsMemoryBudget = false; // `VK_EXT_memory_budget`
 		bool bAnisotropy = false;
 		bool bTextureCompressionASTC_LDR = false;
 		bool bTextureCompressionETC2 = false;

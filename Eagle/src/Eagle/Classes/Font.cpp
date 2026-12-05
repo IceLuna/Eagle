@@ -111,7 +111,7 @@ namespace Eagle
 		const size_t atlasMemSize = CalculateImageMemorySize(format, size);
 		m_AtlasData.Allocate(atlasMemSize);
 		m_AtlasData.Write(bitmap.pixels, atlasMemSize);
-		m_Atlas = Texture2D::Create(name, format, size, m_AtlasData.Data());
+		m_Atlas = Texture2D::Create("Fonts/" + name, format, size, m_AtlasData.Data());
 
 		// Cleanup
 		msdfgen::destroyFont(font);
@@ -178,7 +178,7 @@ namespace Eagle
 		}
 
 		m_AtlasData = ScopedDataBuffer::Copy(atlasData);
-		m_Atlas = Texture2D::Create(name, ImageFormat::R8G8B8A8_UNorm, size, m_AtlasData.Data());
+		m_Atlas = Texture2D::Create("Fonts/" + name, ImageFormat::R8G8B8A8_UNorm, size, m_AtlasData.Data());
 
 		// Cleanup
 		msdfgen::destroyFont(font);

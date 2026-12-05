@@ -350,7 +350,7 @@ namespace Eagle
 		specs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst;
 		specs.Layout = ImageLayoutType::Unknown;
 		specs.Type = ImageType::Type3D;
-		m_ShadowMapDistribution = Image::Create(specs, "Shadow Distribution Texture");
+		m_ShadowMapDistribution = Image::Create(specs, "Shadow Maps/Sample Distribution");
 
 		const size_t dataSize = windowSize * windowSize * filterSize * filterSize * 2;
 		std::vector<float> data(dataSize);

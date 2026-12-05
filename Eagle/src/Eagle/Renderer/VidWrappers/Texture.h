@@ -80,7 +80,7 @@ namespace Eagle
 		size_t GetMemoryUsage() const { return m_Image->GetMemoryUsage(); }
 
 	public:
-		static Ref<Texture2D> Create(const Path& path, const Texture2DSpecifications& specs = {});
+		static Ref<Texture2D> Create(const Path& path, std::string_view debugNamePrefix = {}, const Texture2DSpecifications& specs = {});
 
 		static Ref<Texture2D> Create(const std::string& name, ImageFormat format, glm::uvec2 size, const void* data = nullptr, const Texture2DSpecifications& properties = {});
 		// @dataPerMip. Data to upload to each mip of a GPU texture
@@ -139,7 +139,7 @@ namespace Eagle
 		size_t GetMemoryUsage() const { return m_Image->GetMemoryUsage() + m_IrradianceImage->GetMemoryUsage() + m_PrefilterImage->GetMemoryUsage(); }
 
 		static Ref<TextureCube> Create(const std::string& name, ImageFormat format, const void* data, glm::uvec2 size, uint32_t layerSize, uint32_t prefilterSize = 512, bool bCompress = true);
-		static Ref<TextureCube> Create(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize = 512, bool bCompress = true);
+		static Ref<TextureCube> Create(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize = 512, bool bCompress = true, const std::string& debugName = {});
 
 		static constexpr uint32_t SkyboxSize = 1024;
 		static constexpr uint32_t IrradianceSize = 32;

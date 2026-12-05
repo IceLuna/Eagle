@@ -235,7 +235,7 @@ namespace Eagle
 			depthSpecs.Size = glm::uvec3(m_PassSize, 1u);
 			depthSpecs.Usage = ImageUsage::Sampled | ImageUsage::ColorAttachment;
 			depthSpecs.Format = ImageFormat::R32_Float;
-			m_Depth = Image::Create(depthSpecs, "GTAO_Depth");
+			m_Depth = Image::Create(depthSpecs, "Ambient Occlusion/GTAO/Depth");
 		}
 		else
 		{
@@ -246,18 +246,18 @@ namespace Eagle
 		specs.Format = ImageFormat::R8_UNorm;
 		specs.Usage = ImageUsage::Sampled | ImageUsage::Storage;
 		specs.Size = glm::uvec3(m_PassSize, 1u);
-		m_GTAOPassImage[0] = Image::Create(specs, "GTAO_Pass[0]");
-		m_GTAOPassImage[1] = Image::Create(specs, "GTAO_Pass[1]");
-		m_GTAOEdgesImage = Image::Create(specs, "GTAO_Pass_Edges");
+		m_GTAOPassImage[0] = Image::Create(specs, "Ambient Occlusion/GTAO/Pass#0");
+		m_GTAOPassImage[1] = Image::Create(specs, "Ambient Occlusion/GTAO/Pass#1");
+		m_GTAOEdgesImage = Image::Create(specs, "Ambient Occlusion/GTAO/Edges");
 
 		specs.Size = viewportSize;
-		m_Denoised = Image::Create(specs, "GTAO_Denoised");
+		m_Denoised = Image::Create(specs, "Ambient Occlusion/GTAO/Denoised");
 
 		if (bGenerateBentNormals)
 		{
 			specs.Size = glm::uvec3(m_PassSize, 1u);
 			specs.Format = ImageFormat::R32_UInt; // RG16F normal is packed into uint to be able to use `textureGather`
-			m_GTAOBentNormalsPassImage = Image::Create(specs, "GTAO_BentNormals");
+			m_GTAOBentNormalsPassImage = Image::Create(specs, "Ambient Occlusion/GTAO/Bent Normals");
 		}
 		else
 		{

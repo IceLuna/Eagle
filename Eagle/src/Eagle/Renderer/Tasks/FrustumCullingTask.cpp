@@ -270,7 +270,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::VertexBuffer;
 			specs.Size = requiredSize;
 			specs.Layout = BufferLayoutType::StorageBuffer;
-			buffer = Buffer::Create(specs, "FrustumCulling_CulledInstanceBuffer");
+			buffer = Buffer::Create(specs, "Culling/Frustum/Culled Instances");
 		}
 		else
 		{
@@ -380,10 +380,10 @@ namespace Eagle
 		viewsSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		viewsSpecs.Size = 16 * sizeof(ShadowCullingView);
 		viewsSpecs.Layout = BufferLayoutType::StorageBuffer;
-		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "FrustumCulling_ShadowCullingViews");
+		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "Culling/Frustum/Shadow Views");
 
 		viewsSpecs.Size = 16 * sizeof(uint32_t);
-		m_ShadowCullingViewRegionsBuffer = Buffer::Create(viewsSpecs, "FrustumCulling_ShadowCullingViewRegions");
+		m_ShadowCullingViewRegionsBuffer = Buffer::Create(viewsSpecs, "Culling/Frustum/Shadow View Regions");
 
 		m_CulledStaticMeshes.Init(false);
 		m_CulledSkeletalMeshes.Init(true);
@@ -457,10 +457,10 @@ namespace Eagle
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		specs.Size = reserveCount * sizeof(MeshData);
 		specs.Layout = BufferLayoutType::StorageBuffer;
-		MeshDatasBuffer = Buffer::Create(specs, "FrustumCulling_MeshesData");
+		MeshDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Meshes Data");
 
 		specs.Size = reserveCount * sizeof(MeshDrawData::MaterialData);
-		MeshMaterialsDatasBuffer = Buffer::Create(specs, "FrustumCulling_MaterialsData");
+		MeshMaterialsDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Materials Data");
 
 		MeshDatas.reserve(reserveCount);
 		MeshMaterialData.reserve(reserveCount);
@@ -468,7 +468,7 @@ namespace Eagle
 		if (bSkeletalMeshes)
 		{
 			specs.Size = reserveCount * sizeof(SkeletalPushData);
-			SkeletalPushDatasBuffer = Buffer::Create(specs, "FrustumCulling_SkeletalPushData");
+			SkeletalPushDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Skeletal Push Data");
 
 			SkeletalPushDatas.reserve(reserveCount);
 		}
@@ -480,9 +480,9 @@ namespace Eagle
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer | BufferUsage::TransferDst;
 		specs.Size = sizeof(uint32_t);
 		specs.Layout = BufferLayoutType::StorageBuffer;
-		DrawCountBuffer = Buffer::Create(specs, "FrustumCulling_DrawCount");
+		DrawCountBuffer = Buffer::Create(specs, "Culling/Frustum/Draw Count");
 
 		specs.Size = 100 * sizeof(DrawIndexedIndirectCommand);
-		IndirectArgsBuffer = Buffer::Create(specs, "FrustumCulling_IndirectArgs");
+		IndirectArgsBuffer = Buffer::Create(specs, "Culling/Frustum/Indirect Args");
 	}
 }

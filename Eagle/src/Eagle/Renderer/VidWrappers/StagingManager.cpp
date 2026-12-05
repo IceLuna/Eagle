@@ -112,6 +112,6 @@ namespace Eagle
 		specs.MemoryType = bIsCPURead ? MemoryType::GpuToCpu : MemoryType::CpuToGpu;
 		specs.Usage = bIsCPURead ? BufferUsage::TransferDst : BufferUsage::TransferSrc;
 
-		m_Buffer = Buffer::Create(specs);
+		m_Buffer = Buffer::Create(specs, bIsCPURead ? "Staging/Readback" : "Staging/Upload");
 	}
 }

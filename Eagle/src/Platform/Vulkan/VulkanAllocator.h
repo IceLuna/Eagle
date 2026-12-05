@@ -25,6 +25,6 @@ namespace Eagle
 		static void UnmapMemory(VmaAllocation allocation);
 		static void FlushMemory(VmaAllocation allocation);
 
-		static GPUMemoryStats GetStats();
+		static GPUMemoryStats GetStats(bool bIncludeResources = true);
 	};
 }

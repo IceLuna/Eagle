@@ -1289,7 +1289,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::TransferDst;
 			specs.MemoryType = MemoryType::GpuToCpu;
 			specs.Layout = BufferReadAccess::Host;
-			readback.ReadbackBuffer = Buffer::Create(specs, "ParticleSystem_DroppedReadback");
+			readback.ReadbackBuffer = Buffer::Create(specs, "Particles/Dropped Readback");
 		}
 
 		cmd->CopyBuffer(m_SystemData, readback.ReadbackBuffer, offsetof(ParticleSystemData, DroppedCount), 0, sizeof(uint32_t));
@@ -1827,40 +1827,40 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferSrc | BufferUsage::TransferDst;
 
 			specs.Size = m_MaxParticles * sizeof(PackedParticle);
-			m_ParticlesBuffer = Buffer::Create(specs, "Particles");
+			m_ParticlesBuffer = Buffer::Create(specs, "Particles/Particles");
 
 			specs.Size = m_MaxParticles * sizeof(uint32_t);
-			m_AliveIndices[0] = Buffer::Create(specs, "ParticleSystem_AliveIndices_Pre");
-			m_AliveIndices[1] = Buffer::Create(specs, "ParticleSystem_AliveIndices_Post");
-			m_DeadIndices = Buffer::Create(specs, "ParticleSystem_DeadIndices");
-			m_OpaqueIndicesToRender = Buffer::Create(specs, "ParticleSystem_OpaqueIndicesToRender");
-			m_TranslucentIndicesToRender = Buffer::Create(specs, "ParticleSystem_TranslucentIndicesToRender");
-			m_TranslucentDistancesBuffer = Buffer::Create(specs, "ParticleSystem_TranslucentDistances");
+			m_AliveIndices[0] = Buffer::Create(specs, "Particles/Alive Indices#Pre");
+			m_AliveIndices[1] = Buffer::Create(specs, "Particles/Alive Indices#Post");
+			m_DeadIndices = Buffer::Create(specs, "Particles/Dead Indices");
+			m_OpaqueIndicesToRender = Buffer::Create(specs, "Particles/Opaque Indices To Render");
+			m_TranslucentIndicesToRender = Buffer::Create(specs, "Particles/Translucent Indices To Render");
+			m_TranslucentDistancesBuffer = Buffer::Create(specs, "Particles/Translucent Distances");
 			
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
 			specs.Size = m_MaxEmitters * sizeof(Emitter);
-			m_EmittersBuffer = Buffer::Create(specs, "ParticleSystem_Emitters");
+			m_EmittersBuffer = Buffer::Create(specs, "Particles/Emitters");
 
 			specs.Size = m_MaxEmitters * Utils::s_EmitterCurvesSize;
-			m_EmitterCurvesBuffer = Buffer::Create(specs, "ParticleSystem_EmitterCurves");
+			m_EmitterCurvesBuffer = Buffer::Create(specs, "Particles/Emitter Curves");
 
 			specs.Size = m_MaxEmitters * sizeof(SubEmitterLink) * Emitter_MaxSubEmitters;
-			m_SubEmitterLinksBuffer = Buffer::Create(specs, "ParticleSystem_SubEmitterLinks");
+			m_SubEmitterLinksBuffer = Buffer::Create(specs, "Particles/Sub-Emitter Links");
 
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			specs.Size = m_MaxEmitters * sizeof(glm::mat4);
-			m_TransformsBuffer = Buffer::Create(specs, "ParticleSystem_Transforms");
-			m_AnimationTransformsBuffer = Buffer::Create(specs, "ParticleSystem_AnimationTransforms");
+			m_TransformsBuffer = Buffer::Create(specs, "Particles/Transforms");
+			m_AnimationTransformsBuffer = Buffer::Create(specs, "Particles/Animation Transforms");
 
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			specs.Size = m_MaxEmitters * sizeof(DecompositedTransform);
-			m_DecompositedTransformsBuffer = Buffer::Create(specs, "ParticleSystem_DecompositedTransforms");
+			m_DecompositedTransformsBuffer = Buffer::Create(specs, "Particles/Decomposed Transforms");
 
 			specs.Size = m_MaxEmitters * sizeof(uint32_t);
-			m_EmittersSpawnCountBuffer = Buffer::Create(specs, "ParticleSystem_EmittersSpawnCount");
+			m_EmittersSpawnCountBuffer = Buffer::Create(specs, "Particles/Emitters Spawn Count");
 
 			specs.Size = m_MaxEmitters * sizeof(float);
-			m_TimeScalesBuffer = Buffer::Create(specs, "ParticleSystem_TimeScales");
+			m_TimeScalesBuffer = Buffer::Create(specs, "Particles/Time Scales");
 		}
 
 		{
@@ -1868,7 +1868,7 @@ namespace Eagle
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst | BufferUsage::TransferSrc;
 			specs.Size = sizeof(ParticleSystemData);
-			m_SystemData = Buffer::Create(specs, "ParticleSystem_Data");
+			m_SystemData = Buffer::Create(specs, "Particles/System Data");
 		}
 
 		{
@@ -1877,11 +1877,11 @@ namespace Eagle
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			specs.Size = sizeof(uint32_t) * 4 + sizeof(ParticleEvent) * ParticleEvents_Capacity * 2;
-			m_ParticleEventsBuffer = Buffer::Create(specs, "ParticleSystem_Events");
+			m_ParticleEventsBuffer = Buffer::Create(specs, "Particles/Events");
 
 			// The first particle of each event
 			specs.Size = sizeof(uint32_t) * ParticleEvents_Capacity;
-			m_EventSpawnOffsetsBuffer = Buffer::Create(specs, "ParticleSystem_EventSpawnOffsets");
+			m_EventSpawnOffsetsBuffer = Buffer::Create(specs, "Particles/Event Spawn Offsets");
 		}
 
 		{
@@ -1889,10 +1889,10 @@ namespace Eagle
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer | BufferUsage::UniformBuffer;
 			specs.Size = sizeof(DispatchIndirectArgs) * 3; // Emit args + Simulate args + Emit sub-emitter events args
-			m_DispatchArgs = Buffer::Create(specs, "ParticleSystem_DispatchArgs");
+			m_DispatchArgs = Buffer::Create(specs, "Particles/Dispatch Args");
 
 			specs.Size = sizeof(DrawIndirectArgs) * 2; // Args for opaque + translucent passes
-			m_DrawArgs = Buffer::Create(specs, "ParticleSystem_DrawArgs");
+			m_DrawArgs = Buffer::Create(specs, "Particles/Draw Args");
 		}
 
 		// Mesh data
@@ -1900,10 +1900,10 @@ namespace Eagle
 			BufferSpecifications specs{};
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			specs.Size = 1024u;
-			m_StaticMeshVertexBuffer = Buffer::Create(specs, "ParticleSystem_StaticMeshVertices");
-			m_StaticMeshIndexBuffer = Buffer::Create(specs, "ParticleSystem_StaticMeshIndices");
-			m_SkeletalMeshVertexBuffer = Buffer::Create(specs, "ParticleSystem_SkeletalMeshVertices");
-			m_SkeletalMeshIndexBuffer = Buffer::Create(specs, "ParticleSystem_SkeletalMeshIndices");
+			m_StaticMeshVertexBuffer = Buffer::Create(specs, "Particles/Meshes/Static Mesh Vertices");
+			m_StaticMeshIndexBuffer = Buffer::Create(specs, "Particles/Meshes/Static Mesh Indices");
+			m_SkeletalMeshVertexBuffer = Buffer::Create(specs, "Particles/Meshes/Skeletal Mesh Vertices");
+			m_SkeletalMeshIndexBuffer = Buffer::Create(specs, "Particles/Meshes/Skeletal Mesh Indices");
 		}
 
 		RenderManager::Submit([dataBuffer = m_SystemData, deadIndices = m_DeadIndices, eventsBuffer = m_ParticleEventsBuffer, maxParticles = m_MaxParticles](const Ref<CommandBuffer>& cmd) mutable
@@ -2015,7 +2015,7 @@ namespace Eagle
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Usage = BufferUsage::StorageBuffer;
 			specs.Size = m_MaxParticles * sizeof(uint32_t);
-			m_OpaqueDistancesBuffer = Buffer::Create(specs, "ParticleSystem_OpaqueDistances");
+			m_OpaqueDistancesBuffer = Buffer::Create(specs, "Particles/Opaque Distances");
 
 			m_SortOpaque = MakeScope<SortTask>(m_MaxParticles, true, true);
 		}

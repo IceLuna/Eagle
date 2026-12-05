@@ -28,7 +28,7 @@ namespace Eagle
 			colorSpecs.Size = { size.x, size.y, 1 };
 			colorSpecs.Usage = ImageUsage::Storage | ImageUsage::TransferSrc;
 
-			m_Image = Image::Create(colorSpecs, "FXAA");
+			m_Image = Image::Create(colorSpecs, "Anti-Aliasing/FXAA");
 		}
 	}
 	

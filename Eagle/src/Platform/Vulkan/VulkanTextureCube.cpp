@@ -37,15 +37,17 @@ namespace Eagle
 
 	VulkanTextureCube::VulkanTextureCube(const std::string& name, ImageFormat format, const void* data, glm::uvec2 size, uint32_t layerSize, uint32_t prefilterSize, bool bCompress)
 		: TextureCube(format, layerSize, prefilterSize, bCompress)
+		, m_DebugName(name)
 	{
+		const std::string sourceName = m_DebugName + "/Source";
 		if (m_Compress)
 		{
-			m_Texture2D = MakeRef<VulkanTexture2D>(ImageFormat::BC6H_UFloat16, size, name);
+			m_Texture2D = MakeRef<VulkanTexture2D>(ImageFormat::BC6H_UFloat16, size, sourceName);
 			TextureCompressor::CompressHDR(data, size, m_Format, m_Texture2D->GetImage());
 		}
 		else
 		{
-			m_Texture2D = Texture2D::Create(name, m_Format, size, data, Texture2DSpecifications{});
+			m_Texture2D = Texture2D::Create(sourceName, m_Format, size, data, Texture2DSpecifications{});
 		}
 		m_Sampler = Sampler::PointSampler;
 
@@ -54,8 +56,9 @@ namespace Eagle
 		// But we can't call it from a constructor
 	}
 
-	VulkanTextureCube::VulkanTextureCube(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize, bool bCompress)
+	VulkanTextureCube::VulkanTextureCube(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize, bool bCompress, const std::string& debugName)
 		: TextureCube(texture, layerSize, prefilterSize, bCompress)
+		, m_DebugName(!debugName.empty() ? debugName : (texture && texture->GetImage() ? texture->GetImage()->GetDebugName() : std::string("Textures/Cube Maps/Unnamed")))
 	{
 		m_Sampler = Sampler::PointSampler;
 
@@ -111,7 +114,7 @@ namespace Eagle
 		imageSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 		imageSpecs.Layout = ImageLayoutType::RenderTarget;
 		imageSpecs.bIsCube = true;
-		m_Image = MakeRef<VulkanImage>(imageSpecs, "CubeImage");
+		m_Image = MakeRef<VulkanImage>(imageSpecs, m_DebugName + "/Cube");
 		m_CubemapSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(m_Image->GetMipsCount() - 1u));
 
 		ImageSpecifications irradianceImageSpecs;
@@ -120,7 +123,7 @@ namespace Eagle
 		irradianceImageSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled;
 		irradianceImageSpecs.Layout = ImageLayoutType::RenderTarget;
 		irradianceImageSpecs.bIsCube = true;
-		m_IrradianceImage = MakeRef<VulkanImage>(irradianceImageSpecs, "IrradianceCubeImage");
+		m_IrradianceImage = MakeRef<VulkanImage>(irradianceImageSpecs, m_DebugName + "/Irradiance");
 
 		ImageSpecifications prefilterImageSpecs;
 		prefilterImageSpecs.Size = glm::uvec3{ m_PrefilterSize, m_PrefilterSize, 1 };
@@ -129,7 +132,7 @@ namespace Eagle
 		prefilterImageSpecs.Layout = ImageLayoutType::RenderTarget;
 		prefilterImageSpecs.bIsCube = true;
 		prefilterImageSpecs.MipsCount = glm::min(CalculateMipCount(prefilterImageSpecs.Size), 6u);
-		m_PrefilterImage = MakeRef<VulkanImage>(prefilterImageSpecs, "PrefilterCubeImage");
+		m_PrefilterImage = MakeRef<VulkanImage>(prefilterImageSpecs, m_DebugName + "/Prefilter");
 		m_PrefilterImageSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(m_PrefilterImage->GetMipsCount() - 1u));
 
 		m_IBLPipeline = RenderManager::CreateIBLPipeline(m_Image);

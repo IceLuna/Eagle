@@ -30,8 +30,8 @@ namespace Eagle
 		indexSpecs.Layout = BufferReadAccess::Index;
 		indexSpecs.Usage = BufferUsage::IndexBuffer | BufferUsage::TransferDst;
 
-		m_VertexBuffer = Buffer::Create(vertexSpecs, "Billboard_VertexBuffer");
-		m_IndexBuffer = Buffer::Create(indexSpecs, "Billboard_IndexBuffer");
+		m_VertexBuffer = Buffer::Create(vertexSpecs, "Billboards/Vertices");
+		m_IndexBuffer = Buffer::Create(indexSpecs, "Billboards/Indices");
 
 		InitPipeline();
 		InitWithOptions(m_Renderer.GetOptions());

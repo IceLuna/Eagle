@@ -18,6 +18,9 @@
 #ifndef EG_NO_GPU_TIMINGS
 	#define EG_GPU_TIMINGS
 #endif
+#ifndef EG_NO_GPU_MEMORY_STATS
+	#define EG_GPU_MEMORY_STATS
+#endif
 #define EG_GPU_MARKERS
 
 // One level of macro indirection is required in order to resolve, for example __COUNTER__,

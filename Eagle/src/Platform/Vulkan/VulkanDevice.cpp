@@ -257,6 +257,11 @@ namespace Eagle
 			m_SupportedFeatures.bSupportsConservativeRasterization = true;
 			m_DeviceExtensions.push_back(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
 		}
+		if (Utils::AreExtensionsSupported(m_PhysicalDevice, std::vector<const char*>{ VK_EXT_MEMORY_BUDGET_EXTENSION_NAME }))
+		{
+			m_SupportedFeatures.bSupportsMemoryBudget = true;
+			m_DeviceExtensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+		}
 		auto supportedTextureCompressions = Utils::CheckForTextureCompressionSupport(m_PhysicalDevice);
 
 		m_SupportedFeatures.bAnisotropy = Utils::CheckForAnisotropy(m_PhysicalDevice);

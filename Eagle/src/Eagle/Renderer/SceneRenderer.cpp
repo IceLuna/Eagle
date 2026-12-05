@@ -75,10 +75,10 @@ namespace Eagle
 			cameraViewDataBufferSpecs.Size = sizeof(CameraData);
 			cameraViewDataBufferSpecs.Usage = BufferUsage::UniformBuffer | BufferUsage::TransferDst;
 			cameraViewDataBufferSpecs.Layout = BufferReadAccess::Uniform;
-			m_CameraDataBuffer = Buffer::Create(cameraViewDataBufferSpecs, "CameraData");
+			m_CameraDataBuffer = Buffer::Create(cameraViewDataBufferSpecs, "Scene Renderer/Camera Data");
 		}
 
-		m_FinalImage = Image::Create(GetOutputImageSpecs(), "Renderer_LDR");
+		m_FinalImage = Image::Create(GetOutputImageSpecs(), "Render Targets/Output (LDR)");
 
 		ImageSpecifications colorSpecs;
 		colorSpecs.Format = ImageFormat::R11G11B10_Float;
@@ -86,7 +86,7 @@ namespace Eagle
 		colorSpecs.Size = { m_Size.x, m_Size.y, 1 };
 		colorSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::Storage | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 		colorSpecs.MipsCount = UINT_MAX;
-		m_HDRRTImage = Image::Create(colorSpecs, "Renderer_HDR");
+		m_HDRRTImage = Image::Create(colorSpecs, "Render Targets/HDR");
 
 		m_GBuffer.Init({ m_Size, 1 });
 		m_GBuffer.InitOptional(m_Options.InternalState, glm::uvec3(m_Size, 1u));
@@ -362,7 +362,7 @@ namespace Eagle
 					specs.Size = s_MaxPickRequests * sizeof(int32_t);
 					specs.Usage = BufferUsage::TransferDst;
 					specs.MemoryType = MemoryType::GpuToCpu;
-					readback = Buffer::Create(specs, "ObjectID_Readback");
+					readback = Buffer::Create(specs, "Scene Renderer/Object ID Readback");
 				}
 
 				const auto& objectID = renderer->m_GBuffer.ObjectID;
@@ -801,49 +801,49 @@ namespace Eagle
 		depthSpecs.Layout = ImageLayoutType::DepthStencilWrite;
 		depthSpecs.Size = size;
 		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled | ImageUsage::TransferDst | ImageUsage::TransferSrc;
-		Depth = Image::Create(depthSpecs, "GBuffer_Depth");
+		Depth = Image::Create(depthSpecs, "Render Targets/GBuffer/Depth");
 
 		ImageSpecifications colorSpecs;
 		colorSpecs.Format = ImageFormat::R8G8B8A8_UNorm;
 		colorSpecs.Layout = ImageLayoutType::RenderTarget;
 		colorSpecs.Size = size;
 		colorSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		Albedo = Image::Create(colorSpecs, "GBuffer_Albedo");
+		Albedo = Image::Create(colorSpecs, "Render Targets/GBuffer/Albedo");
 
 		ImageSpecifications normalSpecs;
 		normalSpecs.Format = ImageFormat::R16G16B16A16_Float;
 		normalSpecs.Layout = ImageLayoutType::RenderTarget;
 		normalSpecs.Size = size;
 		normalSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		Normals = Image::Create(normalSpecs, "GBuffer_Geometry_Shading_Normals");
+		Normals = Image::Create(normalSpecs, "Render Targets/GBuffer/Normals");
 
 		ImageSpecifications emissiveSpecs;
 		emissiveSpecs.Format = ImageFormat::R11G11B10_Float;
 		emissiveSpecs.Layout = ImageLayoutType::RenderTarget;
 		emissiveSpecs.Size = size;
 		emissiveSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		Emissive = Image::Create(emissiveSpecs, "GBuffer_Emissive");
+		Emissive = Image::Create(emissiveSpecs, "Render Targets/GBuffer/Emissive");
 
 		ImageSpecifications materialSpecs;
 		materialSpecs.Format = ImageFormat::R8G8B8A8_UNorm;
 		materialSpecs.Layout = ImageLayoutType::RenderTarget;
 		materialSpecs.Size = size;
 		materialSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		MaterialData = Image::Create(materialSpecs, "GBuffer_MaterialData");
+		MaterialData = Image::Create(materialSpecs, "Render Targets/GBuffer/Material Data");
 
 		ImageSpecifications flagSpecs;
 		flagSpecs.Format = ImageFormat::R8_UInt;
 		flagSpecs.Layout = ImageLayoutType::RenderTarget;
 		flagSpecs.Size = size;
 		flagSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		Flags = Image::Create(flagSpecs, "GBuffer_Flags");
+		Flags = Image::Create(flagSpecs, "Render Targets/GBuffer/Flags");
 
 		ImageSpecifications objectIDSpecs;
 		objectIDSpecs.Format = ImageFormat::R32_SInt;
 		objectIDSpecs.Layout = ImageLayoutType::RenderTarget;
 		objectIDSpecs.Size = size;
 		objectIDSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
-		ObjectID = Image::Create(objectIDSpecs, "GBuffer_ObjectID");
+		ObjectID = Image::Create(objectIDSpecs, "Render Targets/GBuffer/Object ID");
 	}
 	
 	void GBuffer::InitOptional(const SceneRendererInternalState& optional, const glm::uvec3& size)
@@ -857,7 +857,7 @@ namespace Eagle
 				velocitySpecs.Size = size;
 				velocitySpecs.Layout = ImageLayoutType::RenderTarget;
 				velocitySpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-				Motion = Image::Create(velocitySpecs, "GBuffer_Motion");
+				Motion = Image::Create(velocitySpecs, "Render Targets/GBuffer/Motion");
 			}
 		}
 		else
@@ -875,7 +875,7 @@ namespace Eagle
 				specs.MipsCount = UINT_MAX;
 				specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 				specs.Layout = ImageLayoutType::StorageImage;
-				HZB = Image::Create(specs, "HZB");
+				HZB = Image::Create(specs, "Culling/HZB");
 
 				const uint32_t mipsCount = HZB->GetMipsCount();
 				HZBSampler = Sampler::Create(FilterMode::Point, AddressMode::ClampToOpaqueBlack, CompareOperation::Never, 0.f, float(mipsCount - 1), 1.f);

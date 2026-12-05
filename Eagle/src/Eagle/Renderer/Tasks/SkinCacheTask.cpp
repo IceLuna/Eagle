@@ -22,11 +22,11 @@ namespace Eagle
 		specs.Size = baseVertexBufferSize;
 		specs.Layout = BufferLayoutType::StorageBuffer;
 		specs.Usage = BufferUsage::StorageBuffer;
-		m_SkinnedPositions = Buffer::Create(specs, "SkinnedPositions");
-		m_SkinnedAttributes = Buffer::Create(specs, "SkinnedVertexAttributes");
+		m_SkinnedPositions = Buffer::Create(specs, "Geometry/Skin Cache/Positions");
+		m_SkinnedAttributes = Buffer::Create(specs, "Geometry/Skin Cache/Vertex Attributes");
 
 		specs.Size = 100 * s_AABBSize;
-		m_AABBs = Buffer::Create(specs, "SkinnedAABBs");
+		m_AABBs = Buffer::Create(specs, "Geometry/Skin Cache/AABBs");
 
 		{
 			PipelineComputeState state;
@@ -66,7 +66,7 @@ namespace Eagle
 				specs.Size = (requiredSize * 3) / 2;
 				specs.Layout = BufferLayoutType::StorageBuffer;
 				specs.Usage = BufferUsage::StorageBuffer;
-				m_PrevSkinnedVerticesPosition = Buffer::Create(specs, "SkinnedVerticesPositions_Prev");
+				m_PrevSkinnedVerticesPosition = Buffer::Create(specs, "Geometry/Skin Cache/Previous Positions");
 			}
 			else if (m_PrevSkinnedVerticesPosition->GetSize() < requiredSize)
 			{

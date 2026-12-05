@@ -10,7 +10,7 @@ namespace Eagle
 	class VulkanTextureCube : public TextureCube, public std::enable_shared_from_this<VulkanTextureCube>
 	{
 	public:
-		VulkanTextureCube(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize, bool bCompress);
+		VulkanTextureCube(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize, bool bCompress, const std::string& debugName = {});
 		VulkanTextureCube(const std::string& name, ImageFormat format, const void* data, glm::uvec2 size, uint32_t layerSize, uint32_t prefilterSize, bool bCompress);
 
 		void SetLayerSize(uint32_t layerSize) override;
@@ -31,5 +31,7 @@ namespace Eagle
 		Ref<PipelineGraphics> m_IBLPipeline;
 		Ref<PipelineGraphics> m_IrradiancePipeline;
 		Ref<PipelineGraphics> m_PrefilterPipeline;
+
+		std::string m_DebugName;
 	};
 }

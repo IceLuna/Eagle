@@ -32,9 +32,25 @@ namespace Eagle
     };
 
     static VulkanAllocatorData* s_AllocatorData = nullptr;
+#ifdef EG_GPU_MEMORY_STATS
 	static ankerl::unordered_dense::map<VmaAllocation, GPUResourceDebugData> s_Allocations;
+#endif
 
 	static std::mutex s_Mutex;
+
+	// Note: lock the mutex before calling
+	static void TrackAllocation(VmaAllocation allocation, const VmaAllocationInfo& allocationInfo, const std::string& debugName, bool bImage)
+	{
+#ifdef EG_GPU_MEMORY_STATS
+		GPUResourceDebugData& data = s_Allocations[allocation];
+
+		const auto& memoryProps = s_AllocatorData->Device->GetPhysicalDevice()->GetMemoryProperties();
+		data.Name = debugName;
+		data.Size = allocationInfo.size;
+		data.HeapIndex = memoryProps.memoryTypes[allocationInfo.memoryType].heapIndex;
+		data.bImage = bImage;
+#endif
+	}
 
 	void VulkanAllocator::Init()
 	{
@@ -47,14 +63,19 @@ namespace Eagle
 		ci.physicalDevice = device->GetPhysicalDevice()->GetVulkanPhysicalDevice();
 		ci.device = device->GetVulkanDevice();
 		ci.instance = VulkanContext::GetInstance();
+		if (device->GetPhysicalDevice()->GetSupportedFeatures().bSupportsMemoryBudget)
+			ci.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
 
 		vmaCreateAllocator(&ci, &s_AllocatorData->Allocator);
 	}
 
 	void VulkanAllocator::Shutdown()
 	{
+#ifdef EG_GPU_MEMORY_STATS
 		for (auto& [allocation, data] : s_Allocations)
 			EG_CORE_ERROR("Vulkan: Memory leak: {}", data.Name);
+		s_Allocations.clear();
+#endif
 
 		vmaDestroyAllocator(s_AllocatorData->Allocator);
 
@@ -80,8 +101,7 @@ namespace Eagle
 		VmaAllocationInfo allocationInfo{};
 		vmaGetAllocationInfo(s_AllocatorData->Allocator, allocation, &allocationInfo);
 		s_AllocatorData->TotalAllocatedBytes += allocationInfo.size;
-
-		s_Allocations[allocation] = { debugName, allocationInfo.size };
+		TrackAllocation(allocation, allocationInfo, debugName, false);
 
 		return allocation;
 	}
@@ -98,7 +118,7 @@ namespace Eagle
 		VmaAllocationInfo allocationInfo{};
 		vmaGetAllocationInfo(s_AllocatorData->Allocator, allocation, &allocationInfo);
 		s_AllocatorData->TotalAllocatedBytes += allocationInfo.size;
-		s_Allocations[allocation] = { debugName, allocationInfo.size };
+		TrackAllocation(allocation, allocationInfo, debugName, true);
 
 		return allocation;
 	}
@@ -111,7 +131,9 @@ namespace Eagle
 		s_AllocatorData->TotalFreedBytes += allocationInfo.size;
 
 		vmaDestroyImage(s_AllocatorData->Allocator, image, allocation);
+#ifdef EG_GPU_MEMORY_STATS
 		s_Allocations.erase(allocation);
+#endif
 	}
 
 	void VulkanAllocator::DestroyBuffer(VkBuffer buffer, VmaAllocation allocation)
@@ -122,7 +144,9 @@ namespace Eagle
 		s_AllocatorData->TotalFreedBytes += allocationInfo.size;
 
 		vmaDestroyBuffer(s_AllocatorData->Allocator, buffer, allocation);
+#ifdef EG_GPU_MEMORY_STATS
 		s_Allocations.erase(allocation);
+#endif
 	}
 
 	bool VulkanAllocator::IsHostVisible(VmaAllocation allocation)
@@ -153,31 +177,44 @@ namespace Eagle
 		vmaFlushAllocation(s_AllocatorData->Allocator, allocation, 0, VK_WHOLE_SIZE);
 	}
 
-	GPUMemoryStats VulkanAllocator::GetStats()
+	GPUMemoryStats VulkanAllocator::GetStats(bool bIncludeResources)
 	{
 		const auto& memoryProps = s_AllocatorData->Device->GetPhysicalDevice()->GetMemoryProperties();
-		std::vector<VmaBudget> budgets(memoryProps.memoryHeapCount);
-		vmaGetHeapBudgets(s_AllocatorData->Allocator, budgets.data());
-
-		uint64_t usage = 0;
-		uint64_t budget = 0;
-
-		for (VmaBudget& b : budgets)
-		{
-			usage += b.usage;
-			budget += b.budget;
-		}
 
 		GPUMemoryStats result;
-		result.Used = usage;
-		result.Free = budget - usage;
+		result.bBudgetSupported = s_AllocatorData->Device->GetPhysicalDevice()->GetSupportedFeatures().bSupportsMemoryBudget;
+		result.Heaps.resize(memoryProps.memoryHeapCount);
 
+		std::scoped_lock lock(s_Mutex);
+
+		// With `VK_EXT_memory_budget`, it makes VMA fetch the current usage and budget from the driver.
+		// Otherwise, they'd be updated only after a number of allocations
+		static uint32_t s_FrameIndex = 0;
+		s_FrameIndex = (s_FrameIndex + 1) % 1024;
+		vmaSetCurrentFrameIndex(s_AllocatorData->Allocator, s_FrameIndex);
+
+		std::vector<VmaBudget> budgets(memoryProps.memoryHeapCount);
+		vmaGetHeapBudgets(s_AllocatorData->Allocator, budgets.data());
+		for (uint32_t i = 0; i < memoryProps.memoryHeapCount; ++i)
 		{
-			std::scoped_lock lock(s_Mutex);
+			GPUMemoryHeapStats& heap = result.Heaps[i];
+			heap.Size = memoryProps.memoryHeaps[i].size;
+			heap.Budget = budgets[i].budget;
+			heap.Usage = budgets[i].usage;
+			heap.BlockBytes = budgets[i].statistics.blockBytes;
+			heap.AllocationBytes = budgets[i].statistics.allocationBytes;
+			heap.bDeviceLocal = (memoryProps.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+		}
+
+#ifdef EG_GPU_MEMORY_STATS
+		result.bResourcesTracked = true;
+		if (bIncludeResources)
+		{
 			result.Resources.reserve(s_Allocations.size());
 			for (auto& [vma, data] : s_Allocations)
 				result.Resources.push_back(data);
 		}
+#endif
 
 		return result;
 	}

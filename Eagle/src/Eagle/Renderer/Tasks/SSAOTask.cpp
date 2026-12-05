@@ -19,8 +19,8 @@ namespace Eagle
 		specs.Format = ImageFormat::R8_UNorm;
 		specs.Usage = ImageUsage::Sampled | ImageUsage::Storage;
 		specs.Size = glm::uvec3(m_Renderer.GetViewportSize(), 1);
-		m_SSAOPassImage = Image::Create(specs, "SSAO_Pass");
-		m_ResultImage = Image::Create(specs, "SSAO_Result");
+		m_SSAOPassImage = Image::Create(specs, "Ambient Occlusion/SSAO/Pass");
+		m_ResultImage = Image::Create(specs, "Ambient Occlusion/SSAO/Result");
 
 		const auto& settings = renderer.GetOptions_RT().SSAOSettings;
 		m_SamplesCount = settings.GetNumberOfSamples();
@@ -33,13 +33,13 @@ namespace Eagle
 		bufferSpecs.Size = samples * sizeof(glm::vec4);
 		bufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 		bufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_SamplesBuffer = Buffer::Create(bufferSpecs, "SSAO_Samples");
+		m_SamplesBuffer = Buffer::Create(bufferSpecs, "Ambient Occlusion/SSAO/Samples");
 
 		ImageSpecifications noiseSpecs{};
 		noiseSpecs.Usage = ImageUsage::TransferDst | ImageUsage::Sampled;
 		noiseSpecs.Size = glm::uvec3(s_NoiseTextureSize, s_NoiseTextureSize, 1);
 		noiseSpecs.Format = ImageFormat::R16G16_Float;
-		m_NoiseImage = Image::Create(noiseSpecs, "SSAO_Noise");
+		m_NoiseImage = Image::Create(noiseSpecs, "Ambient Occlusion/SSAO/Noise");
 	}
 
 	void SSAOTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)

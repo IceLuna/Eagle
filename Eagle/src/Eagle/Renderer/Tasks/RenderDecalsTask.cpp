@@ -52,11 +52,11 @@ namespace Eagle
 		BufferSpecifications specs{};
 		specs.Size = sizeof(glm::mat4) * 100u;
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_TransformsBuffer = Buffer::Create(specs, "Decals_Transforms");
+		m_TransformsBuffer = Buffer::Create(specs, "Decals/Transforms");
 
 		specs.Size = sizeof(DecalData) * 100u;
 		specs.Usage = BufferUsage::VertexBuffer | BufferUsage::TransferDst;
-		m_InstanceBuffer = Buffer::Create(specs, "Decals_Instances");
+		m_InstanceBuffer = Buffer::Create(specs, "Decals/Instances");
 	}
 
 	RenderDecalsTask::~RenderDecalsTask()

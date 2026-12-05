@@ -123,6 +123,23 @@ namespace Eagle
 		*bTextureCompressionBC = caps.bTextureCompressionBC;
 	}
 
+	void Script::Eagle_Renderer_GetVRAMUsage(uint64_t* outUsed, uint64_t* outBudget, uint64_t* outTotal, bool* outbEstimated)
+	{
+		const GPUMemoryStats stats = Application::Get().GetRenderContext()->GetMemoryStats(false);
+
+		*outUsed = *outBudget = *outTotal = 0;
+		*outbEstimated = !stats.bBudgetSupported;
+		for (const GPUMemoryHeapStats& heap : stats.Heaps)
+		{
+			if (!heap.bDeviceLocal)
+				continue;
+
+			*outUsed += heap.Usage;
+			*outBudget += heap.Budget;
+			*outTotal += heap.Size;
+		}
+	}
+
 	//-------------- Renderer --------------
 	void Script::Eagle_Renderer_SetFogSettings(const glm::vec3* color, float minDistance, float maxDistance, float density, FogEquation equation, bool bEnabled)
 	{

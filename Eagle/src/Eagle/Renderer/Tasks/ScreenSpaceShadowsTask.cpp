@@ -228,7 +228,7 @@ namespace Eagle
 		specs.Format = ImageFormat::R8_UNorm;
 		specs.Size = glm::uvec3(m_Renderer.GetViewportSize(), 1u);
 		specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferDst;
-		m_ShadowMap = Image::Create(specs, "Screen Space Shadows");
+		m_ShadowMap = Image::Create(specs, "Shadow Maps/Screen Space");
 
         // Bend requires the border color to be equal to the far depth value.
         // Opaque black (0.0) is used because the engine uses reversed depth (EG_REVERSED_DEPTH).

@@ -68,14 +68,14 @@ namespace Eagle
 		indexSpecs.Layout = BufferReadAccess::Index;
 		indexSpecs.Usage = BufferUsage::IndexBuffer | BufferUsage::TransferDst;
 
-		m_VertexBuffer = Buffer::Create(vertexSpecs, "Text2D_VertexBuffer");
-		m_IndexBuffer = Buffer::Create(indexSpecs, "Text2D_IndexBuffer");
+		m_VertexBuffer = Buffer::Create(vertexSpecs, "2D/Text/Vertices");
+		m_IndexBuffer = Buffer::Create(indexSpecs, "2D/Text/Indices");
 
 		BufferSpecifications effectsSpecs;
 		effectsSpecs.Size = sizeof(TextEffectsData) * 16;
 		effectsSpecs.Layout = BufferLayoutType::StorageBuffer;
 		effectsSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_EffectsBuffer = Buffer::Create(effectsSpecs, "Text2D_EffectsBuffer");
+		m_EffectsBuffer = Buffer::Create(effectsSpecs, "2D/Text/Effects");
 		m_Effects.emplace_back();
 	}
 	

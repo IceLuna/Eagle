@@ -258,14 +258,14 @@ namespace Eagle
 		maskSpecs.Layout = ImageLayoutType::RenderTarget;
 		maskSpecs.Size = { size, 1u };
 		maskSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
-		m_Mask = Image::Create(maskSpecs, "Outline_Mask");
+		m_Mask = Image::Create(maskSpecs, "Outline/Mask");
 
 		ImageSpecifications depthSpecs;
 		depthSpecs.Format = Application::Get().GetRenderContext()->GetDepthFormat();
 		depthSpecs.Layout = ImageLayoutType::DepthStencilWrite;
 		depthSpecs.Size = { size, 1u };
 		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::TransferDst;
-		m_MaskDepth = Image::Create(depthSpecs, "Outline_MaskDepth");
+		m_MaskDepth = Image::Create(depthSpecs, "Outline/Mask Depth");
 
 		m_MaskFramebuffer = Framebuffer::Create({ m_Mask, m_MaskDepth }, size, m_MeshPipeline.Pipeline->GetRenderPassHandle());
 
@@ -273,7 +273,7 @@ namespace Eagle
 		stylesSpecs.Size = sizeof(OutlineStyle) * 8;
 		stylesSpecs.Layout = BufferLayoutType::StorageBuffer;
 		stylesSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_StylesBuffer = Buffer::Create(stylesSpecs, "Outline_Styles");
+		m_StylesBuffer = Buffer::Create(stylesSpecs, "Outline/Styles");
 	}
 
 	void OutlineTask::ReleaseResources()
@@ -300,7 +300,7 @@ namespace Eagle
 		placeholderSpecs.Layout = ImageLayoutType::RenderTarget;
 		placeholderSpecs.Size = { 1u, 1u, 1u };
 		placeholderSpecs.Usage = ImageUsage::ColorAttachment;
-		const Ref<Image> maskPlaceholder = Image::Create(placeholderSpecs, "Outline_MaskPlaceholder");
+		const Ref<Image> maskPlaceholder = Image::Create(placeholderSpecs, "Outline/Mask Placeholder");
 		const Ref<Image>& depthPlaceholder = RenderManager::GetDummyDepthImage();
 
 		auto create = [&maskPlaceholder, &depthPlaceholder](OutlinePipeline& outPipeline, const Ref<Shader>& vs, const Ref<Shader>& fs, const std::vector<PipelineGraphicsState::VertexInputAttribute>& perInstanceAttribs = {},

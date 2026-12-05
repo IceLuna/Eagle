@@ -175,18 +175,18 @@ namespace Eagle
 		specs.Format = ImageFormat::R11G11B10_Float;
 		specs.Size = glm::uvec3(GetResourceSize(m_Renderer.GetHDROutput()->GetSize()), 1u);
 		specs.Usage = ImageUsage::Sampled | ImageUsage::Storage;
-		m_VolumetricsImage = Image::Create(specs, "PBR_Volumetric");
-		m_VolumetricsImageBlurred = Image::Create(specs, "PBR_Volumetric_Blurred");
+		m_VolumetricsImage = Image::Create(specs, "Volumetric Light/Result");
+		m_VolumetricsImageBlurred = Image::Create(specs, "Volumetric Light/Blurred");
 
 		specs.Format = ImageFormat::R32_Float;
-		m_VolumetricsDepthImage = Image::Create(specs, "PBR_Volumetric_Depth"); // Linear depth that each low-res pixel was traced to
+		m_VolumetricsDepthImage = Image::Create(specs, "Volumetric Light/Depth"); // Linear depth that each low-res pixel was traced to
 
 		{
 			BufferSpecifications specs{};
 			specs.Size = sizeof(DispatchIndirectArgs) * 2; // For blur & composite passes
 			specs.Usage = BufferUsage::TransferDst | BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer;
 			specs.Layout = BufferLayoutType::StorageBuffer;
-			m_IndirectArgs = Buffer::Create(specs, "VolumetricLights_IndirectArgs");
+			m_IndirectArgs = Buffer::Create(specs, "Volumetric Light/Indirect Args");
 		}
 
 		{
@@ -436,7 +436,7 @@ namespace Eagle
 		specs.Format = ImageFormat::R16_Float;
 		specs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst;
 		specs.Type = ImageType::Type3D;
-		m_FogNoise = Image::Create(specs, "Volumetric_FogNoise");
+		m_FogNoise = Image::Create(specs, "Volumetric Light/Fog Noise");
 
 		const std::vector<uint16_t>& data = Noise::GetFogNoiseData();
 		cmd->Write(m_FogNoise, data.data(), data.size() * sizeof(uint16_t), ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
