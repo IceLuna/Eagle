@@ -209,6 +209,14 @@ struct OBB
     vec3 Extents;
 };
 
+struct ShadowCasterBox
+{
+    vec3 Center;
+    vec3 AxisX; // Axes scaled by the half-size of the box
+    vec3 AxisY;
+    vec3 AxisZ;
+};
+
 // Source: https://bruop.github.io/improved_frustum_culling/
 // vsTransform = g_View * g_World;
 // AABB is in local space
@@ -450,6 +458,91 @@ bool FrustumAABBIntersection(CullingFrustum frustum, mat4 vsTransform, vec3 aabb
     return true;
 }
 
+ShadowCasterBox MakeShadowCasterBox(mat4 model, vec3 aabbMin, vec3 aabbMax)
+{
+    const vec3 localCenter = (aabbMin + aabbMax) * 0.5f;
+    const vec3 localExtents = (aabbMax - aabbMin) * 0.5f;
+
+    ShadowCasterBox box;
+    box.Center = (model * vec4(localCenter, 1.f)).xyz;
+    box.AxisX = model[0].xyz * localExtents.x;
+    box.AxisY = model[1].xyz * localExtents.y;
+    box.AxisZ = model[2].xyz * localExtents.z;
+    return box;
+}
+
+// The largest `dot(n, p)` over all points `p` of the box
+float GetBoxMaxProjection(ShadowCasterBox box, vec3 n)
+{
+    return dot(n, box.Center) + abs(dot(n, box.AxisX)) + abs(dot(n, box.AxisY)) + abs(dot(n, box.AxisZ));
+}
+
+// For `EG_SHADOW_CULLING_VIEW_FRUSTUM` views
+bool IsShadowCasterVisible(ShadowCullingView view, mat4 model, vec3 aabbMin, vec3 aabbMax)
+{
+    const ShadowCasterBox box = MakeShadowCasterBox(model, aabbMin, aabbMax);
+    for (uint i = 0; i < 6; ++i)
+    {
+        // Rejected if even the box's farthest point along the plane's normal is outside
+        const vec4 plane = view.Planes[i];
+        if (GetBoxMaxProjection(box, plane.xyz) + plane.w < 0.f)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// For `EG_SHADOW_CULLING_VIEW_POINT_LIGHT` views.
+// Returns a mask of the cube faces that the box can be visible in, meaning the bit `f` is set for face `f`.
+uint GetPointLightFacesMask(ShadowCullingView view, mat4 model, vec3 aabbMin, vec3 aabbMax)
+{
+    ShadowCasterBox box = MakeShadowCasterBox(model, aabbMin, aabbMax);
+    box.Center -= view.Sphere.xyz; // Relative to the light
+    const float radius = view.Sphere.w;
+
+    // Sphere vs world space AABB that encloses the box
+    const vec3 worldExtents = abs(box.AxisX) + abs(box.AxisY) + abs(box.AxisZ);
+    const vec3 delta = max(abs(box.Center) - worldExtents, vec3(0.f));
+    if (dot(delta, delta) > radius * radius)
+    {
+        return 0u;
+    }
+
+    uint facesMask = 0u;
+    for (uint face = 0u; face < EG_POINT_LIGHT_FACES; ++face)
+    {
+        const uint axis = face >> 1u;
+        vec3 forward = vec3(0.f);
+        forward[axis] = (face & 1u) == 0u ? 1.f : -1.f;
+
+        // Far plane. The closest point of the box along `forward` must not be beyond the radius
+        if (-GetBoxMaxProjection(box, -forward) > radius)
+        {
+            continue;
+        }
+
+        // Side planes. `dot(forward - side, p) >= 0` and `dot(forward + side, p) >= 0` for both other axes
+        bool bVisible = true;
+        for (uint i = 1u; i <= 2u; ++i)
+        {
+            vec3 side = vec3(0.f);
+            side[(axis + i) % 3u] = 1.f;
+            if (GetBoxMaxProjection(box, forward - side) < 0.f || GetBoxMaxProjection(box, forward + side) < 0.f)
+            {
+                bVisible = false;
+                break;
+            }
+        }
+
+        if (bVisible)
+        {
+            facesMask |= 1u << face;
+        }
+    }
+    return facesMask;
+}
+
 vec3 BarycentricInterp(vec3 v0, vec3 v1, vec3 v2, vec2 buv)
 {
     return v0 * (1.f - buv.x - buv.y) + v1 * buv.x + v2 * buv.y;
@@ -618,38 +711,6 @@ vec4 UI2D_GetClipPosition(vec2 viewportSize, float uiScale, vec2 anchor, vec2 of
 {
     const vec2 pixel = anchor * viewportSize + uiScale * (offset + Rotate2D(position, rotation));
     return vec4(pixel / viewportSize * 2.0 - 1.0, 0.0, 1.0);
-}
-
-bool IsShadowCasterVisible(ShadowCullingView view, mat4 model, vec3 aabbMin, vec3 aabbMax)
-{
-    const vec3 localCenter = (aabbMin + aabbMax) * 0.5f;
-    const vec3 localExtents = (aabbMax - aabbMin) * 0.5f;
-    const vec3 worldCenter = (model * vec4(localCenter, 1.f)).xyz;
-
-    const vec3 axisX = model[0].xyz * localExtents.x;
-    const vec3 axisY = model[1].xyz * localExtents.y;
-    const vec3 axisZ = model[2].xyz * localExtents.z;
-
-    if (view.Type == EG_SHADOW_CULLING_VIEW_SPHERE)
-    {
-        // Sphere vs world space AABB that encloses the box
-        const vec3 worldExtents = abs(axisX) + abs(axisY) + abs(axisZ);
-        const vec3 delta = max(abs(view.Sphere.xyz - worldCenter) - worldExtents, vec3(0.f));
-        return dot(delta, delta) <= (view.Sphere.w * view.Sphere.w);
-    }
-
-    for (uint i = 0; i < 6; ++i)
-    {
-        const vec4 plane = view.Planes[i];
-        // Projection of the box's half-size onto the plane's normal
-        const float radius = abs(dot(plane.xyz, axisX)) + abs(dot(plane.xyz, axisY)) + abs(dot(plane.xyz, axisZ));
-        const float distance = dot(plane.xyz, worldCenter) + plane.w;
-        if (distance < -radius)
-        {
-            return false;
-        }
-    }
-    return true;
 }
 
 #endif

@@ -32,7 +32,7 @@ namespace Eagle
 			InitPipeline();
 		}
 
-		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const LitTextGeometryData& data, const void* vertexPushData, RenderStats& stats);
+		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const LitTextGeometryData& data, const void* vertexPushData, RenderStats& stats, uint32_t instanceCount = 1);
 		static void Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const QuadsRenderData<LitTextGeometryData>::BlendModeGeomType& data, const void* vertexPushData, RenderStats& stats);
 
 	private:

@@ -6,10 +6,11 @@
 
 namespace Eagle
 {
-	VulkanFramebuffer::VulkanFramebuffer(const std::vector<Ref<Image>>& images, glm::uvec2 size, const void* renderPassHandle)
-		: Framebuffer(images, size, renderPassHandle)
+	VulkanFramebuffer::VulkanFramebuffer(const std::vector<Ref<Image>>& images, glm::uvec2 size, const void* renderPassHandle, uint32_t layers)
+		: Framebuffer(images, size, renderPassHandle, layers)
 	{
 		assert(m_Images.size());
+		EG_CORE_ASSERT(m_Layers > 0);
 
 		m_Device = VulkanContext::GetDevice()->GetVulkanDevice();
 
@@ -25,7 +26,7 @@ namespace Eagle
 		framebufferCI.renderPass = (VkRenderPass)m_RenderPassHandle;
 		framebufferCI.width = m_Size.x;
 		framebufferCI.height = m_Size.y;
-		framebufferCI.layers = 1;
+		framebufferCI.layers = m_Layers;
 		VK_CHECK(vkCreateFramebuffer(m_Device, &framebufferCI, nullptr, &m_Framebuffer));
 	}
 

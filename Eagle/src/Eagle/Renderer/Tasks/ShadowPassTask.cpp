@@ -108,7 +108,7 @@ namespace Eagle
 
 	template<typename RenderTask, typename GeometryData>
 	static void DrawQuadShadowCasters(ShadowMapRenderPass& pass, const Ref<PipelineGraphics>& pipeline, const QuadsRenderData<GeometryData>& singleSided, const QuadsRenderData<GeometryData>& doubleSided,
-		MaterialBlendMode blendMode, const void* pushData, RenderStats& stats)
+		MaterialBlendMode blendMode, const void* pushData, RenderStats& stats, uint32_t instanceCount)
 	{
 		const auto& cmd = pass.GetCommandBuffer();
 		for (const bool bSingleSided : { true, false })
@@ -119,7 +119,7 @@ namespace Eagle
 
 			pass.Bind(pipeline);
 			cmd->SetGraphicsCullMode(bSingleSided ? CullMode::Front : CullMode::None);
-			RenderTask::DrawShadowCasters(cmd, quads, pushData, stats);
+			RenderTask::DrawShadowCasters(cmd, quads, pushData, stats, instanceCount);
 		}
 	}
 
@@ -356,7 +356,7 @@ namespace Eagle
 			{
 				// Create SM & framebuffer with the new size
 				shadowMaps[i] = CreateDepthImage(smSize, "PointLight_SM" + std::to_string(i), true);
-				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle());
+				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 			}
 
 			if (bTranslucencyShadowsEnabled)
@@ -394,7 +394,7 @@ namespace Eagle
 
 					// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
 					const auto& renderPassPipeline = (bVolumetricDepth || !bUseVolumetricLights) ? translucentPipeline : m_NonVolumetricPLPipelines.Meshes;
-					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle());
+					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 				}
 			}
 		}
@@ -591,7 +591,7 @@ namespace Eagle
 		for (const size_t index : m_PointLightIndices)
 		{
 			const auto& pointLight = pointLights[index];
-			addCullingView(ShadowCullingView::FromSphere(pointLight.Position, pointLight.Radius));
+			addCullingView(ShadowCullingView::FromPointLight(pointLight.Position, pointLight.Radius));
 		}
 
 		std::span views = { (const ShadowCullingView*)m_ShadowCullingViews.Data(), size};
@@ -974,6 +974,7 @@ namespace Eagle
 		const auto& singleSidedUnlitTexts = m_Renderer.GetSingleSidedUnlitTextsRenderData();
 		const auto& doubleSidedUnlitTexts = m_Renderer.GetDoubleSidedUnlitTextsRenderData();
 		auto& stats = m_Renderer.GetStats();
+		const uint32_t quadInstances = pipelines.bPointLight ? EG_POINT_LIGHT_FACES : 1u;
 
 		const auto drawMeshes = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
 		{
@@ -993,15 +994,15 @@ namespace Eagle
 		};
 		const auto drawSprites = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
 		{
-			DrawQuadShadowCasters<RenderSpritesTask>(pass, pipelines.Sprites[uint32_t(blendMode)], singleSidedSprites, doubleSidedSprites, blendMode, view.PushData, stats);
+			DrawQuadShadowCasters<RenderSpritesTask>(pass, pipelines.Sprites[uint32_t(blendMode)], singleSidedSprites, doubleSidedSprites, blendMode, view.PushData, stats, quadInstances);
 		};
 		const auto drawLitTexts = [&](ShadowMapRenderPass& pass, MaterialBlendMode blendMode)
 		{
-			DrawQuadShadowCasters<RenderTextLitTask>(pass, pipelines.LitTexts[uint32_t(blendMode)], singleSidedLitTexts, doubleSidedLitTexts, blendMode, view.PushData, stats);
+			DrawQuadShadowCasters<RenderTextLitTask>(pass, pipelines.LitTexts[uint32_t(blendMode)], singleSidedLitTexts, doubleSidedLitTexts, blendMode, view.PushData, stats, quadInstances);
 		};
 		const auto drawUnlitTexts = [&](ShadowMapRenderPass& pass, const Ref<PipelineGraphics>& pipeline, MaterialBlendMode blendMode)
 		{
-			DrawQuadShadowCasters<RenderTextUnlitTask>(pass, pipeline, singleSidedUnlitTexts, doubleSidedUnlitTexts, blendMode, view.PushData, stats);
+			DrawQuadShadowCasters<RenderTextUnlitTask>(pass, pipeline, singleSidedUnlitTexts, doubleSidedUnlitTexts, blendMode, view.PushData, stats, quadInstances);
 		};
 
 		{
@@ -1158,8 +1159,7 @@ namespace Eagle
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
 			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 			m_OpacityMPLPipeline = PipelineGraphics::Create(state);
@@ -1270,8 +1270,7 @@ namespace Eagle
 			PipelineGraphicsState state;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
 			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
 
@@ -1398,8 +1397,7 @@ namespace Eagle
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_skeletal_meshes.vert", ShaderType::Vertex, defines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
 			m_OpacitySMPLPipeline = PipelineGraphics::Create(state);
@@ -1467,8 +1465,7 @@ namespace Eagle
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_masked.frag", ShaderType::Fragment);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
 			m_MaskedSMPLPipeline = PipelineGraphics::Create(state);
@@ -1591,8 +1588,7 @@ namespace Eagle
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
 			state.ColorAttachments.push_back(colorAttachment);
@@ -1691,8 +1687,7 @@ namespace Eagle
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_sprites.vert", ShaderType::Vertex, plDefines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
 			m_OpacitySPLPipeline = PipelineGraphics::Create(state);
 		}
@@ -1756,8 +1751,7 @@ namespace Eagle
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_masked.frag", ShaderType::Fragment);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
 			m_MaskedSPLPipeline = PipelineGraphics::Create(state);
 		}
@@ -1875,8 +1869,7 @@ namespace Eagle
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
@@ -1976,8 +1969,7 @@ namespace Eagle
 			state.FragmentShader = fragShader;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
 			m_OpaqueLitTPLPipeline = PipelineGraphics::Create(state);
 		}
@@ -2044,8 +2036,7 @@ namespace Eagle
 			state.FragmentShader = fragShader;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
 			m_MaskedLitTPLPipeline = PipelineGraphics::Create(state);
 		}
@@ -2167,8 +2158,7 @@ namespace Eagle
 			state.FragmentShader = fragShader;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
@@ -2268,8 +2258,7 @@ namespace Eagle
 			state.FragmentShader = fragShader;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::None;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
 			m_UnlitTPLPipeline = PipelineGraphics::Create(state);
 		}
@@ -2389,8 +2378,7 @@ namespace Eagle
 			state.FragmentShader = fragShader;
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
-			state.bEnableMultiViewRendering = true;
-			state.MultiViewPasses = 6;
+			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);

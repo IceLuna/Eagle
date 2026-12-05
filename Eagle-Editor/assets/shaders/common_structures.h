@@ -182,7 +182,7 @@ struct ShadowCullingView
 
 #ifdef __cplusplus
 	static ShadowCullingView FromViewProjection(const glm::mat4& viewProj);
-	static ShadowCullingView FromSphere(const glm::vec3& center, float radius);
+	static ShadowCullingView FromPointLight(const glm::vec3& position, float radius);
 #endif
 };
 

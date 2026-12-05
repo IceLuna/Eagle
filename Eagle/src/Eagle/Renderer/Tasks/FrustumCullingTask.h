@@ -75,6 +75,7 @@ namespace Eagle
 		Ref<Buffer> InstanceBuffer;
 
 		// Instances of shadow casters culled for each view. Draw calls of `ShadowResult` already point at their view's region.
+		// Note: for point lights, an instance is stored once per cube face it's visible in, and its object ID is replaced with the face index
 		Ref<Buffer> ShadowInstanceBuffer;
 
 		void Init(bool bSkeletalMeshes)
@@ -110,6 +111,8 @@ namespace Eagle
 		Ref<PipelineCompute> m_StaticShadowCulling;
 		Ref<PipelineCompute> m_SkeletalShadowCulling;
 		Ref<Buffer> m_ShadowCullingViewsBuffer;
+		Ref<Buffer> m_ShadowCullingViewRegionsBuffer;
+		std::vector<uint32_t> m_ShadowCullingViewFirstRegions; // Index of the first instance region of each view
 		uint64_t m_PreparedFrame = UINT64_MAX;
 	};
 }

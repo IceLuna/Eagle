@@ -147,6 +147,16 @@ namespace Eagle
 			return indexingFeatures.descriptorBindingPartiallyBound && indexingFeatures.runtimeDescriptorArray && indexingFeatures.descriptorBindingSampledImageUpdateAfterBind;
 		}
 
+		static bool CheckForShaderOutputLayer(VkPhysicalDevice physicalDevice)
+		{
+			VkPhysicalDeviceVulkan12Features features12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+			VkPhysicalDeviceFeatures2 features{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+			features.pNext = &features12;
+			vkGetPhysicalDeviceFeatures2(physicalDevice, &features);
+
+			return features12.shaderOutputLayer;
+		}
+
 		static bool CheckForAnisotropy(VkPhysicalDevice physicalDevice)
 		{
 			VkPhysicalDeviceFeatures supportedFeatures;
@@ -175,7 +185,8 @@ namespace Eagle
 			bool bSupportsIndirectIndexing = CheckForNonUniformIndexing(device);
 			bool bExtensionsSupported = AreExtensionsSupported(device, extensions);
 			bool bSupportsBindlessTextures = DoesSupportBindlessTextures(device);
-			bool bSuitable = bSupportsIndirectIndexing && bExtensionsSupported && bSupportsBindlessTextures && outFamilyIndices->IsComplete(bRequirePresent);
+			bool bSupportsShaderOutputLayer = CheckForShaderOutputLayer(device);
+			bool bSuitable = bSupportsIndirectIndexing && bExtensionsSupported && bSupportsBindlessTextures && bSupportsShaderOutputLayer && outFamilyIndices->IsComplete(bRequirePresent);
 
 			bool bSwapchainAdequate = true;
 			if (bRequirePresent && bSuitable)

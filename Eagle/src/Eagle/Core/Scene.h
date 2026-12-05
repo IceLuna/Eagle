@@ -507,6 +507,9 @@ namespace Eagle
 		size_t GetPointLightsCount() const { return m_PointLights.size(); }
 		size_t GetSpotLightsCount() const { return m_SpotLights.size(); }
 		size_t GetDirLightsCount() const { return m_DirectionalLights.size(); }
+		size_t GetShadowCastingPointLightsCount() const;
+		size_t GetShadowCastingSpotLightsCount() const;
+		size_t GetShadowCastingDirLightsCount() const;
 		bool HasIBL() const { return m_Settings.Skybox.IBL && IsSkyboxEnabled(); }
 
 	private:

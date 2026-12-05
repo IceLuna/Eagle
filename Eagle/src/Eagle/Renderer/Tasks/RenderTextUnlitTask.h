@@ -16,7 +16,7 @@ namespace Eagle
 		void InitWithOptions(const SceneRendererSettings& settings) override;
 
 		static void Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const QuadsRenderData<UnlitTextGeometryData>::BlendModeGeomType& data, const void* pushData, RenderStats& stats);
-		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const UnlitTextGeometryData& data, const void* pushData, RenderStats& stats);
+		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const UnlitTextGeometryData& data, const void* pushData, RenderStats& stats, uint32_t instanceCount = 1);
 
 	private:
 		void InitPipeline();

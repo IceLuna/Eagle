@@ -105,6 +105,13 @@ layout(scalar, binding = 9) readonly buffer ShadowCullingViewsBuffer
 {
     ShadowCullingView g_Views[];
 };
+
+// Culled instances are written into regions, each of which can hold `g_InstancesPerView` instances.
+// A view uses one region, a point light uses one region per cube face (`EG_POINT_LIGHT_FACES`)
+layout(binding = 10) readonly buffer ShadowCullingViewRegionsBuffer
+{
+    uint g_ViewFirstRegions[]; // Index of the first region of each view
+};
 #endif
 
 layout(push_constant) uniform PushData
@@ -139,11 +146,15 @@ void main()
 #ifdef EG_SHADOW_CULLING
     const uint viewIndex = g_ViewOffset + gl_WorkGroupID.y;
     const ShadowCullingView view = g_Views[viewIndex];
-    const uint instancesOffset = viewIndex * g_InstancesPerView;
+    const uint instancesOffset = g_ViewFirstRegions[viewIndex] * g_InstancesPerView;
     const uint drawCallsOffset = viewIndex * g_MaxDrawCalls;
+    const bool bPointLight = (view.Type == EG_SHADOW_CULLING_VIEW_POINT_LIGHT);
+    // A point light writes an instance once per cube face it's visible in. So each instance has a slot per face
+    const uint slotsPerInstance = bPointLight ? EG_POINT_LIGHT_FACES : 1u;
 #else
     const uint instancesOffset = 0;
     const uint drawCallsOffset = 0;
+    const uint slotsPerInstance = 1u;
 #endif
 
     const MeshData mesh = g_Meshes[meshIndex];
@@ -151,6 +162,7 @@ void main()
     {
         const uint dataIndex = mesh.MaterialsOffset + materialIndex;
         const MaterialData materialData = g_MaterialsData[dataIndex];
+        const uint firstSlot = instancesOffset + slotsPerInstance * materialData.FirstInstance;
 #ifdef EG_SKELETAL
         const SkeletalPushData pushData = g_InputSkeletalPushData[dataIndex];
 #endif
@@ -180,6 +192,25 @@ void main()
 #endif
 
 #ifdef EG_SHADOW_CULLING
+            if (bPointLight)
+            {
+                const uint facesMask = DoesCastShadows(instance) ? GetPointLightFacesMask(view, model, aabbMin, aabbMax) : 0u;
+                for (uint face = 0u; face < EG_POINT_LIGHT_FACES; ++face)
+                {
+                    if ((facesMask & (1u << face)) != 0u)
+                    {
+                        uint offset;
+                        EG_SUBGROUP_ATOMIC_INCREMENT(s_InstanceCount, true, offset);
+
+                        // Shadow passes don't use the object ID, so it stores the cube face that the instance is rendered to
+                        InstanceData faceInstance = instance;
+                        faceInstance.ObjectID = face;
+                        g_CulledInstances[firstSlot + offset] = faceInstance;
+                    }
+                }
+                continue;
+            }
+
             const bool bVisible = DoesCastShadows(instance) && IsShadowCasterVisible(view, model, aabbMin, aabbMax);
 #else
             const bool bVisible = FrustumAABBIntersection(g_Frustum, g_View * model, aabbMin, aabbMax);
@@ -188,7 +219,7 @@ void main()
             {
                 uint offset;
                 EG_SUBGROUP_ATOMIC_INCREMENT(s_InstanceCount, true, offset);
-                g_CulledInstances[instancesOffset + materialData.FirstInstance + offset] = instance;
+                g_CulledInstances[firstSlot + offset] = instance;
             }
         }
 
@@ -203,7 +234,7 @@ void main()
 #else
             drawCall.VertexOffset = int(mesh.VertexOffset);
 #endif
-            drawCall.FirstInstance = instancesOffset + materialData.FirstInstance;
+            drawCall.FirstInstance = firstSlot;
 
             if (s_InstanceCount > 0)
             {

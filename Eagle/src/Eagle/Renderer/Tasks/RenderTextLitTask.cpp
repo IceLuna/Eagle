@@ -54,14 +54,14 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 
-	void RenderTextLitTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const LitTextGeometryData& data, const void* vertexPushData, RenderStats& stats)
+	void RenderTextLitTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const LitTextGeometryData& data, const void* vertexPushData, RenderStats& stats, uint32_t instanceCount)
 	{
 		const uint32_t quadsCount = (uint32_t)(data.QuadVertices.size() / 4);
 		if (quadsCount == 0)
 			return;
 
 		cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
-		cmd->DrawIndexed(data.VertexBuffer, data.IndexBuffer, quadsCount * 6, 0, 0);
+		cmd->DrawIndexedInstanced(data.VertexBuffer, data.IndexBuffer, quadsCount * 6, 0, 0, instanceCount, 0, nullptr);
 		++stats.DrawCalls;
 	}
 

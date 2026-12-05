@@ -48,7 +48,7 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 
-	void RenderSpritesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SpriteGeometryData& spritesData, const void* vertexPushData, RenderStats& stats)
+	void RenderSpritesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SpriteGeometryData& spritesData, const void* vertexPushData, RenderStats& stats, uint32_t instanceCount)
 	{
 		const uint32_t quadsCount = (uint32_t)(spritesData.QuadVertices.size() / 4);
 		if (quadsCount == 0)
@@ -56,7 +56,7 @@ namespace Eagle
 
 		if (vertexPushData)
 			cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
-		cmd->DrawIndexed(spritesData.VertexBuffer, spritesData.IndexBuffer, quadsCount * 6, 0, 0);
+		cmd->DrawIndexedInstanced(spritesData.VertexBuffer, spritesData.IndexBuffer, quadsCount * 6, 0, 0, instanceCount, 0, nullptr);
 		++stats.DrawCalls;
 	}
 

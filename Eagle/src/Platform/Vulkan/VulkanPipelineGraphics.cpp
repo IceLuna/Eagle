@@ -502,13 +502,13 @@ namespace Eagle
 		renderPassCI.pDependencies = dependencies.data();
 		renderPassCI.pSubpasses = &subpassDesc;
 		renderPassCI.subpassCount = 1;
+
+		// Multi-view framebuffers must have a single layer
+		EG_CORE_ASSERT(m_State.FramebufferLayers > 0 && (!m_State.bEnableMultiViewRendering || m_State.FramebufferLayers == 1));
 		if (m_State.bEnableMultiViewRendering)
 		{
-			for (uint32_t i = 0; i < m_State.MultiViewPasses; ++i)
-			{
-				viewMask = viewMask << 1;
-				viewMask++;
-			}
+			EG_CORE_ASSERT(m_State.MultiViewPasses > 0 && m_State.MultiViewPasses <= 32);
+			viewMask = uint32_t((uint64_t(1) << m_State.MultiViewPasses) - 1u);
 			renderPassCI.pNext = &multiviewCI;
 		}
 		VK_CHECK(vkCreateRenderPass(device, &renderPassCI, nullptr, &m_RenderPass));
@@ -568,7 +568,7 @@ namespace Eagle
 		framebufferCI.renderPass = m_RenderPass;
 		framebufferCI.width = m_Width;
 		framebufferCI.height = m_Height;
-		framebufferCI.layers = 1;
+		framebufferCI.layers = m_State.FramebufferLayers;
 		framebufferCI.pAttachments = attachmentsImageViews.data();
 		framebufferCI.flags = m_State.bImagelessFramebuffer ? VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT : 0;
 		framebufferCI.pNext = m_State.bImagelessFramebuffer ? &imagelessCI : nullptr;
@@ -757,7 +757,7 @@ namespace Eagle
 		framebufferCI.renderPass = m_RenderPass;
 		framebufferCI.width = m_Width;
 		framebufferCI.height = m_Height;
-		framebufferCI.layers = 1;
+		framebufferCI.layers = m_State.FramebufferLayers;
 		framebufferCI.pAttachments = attachmentsImageViews.data();
 		framebufferCI.flags = m_State.bImagelessFramebuffer ? VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT : 0;
 		framebufferCI.pNext = m_State.bImagelessFramebuffer ? &imagelessCI : nullptr;

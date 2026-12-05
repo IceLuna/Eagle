@@ -19,9 +19,9 @@ readonly buffer PerInstanceDataBuffer
     InstanceData g_InstanceData[];
 };
 
-// For point lights & multi-view depth-pass
+// For point lights & layered rendering
 #ifdef EG_POINT_LIGHT_PASS
-#extension GL_EXT_multiview : enable
+#extension GL_ARB_shader_viewport_layer_array : require
 layout(set = s_Set, binding = 2) readonly buffer ViewProjectionsBuffer
 {
     mat4 g_ViewProjections[];
@@ -60,7 +60,10 @@ void main()
     const uint vertexIndex = GetVertexOffset(instanceData) + gl_VertexIndex;
     const vec4 worldPos = vec4(g_SkinnedPositions[vertexIndex], 1.0);
 #ifdef EG_POINT_LIGHT_PASS
-    gl_Position = g_ViewProjections[g_LightIndex * 6 + gl_ViewIndex] * worldPos;
+    // Point light shadow casters are culled per cube face. The culling stores the face in the object ID
+    const uint face = GetObjectID(instanceData);
+    gl_Layer = int(face);
+    gl_Position = g_ViewProjections[g_LightIndex * EG_POINT_LIGHT_FACES + face] * worldPos;
 #elif defined(EG_SPOT_LIGHT_PASS)
     gl_Position = g_ViewProj * worldPos;
 #else

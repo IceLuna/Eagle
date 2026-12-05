@@ -270,6 +270,7 @@ namespace Eagle
 		deviceFeatures12.shaderFloat16 = m_PhysicalDevice->IsFloat16Supported() ? VK_TRUE : VK_FALSE;
 		deviceFeatures12.scalarBlockLayout = VK_TRUE;
 		deviceFeatures12.drawIndirectCount = VK_TRUE;
+		deviceFeatures12.shaderOutputLayer = VK_TRUE;
 #ifdef EG_GPU_TIMINGS
 		deviceFeatures12.hostQueryReset = VK_TRUE;
 #endif

@@ -2576,8 +2576,6 @@ namespace Eagle
 		if (ImGui::Begin("Stats"))
 		{
 			ImGui::PushID("RendererStats");
-			const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth
-				| ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_AllowOverlap;
 
 			const auto& stats = m_CurrentScene->GetSceneRenderer()->GetStats_MT();
 
@@ -2588,9 +2586,19 @@ namespace Eagle
 				ImGui::Text("Render time: %.3fms", wholeFrame.Timing);
 			}
 
-			if (ImGui::TreeNodeEx("Scene stats", flags))
+			if (UI::PushTreeNode("Scene stats"))
 			{
 				const float spacing = ImGui::GetStyle().FramePadding.x;
+				const size_t pointLightsCount = m_CurrentScene->GetPointLightsCount();
+				const size_t spotLightsCount = m_CurrentScene->GetSpotLightsCount();
+				const size_t dirLightsCount = m_CurrentScene->GetDirLightsCount();
+				const size_t shadowCastingPointLightsCount = m_CurrentScene->GetShadowCastingPointLightsCount();
+				const size_t shadowCastingSpotLightsCount = m_CurrentScene->GetShadowCastingSpotLightsCount();
+				const size_t shadowCastingDirLightsCount = m_CurrentScene->GetShadowCastingDirLightsCount();
+				const bool bHasIBL = m_CurrentScene->HasIBL();
+
+				const size_t totalLights = pointLightsCount + spotLightsCount + dirLightsCount + (bHasIBL ? 1 : 0);
+				const size_t totalShadowCastingLights = shadowCastingPointLightsCount + shadowCastingSpotLightsCount + shadowCastingDirLightsCount;
 
 				ImGui::Text("CPU Draw Calls");
 				ImGui::SameLine(0, spacing);
@@ -2604,11 +2612,13 @@ namespace Eagle
 				ImGui::Text("Skeletal Meshes: %d", m_CurrentScene->GetSkeletalMeshesCount());
 				ImGui::Text("Sprites: %d", m_CurrentScene->GetSpritesCount());
 				ImGui::Separator();
-				ImGui::Text("Point Lights: %d", m_CurrentScene->GetPointLightsCount());
-				ImGui::Text("Spot Lights: %d", m_CurrentScene->GetSpotLightsCount());
-				ImGui::Text("Directional Lights: %d", m_CurrentScene->GetDirLightsCount());
-				ImGui::Text("IBL: %d", m_CurrentScene->HasIBL() ? 1 : 0);
-				ImGui::TreePop();
+				ImGui::Text("Point Lights: %d (%d shadow casting)", pointLightsCount, shadowCastingPointLightsCount);
+				ImGui::Text("Spot Lights: %d (%d shadow casting)", spotLightsCount, shadowCastingSpotLightsCount);
+				ImGui::Text("Directional Lights: %d (%d shadow casting)", dirLightsCount, shadowCastingDirLightsCount);
+				ImGui::Text("IBL: %d", bHasIBL ? 1 : 0);
+				ImGui::Separator();
+				ImGui::Text("Total Lights: %d (%d shadow casting)", totalLights, totalShadowCastingLights);
+				UI::PopTreeNode();
 			}
 
 			ImGui::PopID();

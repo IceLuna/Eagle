@@ -56,6 +56,7 @@ namespace Eagle
 		glm::uvec2 Size = glm::uvec2(0, 0);
 		float LineWidth = 1.0f;
 		uint32_t MultiViewPasses = 2; // Used if `bEnableMultiViewRendering` is true
+		uint32_t FramebufferLayers = 1; // Note: Can't be combined with multi-view rendering
 		bool bEnableConservativeRasterization = false;
 		bool bImagelessFramebuffer = false;
 		bool bEnableMultiViewRendering = false;

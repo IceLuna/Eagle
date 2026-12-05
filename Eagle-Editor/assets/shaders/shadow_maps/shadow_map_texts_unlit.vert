@@ -1,3 +1,4 @@
+#include "defines.h"
 #include "text/text_unlit_vertex_input_layout.h"
 
 layout(binding = 0) readonly buffer SpriteTransformsBuffer
@@ -5,9 +6,9 @@ layout(binding = 0) readonly buffer SpriteTransformsBuffer
     mat4 g_Transforms[];
 };
 
-// For point lights & multi-view depth-pass
+// For point lights & layered rendering
 #ifdef EG_POINT_LIGHT_PASS
-#extension GL_EXT_multiview : enable
+#extension GL_ARB_shader_viewport_layer_array : require
 layout(binding = 1) readonly buffer ViewProjectionsBuffer
 {
     mat4 g_ViewProjections[];
@@ -43,7 +44,10 @@ void main()
     o_AtlasIndex = a_AtlasIndex;
 
 #ifdef EG_POINT_LIGHT_PASS
-    gl_Position = g_ViewProjections[g_LightIndex * 6 + gl_ViewIndex] * worldPos;
+    // Drawn with an instance per cube face
+    const uint face = uint(gl_InstanceIndex);
+    gl_Layer = int(face);
+    gl_Position = g_ViewProjections[g_LightIndex * EG_POINT_LIGHT_FACES + face] * worldPos;
 #elif defined(EG_SPOT_LIGHT_PASS)
     gl_Position = g_ViewProj * worldPos;
 #else

@@ -2416,4 +2416,19 @@ namespace Eagle
 			}
 		}
 	}
+
+	size_t Scene::GetShadowCastingPointLightsCount() const
+	{
+		return std::ranges::count_if(m_PointLights, [](const PointLightComponent* light) { return light->DoesCastShadows(); });
+	}
+
+	size_t Scene::GetShadowCastingSpotLightsCount() const
+	{
+		return std::ranges::count_if(m_SpotLights, [](const SpotLightComponent* light) { return light->DoesCastShadows(); });
+	}
+
+	size_t Scene::GetShadowCastingDirLightsCount() const
+	{
+		return std::ranges::count_if(m_DirectionalLights, [](const DirectionalLightComponent* light) { return light->DoesCastShadows(); });
+	}
 }

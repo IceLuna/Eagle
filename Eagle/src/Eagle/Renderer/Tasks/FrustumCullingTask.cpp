@@ -27,11 +27,11 @@ ShadowCullingView ShadowCullingView::FromViewProjection(const glm::mat4& viewPro
 	return view;
 }
 
-ShadowCullingView ShadowCullingView::FromSphere(const glm::vec3& center, float radius)
+ShadowCullingView ShadowCullingView::FromPointLight(const glm::vec3& position, float radius)
 {
 	ShadowCullingView view{};
-	view.Type = EG_SHADOW_CULLING_VIEW_SPHERE;
-	view.Sphere = glm::vec4(center, radius);
+	view.Type = EG_SHADOW_CULLING_VIEW_POINT_LIGHT;
+	view.Sphere = glm::vec4(position, radius);
 	return view;
 }
 
@@ -58,8 +58,9 @@ namespace Eagle
 	{
 		FrustumCullingResult& Result;
 		const Ref<Buffer>& Instances;
-		const Ref<Buffer>* Views = nullptr; // Only for shadow culling
-		uint32_t NumViews = 1;              // Each view has its own region in `Result` & `Instances`
+		const Ref<Buffer>* ViewRegions = nullptr; // Only for shadow culling
+		const Ref<Buffer>* Views = nullptr;       // Only for shadow culling
+		uint32_t NumViews = 1;                    // Each view has its own region in `Result` & `Instances`
 	};
 
 	struct CameraCullingPushData
@@ -239,7 +240,10 @@ namespace Eagle
 			pipeline->SetBuffer(ctx.SkinnedAABBs, 0, 8);
 		}
 		if (target.Views)
+		{
 			pipeline->SetBuffer(*target.Views, 0, 9);
+			pipeline->SetBuffer(*target.ViewRegions, 0, 10);
+		}
 
 		cmd->FillBuffer(result.DrawCountBuffer, 0);
 		cmd->TransitionLayout(result.IndirectArgsBuffer, result.IndirectArgsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
@@ -314,7 +318,8 @@ namespace Eagle
 		cmd->TransitionLayout(output->InstanceBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex | BufferReadAccess::NonPixelShaderRead);
 	}
 
-	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, uint32_t numViews, bool bTranslucentCasters)
+	// @numRegions. Total number of instance regions that `views` use
+	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, const Ref<Buffer>& viewRegionsBuffer, uint32_t numViews, uint32_t numRegions, bool bTranslucentCasters)
 	{
 		const auto& cmd = ctx.Cmd;
 		FrustumCulledMeshes& output = ctx.Output;
@@ -324,7 +329,7 @@ namespace Eagle
 		if (numViews == 0 || instancesPerView == 0)
 			return;
 
-		const size_t totalInstances = size_t(numViews) * instancesPerView;
+		const size_t totalInstances = size_t(numRegions) * instancesPerView;
 		EG_CORE_ASSERT(totalInstances <= UINT32_MAX); // Most likely this is never gonna be hit but still, instances are indexed with uint in the shader
 
 		const size_t instanceSize = ctx.bSkeletal ? sizeof(SkeletalPerInstanceData) : sizeof(PerInstanceData);
@@ -345,7 +350,7 @@ namespace Eagle
 					continue;
 
 				auto& data = side->BlendModes[blendMode];
-				const CullTarget target{ .Result = data.ShadowResult, .Instances = output.ShadowInstanceBuffer, .Views = &viewsBuffer, .NumViews = numViews };
+				const CullTarget target{ .Result = data.ShadowResult, .Instances = output.ShadowInstanceBuffer, .ViewRegions = &viewRegionsBuffer, .Views = &viewsBuffer, .NumViews = numViews };
 				Cull_Internal(ctx, data, target, data.Result.MaxDrawCalls, pushData);
 			}
 		}
@@ -376,6 +381,9 @@ namespace Eagle
 		viewsSpecs.Size = 16 * sizeof(ShadowCullingView);
 		viewsSpecs.Layout = BufferLayoutType::StorageBuffer;
 		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "FrustumCulling_ShadowCullingViews");
+
+		viewsSpecs.Size = 16 * sizeof(uint32_t);
+		m_ShadowCullingViewRegionsBuffer = Buffer::Create(viewsSpecs, "FrustumCulling_ShadowCullingViewRegions");
 
 		m_CulledStaticMeshes.Init(false);
 		m_CulledSkeletalMeshes.Init(true);
@@ -408,22 +416,33 @@ namespace Eagle
 		EG_CORE_ASSERT(m_PreparedFrame == RenderManager::GetFrameNumber_RT());
 
 		const uint32_t numViews = (uint32_t)views.size();
+
+		// Each view writes its culled instances into its own instance region. A point light needs one per cube face
+		m_ShadowCullingViewFirstRegions.clear();
+		uint32_t numRegions = 0u;
+		for (const ShadowCullingView& view : views)
+		{
+			m_ShadowCullingViewFirstRegions.push_back(numRegions);
+			numRegions += (view.Type == EG_SHADOW_CULLING_VIEW_POINT_LIGHT) ? EG_POINT_LIGHT_FACES : 1u;
+		}
+
 		if (numViews > 0)
 		{
 			const size_t viewsSize = views.size_bytes();
 			EnsureSize(m_ShadowCullingViewsBuffer, viewsSize);
 			cmd->Write(m_ShadowCullingViewsBuffer, views.data(), viewsSize, 0, m_ShadowCullingViewsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+			Upload(cmd, m_ShadowCullingViewRegionsBuffer, m_ShadowCullingViewFirstRegions);
 		}
 
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Static Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Static Meshes");
-			CullShadowCasterMeshes(MakeStaticMeshesContext(cmd, m_StaticShadowCulling, m_Renderer, m_CulledStaticMeshes), m_ShadowCullingViewsBuffer, numViews, bTranslucentCasters);
+			CullShadowCasterMeshes(MakeStaticMeshesContext(cmd, m_StaticShadowCulling, m_Renderer, m_CulledStaticMeshes), m_ShadowCullingViewsBuffer, m_ShadowCullingViewRegionsBuffer, numViews, numRegions, bTranslucentCasters);
 		}
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters. Skeletal Meshes");
 			EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters. Skeletal Meshes");
-			CullShadowCasterMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalShadowCulling, m_Renderer, m_CulledSkeletalMeshes), m_ShadowCullingViewsBuffer, numViews, bTranslucentCasters);
+			CullShadowCasterMeshes(MakeSkeletalMeshesContext(cmd, m_SkeletalShadowCulling, m_Renderer, m_CulledSkeletalMeshes), m_ShadowCullingViewsBuffer, m_ShadowCullingViewRegionsBuffer, numViews, numRegions, bTranslucentCasters);
 		}
 	}
 

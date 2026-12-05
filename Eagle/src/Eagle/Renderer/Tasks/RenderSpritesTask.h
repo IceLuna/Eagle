@@ -35,7 +35,7 @@ namespace Eagle
 		void InitPipeline();
 
 		static void Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const QuadsRenderData<SpriteGeometryData>::BlendModeGeomType& spritesData, const void* vertexPushData, RenderStats& stats);
-		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SpriteGeometryData& spritesData, const void* vertexPushData, RenderStats& stats);
+		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SpriteGeometryData& spritesData, const void* vertexPushData, RenderStats& stats, uint32_t instanceCount = 1);
 
 	private:
 		void RenderOpaque(const Ref<CommandBuffer>& cmd);

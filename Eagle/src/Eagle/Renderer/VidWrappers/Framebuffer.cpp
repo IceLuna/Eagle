@@ -6,12 +6,12 @@
 
 namespace Eagle
 {
-	Ref<Framebuffer> Framebuffer::Create(const std::vector<Ref<Image>>& images, glm::uvec2 size, const void* renderPassHandle)
+	Ref<Framebuffer> Framebuffer::Create(const std::vector<Ref<Image>>& images, glm::uvec2 size, const void* renderPassHandle, uint32_t layers)
 	{
 		switch (RenderManager::GetAPI())
 		{
 			case RendererAPIType::Vulkan:
-				return MakeRef<VulkanFramebuffer>(images, size, renderPassHandle);
+				return MakeRef<VulkanFramebuffer>(images, size, renderPassHandle, layers);
 		}
 		EG_CORE_ASSERT(false, "Unknown RendererAPI!");
 		return nullptr;
