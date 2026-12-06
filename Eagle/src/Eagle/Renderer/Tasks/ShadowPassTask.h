@@ -68,7 +68,7 @@ namespace Eagle
 		void HandleSpotLightResources(const Ref<CommandBuffer>& cmd);
 		void HandleDirectionalLightResources(const Ref<CommandBuffer>& cmd);
 		void CullShadowCasters(const Ref<CommandBuffer>& cmd);
-		void ClearShadowMaps(const Ref<CommandBuffer>& cmd);
+		void PrepareShadowMapsForRendering(const Ref<CommandBuffer>& cmd);
 		void PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd);
 
 		void HandleColoredPointLightShadowMaps();
@@ -170,7 +170,8 @@ namespace Eagle
 		std::vector<Ref<Image>> m_DLCDShadowMaps;
 		std::vector<Ref<Framebuffer>> m_DLCFramebuffers;
 
-		std::vector<RenderTargetClear> m_ShadowMapClears;
+		std::vector<Ref<Image>> m_DepthShadowMapsToRender;
+		std::vector<Ref<Image>> m_ColorShadowMapsToRender;
 		std::vector<Ref<Image>> m_ShadowMapsToSample;
 
 		// For opacity meshes

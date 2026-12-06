@@ -31,14 +31,15 @@ namespace Eagle
 	class ShadowMapRenderPass
 	{
 	public:
-		ShadowMapRenderPass(const Ref<CommandBuffer>& cmd, const Ref<Framebuffer>& framebuffer)
-			: m_Cmd(cmd), m_Framebuffer(framebuffer) {
+		ShadowMapRenderPass(const Ref<CommandBuffer>& cmd, const Ref<Framebuffer>& framebuffer, const Ref<PipelineGraphics>& beginPipeline)
+			: m_Cmd(cmd), m_Pipeline(beginPipeline.get())
+		{
+			m_Cmd->BeginGraphics(beginPipeline, framebuffer);
 		}
 
 		~ShadowMapRenderPass()
 		{
-			if (m_Pipeline)
-				m_Cmd->EndGraphics();
+			m_Cmd->EndGraphics();
 		}
 
 		ShadowMapRenderPass(const ShadowMapRenderPass&) = delete;
@@ -46,9 +47,7 @@ namespace Eagle
 
 		void Bind(const Ref<PipelineGraphics>& pipeline)
 		{
-			if (!m_Pipeline)
-				m_Cmd->BeginGraphics(pipeline, m_Framebuffer);
-			else if (m_Pipeline != pipeline.get())
+			if (m_Pipeline != pipeline.get())
 				m_Cmd->BindGraphicsPipeline(pipeline);
 
 			m_Pipeline = pipeline.get();
@@ -58,7 +57,6 @@ namespace Eagle
 
 	private:
 		const Ref<CommandBuffer>& m_Cmd;
-		const Ref<Framebuffer>& m_Framebuffer;
 		const PipelineGraphics* m_Pipeline = nullptr;
 	};
 
@@ -292,9 +290,7 @@ namespace Eagle
 		HandleDirectionalLightResources(cmd);
 		CullShadowCasters(cmd);
 
-		// Clears framebuffers if they weren't
-		// It's required so that shadowmaps don't have invalid values and shading translucent objects to work correctly
-		ClearShadowMaps(cmd);
+		PrepareShadowMapsForRendering(cmd);
 
 		RenderDirectionalLightShadowMaps(cmd);
 		RenderPointLightShadowMaps(cmd);
@@ -615,27 +611,24 @@ namespace Eagle
 		m_Renderer.GetFrustumCullingTask()->CullShadowCasters(cmd, views, bTranslucencyShadowsEnabled);
 	}
 
-	void ShadowPassTask::ClearShadowMaps(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::PrepareShadowMapsForRendering(const Ref<CommandBuffer>& cmd)
 	{
-		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass. Clearing shadow-maps");
-		EG_CPU_TIMING_SCOPED("Shadow pass. Clearing shadow-maps");
+		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass. Preparing shadow-maps for rendering");
+		EG_CPU_TIMING_SCOPED("Shadow pass. Preparing shadow-maps for rendering");
 
-		constexpr float depthClearValue = 0.0f;
-		constexpr glm::vec4 depthClearValue4 = glm::vec4(depthClearValue);
-		constexpr glm::vec4 coloredClearValue = glm::vec4(1, 1, 1, 0);
+		m_DepthShadowMapsToRender.clear();
+		m_ColorShadowMapsToRender.clear();
+		const auto addDepth = [this](const Ref<Image>& sm) { m_DepthShadowMapsToRender.push_back(sm); };
+		const auto addColor = [this](const Ref<Image>& sm) { m_ColorShadowMapsToRender.push_back(sm); };
 
-		m_ShadowMapClears.clear();
-		const auto clearDepth = [this](const Ref<Image>& sm) { m_ShadowMapClears.push_back({ .Image = sm, .Depth = depthClearValue }); };
-		const auto clearColor = [this](const Ref<Image>& sm, const glm::vec4& color) { m_ShadowMapClears.push_back({ .Image = sm, .Color = color }); };
-
-		const auto clearSlot = [&](uint32_t slot, bool bVolumetricLight, const std::vector<Ref<Image>>& shadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
+		const auto addSlot = [&](uint32_t slot, bool bVolumetricLight, const std::vector<Ref<Image>>& shadowMaps, const std::vector<Ref<Image>>& coloredShadowMaps, const std::vector<Ref<Image>>& coloredDepthShadowMaps)
 		{
-			clearDepth(shadowMaps[slot]);
+			addDepth(shadowMaps[slot]);
 			if (bTranslucencyShadowsEnabled)
 			{
-				clearColor(coloredShadowMaps[slot], coloredClearValue);
+				addColor(coloredShadowMaps[slot]);
 				if (bUseVolumetricLights && bVolumetricLight)
-					clearColor(coloredDepthShadowMaps[slot], depthClearValue4);
+					addColor(coloredDepthShadowMaps[slot]);
 			}
 		};
 
@@ -643,35 +636,36 @@ namespace Eagle
 		for (const size_t index : m_PointLightIndices)
 		{
 			const auto& pointLight = pointLights[index];
-			clearSlot(pointLight.ShadowMapIndex, pointLight.IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
+			addSlot(pointLight.ShadowMapIndex, pointLight.IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
 		}
 
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
 		for (const size_t index : m_SpotLightIndices)
 		{
 			const auto& spotLight = spotLights[index];
-			clearSlot(spotLight.ShadowMapIndex, spotLight.IsVolumetric(), m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
+			addSlot(spotLight.ShadowMapIndex, spotLight.IsVolumetric(), m_SLShadowMaps, m_SLCShadowMaps, m_SLCDShadowMaps);
 		}
 
 		const auto& dirLight = m_Renderer.GetDirectionalLight();
 		if (m_Renderer.HasDirectionalLight() && dirLight.DoesCastShadows())
 		{
 			for (const auto& sm : m_DLShadowMaps)
-				clearDepth(sm);
+				addDepth(sm);
 
 			if (bTranslucencyShadowsEnabled)
 			{
 				for (const auto& sm : m_DLCShadowMaps)
-					clearColor(sm, coloredClearValue);
+					addColor(sm);
 			}
 			if (bUseVolumetricLights && dirLight.IsVolumetric())
 			{
 				for (const auto& sm : m_DLCDShadowMaps)
-					clearColor(sm, depthClearValue4);
+					addColor(sm);
 			}
 		}
 
-		cmd->ClearRenderTargets(m_ShadowMapClears);
+		cmd->TransitionLayouts(m_DepthShadowMapsToRender, ImageLayoutType::DepthStencilWrite);
+		cmd->TransitionLayouts(m_ColorShadowMapsToRender, ImageLayoutType::RenderTarget);
 	}
 
 	void ShadowPassTask::PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd)
@@ -1023,7 +1017,8 @@ namespace Eagle
 		};
 
 		{
-			ShadowMapRenderPass pass(cmd, view.DepthFramebuffer);
+			// The render pass of opaque meshes is started even if there's no meshes to render, so that it clears the attachments
+			ShadowMapRenderPass pass(cmd, view.DepthFramebuffer, pipelines.Meshes[uint32_t(MaterialBlendMode::Opaque)]);
 			drawMeshes(pass, MaterialBlendMode::Opaque);
 			drawMeshes(pass, MaterialBlendMode::Masked);
 			drawSkeletalMeshes(pass, MaterialBlendMode::Opaque);
@@ -1037,7 +1032,8 @@ namespace Eagle
 
 		if (view.TranslucentFramebuffer)
 		{
-			ShadowMapRenderPass pass(cmd, view.TranslucentFramebuffer);
+			// The render pass of translucent meshes is started even if there's no meshes to render, so that it clears the attachments
+			ShadowMapRenderPass pass(cmd, view.TranslucentFramebuffer, pipelines.Meshes[uint32_t(MaterialBlendMode::Translucent)]);
 			drawUnlitTexts(pass, pipelines.TranslucentUnlitTexts, MaterialBlendMode::Translucent);
 			drawMeshes(pass, MaterialBlendMode::Translucent);
 			drawSkeletalMeshes(pass, MaterialBlendMode::Translucent);
@@ -1143,7 +1139,7 @@ namespace Eagle
 			depthAttachment.FinalLayout = ImageLayoutType::DepthStencilWrite;
 			depthAttachment.Image = RenderManager::GetDummyDepthImage();
 			depthAttachment.bWriteDepth = true;
-			depthAttachment.ClearOperation = ClearOperation::Load;
+			depthAttachment.ClearOperation = ClearOperation::Clear;
 			depthAttachment.DepthCompareOp = CompareOperation::Greater;
 
 			PipelineGraphicsState state;
@@ -1166,7 +1162,7 @@ namespace Eagle
 			depthAttachment.InitialLayout = ImageLayoutType::DepthStencilWrite;
 			depthAttachment.FinalLayout = ImageLayoutType::DepthStencilWrite;
 			depthAttachment.Image = RenderManager::GetDummyDepthCubeImage();
-			depthAttachment.ClearOperation = ClearOperation::Load;
+			depthAttachment.ClearOperation = ClearOperation::Clear;
 			depthAttachment.DepthCompareOp = CompareOperation::Greater;
 
 			ShaderDefines defines;
@@ -1193,7 +1189,7 @@ namespace Eagle
 			depthAttachment.InitialLayout = ImageLayoutType::DepthStencilWrite;
 			depthAttachment.FinalLayout = ImageLayoutType::DepthStencilWrite;
 			depthAttachment.Image = RenderManager::GetDummyDepthImage();
-			depthAttachment.ClearOperation = ClearOperation::Load;
+			depthAttachment.ClearOperation = ClearOperation::Clear;
 			depthAttachment.DepthCompareOp = CompareOperation::Greater;
 
 			ShaderDefines defines;
@@ -1242,7 +1238,8 @@ namespace Eagle
 			colorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.Image = RenderManager::GetDummyImage();
-			colorAttachment.ClearOperation = ClearOperation::Load;
+			colorAttachment.ClearOperation = ClearOperation::Clear;
+			colorAttachment.ClearColor = glm::vec4(1.f, 1.f, 1.f, 0.f);
 			colorAttachment.bBlendEnabled = true;
 			colorAttachment.BlendingState.BlendSrc = BlendFactor::Zero;
 			colorAttachment.BlendingState.BlendDst = BlendFactor::SrcColor;
@@ -1252,7 +1249,7 @@ namespace Eagle
 			depthColorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.Image = RenderManager::GetDummyImageR16();
-			depthColorAttachment.ClearOperation = ClearOperation::Load;
+			depthColorAttachment.ClearOperation = ClearOperation::Clear;
 			depthColorAttachment.bBlendEnabled = true;
 			depthColorAttachment.BlendingState.BlendSrc = BlendFactor::One;
 			depthColorAttachment.BlendingState.BlendDst = BlendFactor::One;
@@ -1298,7 +1295,8 @@ namespace Eagle
 			colorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.Image = RenderManager::GetDummyImageCube();
-			colorAttachment.ClearOperation = ClearOperation::Load;
+			colorAttachment.ClearOperation = ClearOperation::Clear;
+			colorAttachment.ClearColor = glm::vec4(1.f, 1.f, 1.f, 0.f);
 			colorAttachment.bBlendEnabled = true;
 			colorAttachment.BlendingState.BlendSrc = BlendFactor::Zero;
 			colorAttachment.BlendingState.BlendDst = BlendFactor::SrcColor;
@@ -1308,7 +1306,7 @@ namespace Eagle
 			depthColorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.Image = RenderManager::GetDummyImageR16Cube();
-			depthColorAttachment.ClearOperation = ClearOperation::Load;
+			depthColorAttachment.ClearOperation = ClearOperation::Clear;
 			depthColorAttachment.bBlendEnabled = true;
 			depthColorAttachment.BlendingState.BlendSrc = BlendFactor::One;
 			depthColorAttachment.BlendingState.BlendDst = BlendFactor::One;
@@ -1351,7 +1349,8 @@ namespace Eagle
 			colorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			colorAttachment.Image = RenderManager::GetDummyImage();
-			colorAttachment.ClearOperation = ClearOperation::Load;
+			colorAttachment.ClearOperation = ClearOperation::Clear;
+			colorAttachment.ClearColor = glm::vec4(1.f, 1.f, 1.f, 0.f);
 			colorAttachment.bBlendEnabled = true;
 			colorAttachment.BlendingState.BlendSrc = BlendFactor::Zero;
 			colorAttachment.BlendingState.BlendDst = BlendFactor::SrcColor;
@@ -1361,7 +1360,7 @@ namespace Eagle
 			depthColorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 			depthColorAttachment.Image = RenderManager::GetDummyImageR16();
-			depthColorAttachment.ClearOperation = ClearOperation::Load;
+			depthColorAttachment.ClearOperation = ClearOperation::Clear;
 			depthColorAttachment.bBlendEnabled = true;
 			depthColorAttachment.BlendingState.BlendSrc = BlendFactor::One;
 			depthColorAttachment.BlendingState.BlendDst = BlendFactor::One;
