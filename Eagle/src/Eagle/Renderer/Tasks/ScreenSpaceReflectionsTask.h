@@ -19,7 +19,8 @@ namespace Eagle
 		void OnResize(const glm::uvec2 size) override;
 
 	private:
-		void CreateSSSRContext();
+		// Returns false if it couldn't be created
+		bool CreateSSSRContext();
 		void DestroySSSRContext();
 
 		void InitPipeline();
@@ -28,7 +29,8 @@ namespace Eagle
 	private:
 		// SSSR Context members
 		FfxSssrContextDescription m_InitializationParameters = {};
-		FfxSssrContext            m_Context;
+		FfxSssrContext m_Context;
+		bool m_bContextCreated = false;
 
 		ScopedDataBuffer m_ScratchBuffer;
 		Ref<PipelineCompute> m_CompositePipeline;

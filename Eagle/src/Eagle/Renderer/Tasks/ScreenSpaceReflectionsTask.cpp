@@ -42,7 +42,7 @@ namespace Eagle
 		InitPipeline();
 		InitResources();
 
-		CreateSSSRContext();
+		m_bContextCreated = CreateSSSRContext();
 	}
 
 	ScreenSpaceReflectionsTask::~ScreenSpaceReflectionsTask()
@@ -50,7 +50,7 @@ namespace Eagle
 		DestroySSSRContext();
 	}
 
-	void ScreenSpaceReflectionsTask::CreateSSSRContext()
+	bool ScreenSpaceReflectionsTask::CreateSSSRContext()
 	{
 		// Currently, only supported for VK.
 		// To support DX12, we need to abstract SSSR function calls
@@ -70,7 +70,13 @@ namespace Eagle
 		m_ScratchBuffer.Allocate(scratchBufferSize);
 		m_ScratchBuffer.SetToZero();
 		FfxErrorCode errorCode = ffxGetInterfaceVK(&m_InitializationParameters.backendInterface, ffxDevice, m_ScratchBuffer.Data(), scratchBufferSize, FFX_SSSR_CONTEXT_COUNT);
-		EG_CORE_ASSERT(errorCode == FFX_OK);
+		if (errorCode != FFX_OK)
+		{
+			EG_CORE_ERROR("Screen-Space Reflections: failed to initialize the FidelityFX backend (error {:#x}). They're disabled until the viewport is resized", uint32_t(errorCode));
+			m_ScratchBuffer.Release();
+			m_InitializationParameters.backendInterface.scratchBuffer = nullptr;
+			return false;
+		}
 
 		m_InitializationParameters.flags = FFX_SSSR_ENABLE_DEPTH_INVERTED;
 		m_InitializationParameters.renderSize.width = m_Size.x;
@@ -78,11 +84,23 @@ namespace Eagle
 		m_InitializationParameters.normalsHistoryBufferFormat = ToFfxFormat(m_Normals->GetFormat());
 
 		errorCode = ffxSssrContextCreate(&m_Context, &m_InitializationParameters);
-		EG_CORE_ASSERT(errorCode == FFX_OK);
+		if (errorCode != FFX_OK)
+		{
+			EG_CORE_ERROR("Screen-Space Reflections: failed to create the FidelityFX SSSR context (error {:#x}). They're disabled until the viewport is resized", uint32_t(errorCode));
+			m_ScratchBuffer.Release();
+			m_InitializationParameters.backendInterface.scratchBuffer = nullptr;
+			return false;
+		}
+
+		return true;
 	}
 
 	void ScreenSpaceReflectionsTask::DestroySSSRContext()
 	{
+		if (!m_bContextCreated)
+			return;
+
+		m_bContextCreated = false;
 		RenderManager::SubmitResourceFree([ffxContext = m_Context, scratchBuffer = std::move(m_ScratchBuffer)]() mutable
 		{
 			ffxSssrContextDestroy(&ffxContext);
@@ -94,6 +112,9 @@ namespace Eagle
 	
 	void ScreenSpaceReflectionsTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
 	{
+		if (!m_bContextCreated)
+			return;
+
 		EG_GPU_TIMING_SCOPED(cmd, "Screen-Space Reflections");
 		EG_CPU_TIMING_SCOPED("Screen-Space Reflections");
 
@@ -242,7 +263,7 @@ namespace Eagle
 		InitResources();
 
 		DestroySSSRContext();
-		CreateSSSRContext();
+		m_bContextCreated = CreateSSSRContext();
 	}
 
 	void ScreenSpaceReflectionsTask::InitPipeline()

@@ -18,13 +18,16 @@ namespace Eagle
 		SplashScreen::SetStatus("Loading the startup scene");
 
 		auto& window = Application::Get().GetWindow();
+
+		LoadRendererSettings();
+		Ref<SceneRenderer> sceneRenderer = MakeRef<SceneRenderer>(glm::uvec2{ 1, 1 }, m_RendererSettings);
 		
 		const auto& projectInfo = Project::GetProjectInfo();
 		const auto& startScene = projectInfo.GameStartupScene;
 		if (startScene)
 		{
 			const auto& scenePath = startScene->GetPath();
-			Ref<Scene> scene = MakeRef<Scene>(Utils::AsString(scenePath.filename()), nullptr, true);
+			Ref<Scene> scene = MakeRef<Scene>(Utils::AsString(scenePath.filename()), sceneRenderer, true);
 			Ref<ScopedDataBuffer> sceneData;
 			if (AssetManager::GetRuntimeAssetData(scenePath, &sceneData))
 			{
@@ -34,12 +37,11 @@ namespace Eagle
 		}
 		else
 		{
-			m_DummyScene = MakeRef<Scene>("Dummy scene");
+			m_DummyScene = MakeRef<Scene>("Dummy scene", sceneRenderer);
 			m_CurrentScene = m_DummyScene;
 			m_CurrentScene->bDrawMiscellaneous = false;
 		}
 
-		LoadRendererSettings();
 		window.SetVSync(m_VSync);
 		window.SetWindowTitle(projectInfo.Name);
 		window.SetFullscreen(m_Fullscreen);

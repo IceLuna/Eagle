@@ -929,7 +929,7 @@ namespace Eagle
 		m_Camera = camera;
 
 		// Scene creation needs to go through this way of setting it up since we need to get Ref<Scene> immediately
-		m_EditorScene = MakeRef<Scene>("Editor Scene");
+		m_EditorScene = MakeRef<Scene>("Editor Scene", MakeRef<SceneRenderer>(glm::uvec2{ 1, 1 }, settings));
 		SetCurrentScene(m_EditorScene);
 		if (m_OpenedSceneAsset)
 		{
