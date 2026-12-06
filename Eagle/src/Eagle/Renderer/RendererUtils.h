@@ -954,6 +954,9 @@ namespace Eagle
         uint32_t SpotLightShadowMapSize = 1024u;
         std::vector<uint32_t> DirLightShadowMapSizes = { 4096u, 2048u, 2048u, 2048u };
 
+        // 16-bit shadow maps instead of the default depth format (usually 32-bit, depends if GPU supports it).
+        bool bUse16BitDepth = true;
+
         static constexpr uint32_t MinPointLightShadowMapSize = 64u;
         static constexpr uint32_t MinSpotLightShadowMapSize = 64u;
         static constexpr uint32_t MinDirLightShadowMapSize = 64u;
@@ -961,7 +964,8 @@ namespace Eagle
         bool operator== (const ShadowMapsSettings& other) const
         {
             bool bEqual = PointLightShadowMapSize == other.PointLightShadowMapSize &&
-                SpotLightShadowMapSize == other.SpotLightShadowMapSize;
+                SpotLightShadowMapSize == other.SpotLightShadowMapSize &&
+                bUse16BitDepth == other.bUse16BitDepth;
 
             if (bEqual)
                 return DirLightsEqual(other);

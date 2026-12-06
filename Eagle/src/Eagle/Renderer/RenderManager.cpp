@@ -68,6 +68,8 @@ namespace Eagle
 		Ref<Image> DummyRGBA32FImage;
 		Ref<Image> DummyDepthImage;
 		Ref<Image> DummyCubeDepthImage;
+		Ref<Image> DummyDepthImage16;
+		Ref<Image> DummyCubeDepthImage16;
 		Ref<Image> BRDFLUTImage;
 		Ref<TextureCube> DummyIBL;
 
@@ -232,10 +234,10 @@ namespace Eagle
 		}
 	}
 
-	static Ref<Image> CreateDepthImage(glm::uvec3 size, std::string_view debugName, bool bCube)
+	static Ref<Image> CreateDepthImage(glm::uvec3 size, std::string_view debugName, bool bCube, bool b16Bit = false)
 	{
 		ImageSpecifications depthSpecs;
-		depthSpecs.Format = Application::Get().GetRenderContext()->GetDepthFormat();
+		depthSpecs.Format = b16Bit ? ImageFormat::D16_UNorm : Application::Get().GetRenderContext()->GetDepthFormat();
 		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled | ImageUsage::TransferDst;
 		depthSpecs.bIsCube = bCube;
 		depthSpecs.Size = size;
@@ -493,6 +495,8 @@ namespace Eagle
 
 		s_RendererData->DummyCubeDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth Cube", true);
 		s_RendererData->DummyDepthImage = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth", false);
+		s_RendererData->DummyCubeDepthImage16 = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth Cube 16-bit", true, true);
+		s_RendererData->DummyDepthImage16 = CreateDepthImage(glm::uvec3{ 1, 1, 1 }, "Engine/Dummy Images/Depth 16-bit", false, true);
 
 		s_RendererData->IBLVertex     = Shader::Create("ibl.vert", ShaderType::Vertex);
 		s_RendererData->IBLFrag       = Shader::Create("ibl.frag", ShaderType::Fragment);
@@ -514,6 +518,8 @@ namespace Eagle
 		{
 			cmd->ClearDepthStencilImage(s_RendererData->DummyDepthImage, 0, 0, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
 			cmd->ClearDepthStencilImage(s_RendererData->DummyCubeDepthImage, 0, 0, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
+			cmd->ClearDepthStencilImage(s_RendererData->DummyDepthImage16, 0, 0, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
+			cmd->ClearDepthStencilImage(s_RendererData->DummyCubeDepthImage16, 0, 0, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
 			cmd->ClearColorImage(s_RendererData->DummyImage, glm::vec4(0), ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
 			cmd->ClearColorImage(s_RendererData->DummyImageCube, glm::vec4(0), ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
 			cmd->ClearColorImage(s_RendererData->DummyImageR16, glm::vec4(0), ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
@@ -577,6 +583,16 @@ namespace Eagle
 	const Ref<Image>& RenderManager::GetDummyDepthImage()
 	{
 		return s_RendererData->DummyDepthImage;
+	}
+
+	const Ref<Image>& RenderManager::GetDummyDepthCubeImage16()
+	{
+		return s_RendererData->DummyCubeDepthImage16;
+	}
+
+	const Ref<Image>& RenderManager::GetDummyDepthImage16()
+	{
+		return s_RendererData->DummyDepthImage16;
 	}
 
 	const Ref<TextureCube>& RenderManager::GetDummyIBL()

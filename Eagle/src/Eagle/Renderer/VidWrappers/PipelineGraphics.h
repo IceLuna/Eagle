@@ -58,6 +58,7 @@ namespace Eagle
 		uint32_t MultiViewPasses = 2; // Used if `bEnableMultiViewRendering` is true
 		uint32_t FramebufferLayers = 1; // Note: Can't be combined with multi-view rendering
 		bool bEnableConservativeRasterization = false;
+		bool bEnableDepthClamp = false; // The depth of fragments outside of the near & far planes is clamped to them, instead of clipping them
 		bool bImagelessFramebuffer = false;
 		bool bEnableMultiViewRendering = false;
 		bool bEnableAlphaToCoverage = false;

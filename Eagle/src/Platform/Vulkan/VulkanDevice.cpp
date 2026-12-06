@@ -165,6 +165,14 @@ namespace Eagle
 			return supportedFeatures.samplerAnisotropy;
 		}
 
+		static bool CheckForDepthClamp(VkPhysicalDevice physicalDevice)
+		{
+			VkPhysicalDeviceFeatures supportedFeatures;
+			vkGetPhysicalDeviceFeatures(physicalDevice, &supportedFeatures);
+
+			return supportedFeatures.depthClamp;
+		}
+
 		static SupportedTextureCompressions CheckForTextureCompressionSupport(VkPhysicalDevice physicalDevice)
 		{
 			VkPhysicalDeviceFeatures supportedFeatures;
@@ -186,7 +194,8 @@ namespace Eagle
 			bool bExtensionsSupported = AreExtensionsSupported(device, extensions);
 			bool bSupportsBindlessTextures = DoesSupportBindlessTextures(device);
 			bool bSupportsShaderOutputLayer = CheckForShaderOutputLayer(device);
-			bool bSuitable = bSupportsIndirectIndexing && bExtensionsSupported && bSupportsBindlessTextures && bSupportsShaderOutputLayer && outFamilyIndices->IsComplete(bRequirePresent);
+			bool bSupportsDepthClamp = CheckForDepthClamp(device);
+			bool bSuitable = bSupportsIndirectIndexing && bExtensionsSupported && bSupportsBindlessTextures && bSupportsShaderOutputLayer && bSupportsDepthClamp && outFamilyIndices->IsComplete(bRequirePresent);
 
 			bool bSwapchainAdequate = true;
 			if (bRequirePresent && bSuitable)

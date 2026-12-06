@@ -186,10 +186,10 @@ float DirLight_ShadowCalculation_Soft(sampler2DShadow shadowMap, vec3 fragPosLig
 	return visibility;
 }
 
-float PointLight_ShadowCalculation_Soft(samplerCubeShadow depthTexture, vec3 samplePos, float NdotL, float farDistance)
+float PointLight_ShadowCalculation_Soft(samplerCubeShadow depthTexture, vec3 samplePos, float NdotL, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
-	const float currentDepth = VectorToDepth(samplePos, farDistance, EG_POINT_LIGHT_NEAR) + bias;
+	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
 	const ivec2 pixel = ivec2(mod(EG_PIXEL_COORDS, vec2(EG_SM_DISTRIBUTION_TEXTURE_SIZE)));
 
 	float visibilitySum = 0.f;
@@ -287,7 +287,7 @@ float DirLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLig
 	return ShadowVisibility_PCF(shadowMap, uv, currentDepth);
 }
 
-float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 samplePos, float NdotL, float farDistance)
+float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 samplePos, float NdotL, float nearDistance, float farDistance)
 {
 	const int samples = 20;
 	const float invSamples = 1.f / float(samples);
@@ -301,7 +301,7 @@ float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 sam
 	);
 
 	const float bias = s_BaseBias;
-	const float currentDepth = VectorToDepth(samplePos, farDistance, EG_POINT_LIGHT_NEAR) + bias;
+	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
 	float visibility = 0.f;
 
 	const float distanceToLight = length(samplePos);
@@ -401,9 +401,9 @@ vec3 SpotLight_ColoredShadowCalculation_Hard(sampler2D coloredTexture, vec3 frag
 
 // 0 = in shadow, 1 = not in shadow
 #ifdef EG_SOFT_SHADOWS
-#define PointLight_ShadowCalculation(depthTexture, lightToFrag, NdotL, farDistance) PointLight_ShadowCalculation_Soft(depthTexture, lightToFrag, NdotL, farDistance)
+#define PointLight_ShadowCalculation(depthTexture, lightToFrag, NdotL, nearDistance, farDistance) PointLight_ShadowCalculation_Soft(depthTexture, lightToFrag, NdotL, nearDistance, farDistance)
 #else
-#define PointLight_ShadowCalculation(depthTexture, lightToFrag, NdotL, farDistance) PointLight_ShadowCalculation_Hard(depthTexture, lightToFrag, NdotL, farDistance)
+#define PointLight_ShadowCalculation(depthTexture, lightToFrag, NdotL, nearDistance, farDistance) PointLight_ShadowCalculation_Hard(depthTexture, lightToFrag, NdotL, nearDistance, farDistance)
 #endif
 
 // 0 = in shadow, 1 = not in shadow

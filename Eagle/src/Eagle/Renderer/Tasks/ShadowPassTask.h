@@ -11,6 +11,7 @@ namespace Eagle
 	class Sampler;
 	class Framebuffer;
 	class PipelineGraphics;
+	struct PipelineGraphicsState;
 
 	class ShadowPassTask : public RendererTask
 	{
@@ -37,6 +38,9 @@ namespace Eagle
 		const Ref<Sampler>& GetColoredShadowMapsSampler() const { return m_ColoredShadowMapSampler; }
 
 	private:
+		void InitPipelines();
+		void CreatePipeline(Ref<PipelineGraphics>& pipeline, PipelineGraphicsState state);
+
 		void InitOpacityMaskedMeshPipelines();
 		void InitTranslucentMeshPipelines();
 

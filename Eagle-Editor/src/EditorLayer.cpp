@@ -1647,6 +1647,7 @@ namespace Eagle
 				ImGui::Separator();
 
 				ShadowMapsSettings& settings = options.ShadowsSettings;
+				bSettingsChanged |= UI::Property("Use 16-bit Depth", settings.bUse16BitDepth, "16-bit shadow maps instead of 32-bit ones. Half the memory & bandwidth. Point & spot lights use larger near planes for precision, and casters closer than them still cast shadows");
 				if (UI::PropertyDrag("Point Light ShadowMap Size", settings.PointLightShadowMapSize, 32.f, 0, 4096))
 				{
 					settings.PointLightShadowMapSize = glm::max(settings.PointLightShadowMapSize, ShadowMapsSettings::MinPointLightShadowMapSize);

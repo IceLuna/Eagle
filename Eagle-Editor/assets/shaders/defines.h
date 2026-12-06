@@ -63,8 +63,6 @@
 #define EG_FOG_NOISE_DETAIL_SPEED 1.5f  // Speed of the detail layer relative to the base one, so that the shape of the fog evolves as it moves
 #define EG_FOG_NOISE_DETAIL_WEIGHT 0.4f
 
-#define EG_POINT_LIGHT_NEAR 0.01f
-
 #define EG_PI     3.1415926535
 #define EG_INV_PI 0.3183098861
 #define EG_2PI (EG_PI * 2.f)

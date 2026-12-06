@@ -287,6 +287,7 @@ namespace Eagle
 		features.features.wideLines = VK_TRUE;
 		features.features.independentBlend = VK_TRUE;
 		features.features.samplerAnisotropy = bSupportsAnisotropy;
+		features.features.depthClamp = VK_TRUE;
 		features.features.fragmentStoresAndAtomics = VK_TRUE;
 		features.features.textureCompressionASTC_LDR = supportedFeatures.bTextureCompressionASTC_LDR;
 		features.features.textureCompressionETC2 = supportedFeatures.bTextureCompressionETC2;

@@ -24,7 +24,7 @@ namespace Eagle
 			uint32_t ShadowMapIndex = EG_INVALID_SHADOW_MAP;
 			uint32_t ViewProjOffset; // Note: it's invalid to use it on shader side because point light transforms aren't uploaded. Currently, used to fetch it on the CPU side
 			float Radius;
-			uint32_t Padding0;
+			float ShadowNearPlane;
 
 			void SetCastsShadows(bool bCastsShadows)
 			{
@@ -135,6 +135,7 @@ namespace Eagle
 
 	private:
 		void UploadLightBuffers(const Ref<CommandBuffer>& cmd);
+		void UpdateShadowProjections();
 
 	private:
 		std::vector<PointLight> m_PointLights;
@@ -146,7 +147,9 @@ namespace Eagle
 		std::vector<glm::mat4> m_LightMatrices;
 		std::vector<glm::mat4> m_PointLightMatrices;
 		std::vector<glm::mat4> m_SpotLightMatrices;
-		std::array<glm::mat4, EG_CASCADES_COUNT> m_DirLightMatrices;
+		std::vector<glm::mat4> m_PointLightViews;
+		std::vector<glm::mat4> m_SpotLightViews;
+		std::array<glm::mat4, EG_CASCADES_COUNT> m_DirLightMatrices = {};
 
 		Ref<Buffer> m_PointLightsBuffer;
 		Ref<Buffer> m_SpotLightsBuffer;
@@ -156,6 +159,7 @@ namespace Eagle
 		bool bPointLightsDirty = true;
 		bool bSpotLightsDirty = true;
 		bool bHasDirectionalLight = false;
+		bool b16BitShadowMaps = false;
 
 		bool bHasVolumetricPointLights = false;
 		bool bHasVolumetricSpotLights = false;

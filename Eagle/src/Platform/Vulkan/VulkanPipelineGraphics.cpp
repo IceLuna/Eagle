@@ -205,6 +205,7 @@ namespace Eagle
 		VkPipelineRasterizationStateCreateInfo rasterization{};
 		rasterization.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
 		rasterization.rasterizerDiscardEnable = VK_FALSE; // No geometry passes rasterization stage if set to TRUE
+		rasterization.depthClampEnable = m_State.bEnableDepthClamp ? VK_TRUE : VK_FALSE;
 		rasterization.polygonMode = VK_POLYGON_MODE_FILL;
 		rasterization.lineWidth = m_State.LineWidth;
 		rasterization.cullMode = m_State.CullMode == CullMode::Dynamic ? VK_CULL_MODE_BACK_BIT : CullModeToVulkan(m_State.CullMode);

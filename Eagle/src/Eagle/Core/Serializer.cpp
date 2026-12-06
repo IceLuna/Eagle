@@ -170,6 +170,7 @@ namespace Eagle
 		out << YAML::Key << "PointLightSize" << YAML::Value << shadowSettings.PointLightShadowMapSize;
 		out << YAML::Key << "SpotLightSize" << YAML::Value << shadowSettings.SpotLightShadowMapSize;
 		out << YAML::Key << "DirLightSizes" << YAML::Value << shadowSettings.DirLightShadowMapSizes;
+		out << YAML::Key << "Use16BitDepth" << YAML::Value << shadowSettings.bUse16BitDepth;
 		out << YAML::EndMap; // Shadow Settings
 
 		out << YAML::Key << "Screen Space Shadow Settings";
@@ -396,6 +397,8 @@ namespace Eagle
 			settings.ShadowsSettings.PointLightShadowMapSize = shadowSettingsNode["PointLightSize"].as<uint32_t>();
 			settings.ShadowsSettings.SpotLightShadowMapSize = shadowSettingsNode["SpotLightSize"].as<uint32_t>();
 			settings.ShadowsSettings.DirLightShadowMapSizes = shadowSettingsNode["DirLightSizes"].as<std::vector<uint32_t>>();
+			if (auto node = shadowSettingsNode["Use16BitDepth"])
+				settings.ShadowsSettings.bUse16BitDepth = node.as<bool>();
 		}
 
 		if (auto shadowSettingsNode = data["Screen Space Shadow Settings"])

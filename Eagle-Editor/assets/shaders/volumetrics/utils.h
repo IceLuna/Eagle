@@ -71,10 +71,10 @@ float DirLight_ShadowCalculation_Volumetric(sampler2DShadow shadowMap, vec3 frag
 	return texture(shadowMap, vec3(uv, currentDepth));
 }
 
-float PointLight_ShadowCalculation_Volumetric(samplerCubeShadow depthTexture, vec3 samplePos, float farDistance)
+float PointLight_ShadowCalculation_Volumetric(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
-	const float currentDepth = VectorToDepth(samplePos, farDistance, EG_POINT_LIGHT_NEAR) + bias;
+	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
 	
 	return texture(depthTexture, vec4(samplePos, currentDepth));
 }
@@ -101,10 +101,10 @@ vec3 DirLight_ColoredShadowCalculation_Volumetric(sampler2D coloredTexture, samp
 	return texture(coloredTexture, projCoords).rgb;
 }
 
-vec3 PointLight_ColoredShadowCalculation_Volumetric(samplerCube coloredTexture, samplerCube coloredDepthTexture, vec3 samplePos, float farDistance)
+vec3 PointLight_ColoredShadowCalculation_Volumetric(samplerCube coloredTexture, samplerCube coloredDepthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
-	const float currentDepth = VectorToDepth(samplePos, farDistance, EG_POINT_LIGHT_NEAR) + bias;
+	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
 	const float depth = texture(coloredDepthTexture, samplePos).r;
 	if (currentDepth > depth)
 		return vec3(1);
@@ -276,9 +276,9 @@ vec3 PointLight_Volumetric(in PointLight light, samplerCubeShadow shadowMap,
 			if (bCastsShadow)
 			{
 				const vec3 samplePos = GetPointLightSamplePosition(shadowMap, light, currentPos, normIncoming, 1.f, distance);
-				visibility = PointLight_ShadowCalculation_Volumetric(shadowMap, samplePos, light.Radius);
+				visibility = PointLight_ShadowCalculation_Volumetric(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
 #ifdef EG_TRANSLUCENT_SHADOWS
-				coloredVisibility = PointLight_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.Radius);
+				coloredVisibility = PointLight_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.ShadowNearPlane, light.Radius);
 #endif
 			}
 #ifdef EG_VOLUMETRIC_FOG

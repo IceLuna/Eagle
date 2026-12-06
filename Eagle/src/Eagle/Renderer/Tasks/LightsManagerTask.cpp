@@ -19,6 +19,18 @@ namespace Eagle
 	static constexpr glm::vec3 s_UpVectors[6] = { glm::vec3(0.0, -1.0, +0.0), glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, +0.0, 1.0),
 										          glm::vec3(0.0, +0.0, -1.0), glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, -1.0, 0.0) };
 
+	// Near plane of the shadow projection of a point or spot light.
+	// @range. The light's radius or distance. It's the far plane
+	static float GetShadowNearPlane(float range, bool b16BitShadowMaps)
+	{
+		const float nearPlane = 0.01f;
+		if (!b16BitShadowMaps)
+			return nearPlane;
+
+		constexpr float nearPlaneScale = 1.f / 128.f;
+		return glm::max(nearPlane, range * nearPlaneScale);
+	}
+
 	LightsManagerTask::LightsManagerTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 	{
@@ -52,10 +64,10 @@ namespace Eagle
 	{
 		std::vector<PointLight> tempData;
 		std::vector<uint32_t> lightIDs;
-		std::vector<glm::mat4> matrices;
+		std::vector<glm::mat4> views;
 		tempData.reserve(pointLights.size());
 		lightIDs.reserve(pointLights.size());
-		matrices.reserve(pointLights.size() * 6); // For each face
+		views.reserve(pointLights.size() * 6); // For each face
 
 		bool bHasVolumetric = false;
 		for (auto& pointLight : pointLights)
@@ -72,25 +84,24 @@ namespace Eagle
 			light.Radius2 = radius * radius;
 			light.LightColor = pointLight->GetLightColor() * pointLight->GetIntensity();
 			light.VolumetricFogIntensity = glm::max(pointLight->GetVolumetricFogIntensity(), 0.0f);
-			light.ViewProjOffset = (uint32_t)matrices.size();
+			light.ViewProjOffset = (uint32_t)views.size();
 			light.SetCastsShadows(bCastsShadows);
 			light.SetIsVolumetric(bVolumetric);
 
-			const glm::mat4 projection = Math::Perspective(glm::radians(90.f), 1.f, EG_POINT_LIGHT_NEAR, radius);
-
+			// The projections are applied on the render thread since they depend on the shadowmap format
 			for (int i = 0; i < 6; ++i)
-				matrices.emplace_back() = projection * glm::lookAt(light.Position, light.Position + s_Directions[i], s_UpVectors[i]);
+				views.emplace_back() = glm::lookAt(light.Position, light.Position + s_Directions[i], s_UpVectors[i]);
 
 			EG_CORE_ASSERT(bCastsShadows == light.DoesCastShadows());
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
-		RenderManager::Submit([task = shared_from_this(), pointLights = std::move(tempData), lightIDs = std::move(lightIDs), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([task = shared_from_this(), pointLights = std::move(tempData), lightIDs = std::move(lightIDs), lightViews = std::move(views), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
 		{
 			auto thisRef = Cast<LightsManagerTask>(task);
 			thisRef->m_PointLights = std::move(pointLights);
 			thisRef->m_PointLightIDs = std::move(lightIDs);
-			thisRef->m_PointLightMatrices = std::move(lightMatrices);
+			thisRef->m_PointLightViews = std::move(lightViews);
 			thisRef->bHasVolumetricPointLights = bHasVolumetric;
 			thisRef->bPointLightsDirty = true;
 		});
@@ -100,17 +111,14 @@ namespace Eagle
 	{
 		std::vector<SpotLight> tempData;
 		std::vector<uint32_t> lightIDs;
-		std::vector<glm::mat4> matrices;
+		std::vector<glm::mat4> views;
 		tempData.reserve(spotLights.size());
 		lightIDs.reserve(spotLights.size());
-		matrices.reserve(spotLights.size());
+		views.reserve(spotLights.size());
 
 		bool bHasVolumetric = false;
 		for (auto& spotLight : spotLights)
 		{
-			constexpr float nearPlane = EG_POINT_LIGHT_NEAR;
-			constexpr float aspectRatio = 1.f;
-
 			lightIDs.push_back(spotLight->Parent.GetID());
 			auto& light = tempData.emplace_back();
 
@@ -129,22 +137,21 @@ namespace Eagle
 			const float distance = spotLight->GetDistance();
 			light.Distance = distance;
 			light.bCastsShadows = uint32_t(spotLight->DoesCastShadows());
-			light.ViewProjOffset = uint32_t(matrices.size());
+			light.ViewProjOffset = uint32_t(views.size());
 			light.SetIsVolumetric(bVolumetric);
 
-			const float fovY = light.OuterCutOffRadians * 2.f;
-			const glm::mat4 view = glm::lookAt(light.Position, light.Position + light.Direction, spotLight->GetUpVector());
-			matrices.emplace_back() = Math::Perspective(fovY, aspectRatio, nearPlane, distance) * view;
+			// The projection is applied on the render thread since it depends on the shadowmap format
+			views.emplace_back() = glm::lookAt(light.Position, light.Position + light.Direction, spotLight->GetUpVector());
 
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
-		RenderManager::Submit([task = shared_from_this(), spotLights = std::move(tempData), lightIDs = std::move(lightIDs), lightMatrices = std::move(matrices), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([task = shared_from_this(), spotLights = std::move(tempData), lightIDs = std::move(lightIDs), lightViews = std::move(views), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
 		{
 			auto thisRef = Cast<LightsManagerTask>(task);
 			thisRef->m_SpotLights = std::move(spotLights);
 			thisRef->m_SpotLightIDs = std::move(lightIDs);
-			thisRef->m_SpotLightMatrices = std::move(lightMatrices);
+			thisRef->m_SpotLightViews = std::move(lightViews);
 			thisRef->bHasVolumetricSpotLights = bHasVolumetric;
 			thisRef->bSpotLightsDirty = true;
 		});
@@ -206,11 +213,10 @@ namespace Eagle
 					glm::vec3 maxExtents = glm::vec3(radius);
 					glm::vec3 minExtents = -maxExtents;
 
-					float CascadeFarPlaneOffset = 50.0f, CascadeNearPlaneOffset = -50.0f;
-
+					// Casters closer to the light than it still cast shadows since the shadow pipelines use depth clamp
 					glm::vec3 lightDir = directionalLight.Direction;
 					glm::mat4 lightViewMatrix = glm::lookAt(frustumCenter - lightDir * -minExtents.z, frustumCenter, glm::vec3(0.0f, 1.0f, 0.0f));
-					glm::mat4 lightOrthoMatrix = Math::Ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y, 0.0f + CascadeNearPlaneOffset, maxExtents.z - minExtents.z + CascadeFarPlaneOffset);
+					glm::mat4 lightOrthoMatrix = Math::Ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y, 0.0f, maxExtents.z - minExtents.z);
 
 					// Offset to texel space to avoid shimmering (from https://stackoverflow.com/questions/33499053/cascaded-shadow-map-shimmering)
 					glm::mat4 shadowMatrix = lightOrthoMatrix * lightViewMatrix;
@@ -243,7 +249,40 @@ namespace Eagle
 
 	void LightsManagerTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
 	{
+		UpdateShadowProjections();
 		UploadLightBuffers(cmd);
+	}
+
+	void LightsManagerTask::UpdateShadowProjections()
+	{
+		const bool b16Bit = m_Renderer.GetOptions_RT().ShadowsSettings.bUse16BitDepth;
+		const bool bFormatChanged = b16Bit != b16BitShadowMaps;
+		b16BitShadowMaps = b16Bit;
+
+		if (bPointLightsDirty || bFormatChanged)
+		{
+			m_PointLightMatrices.resize(m_PointLightViews.size());
+			for (auto& light : m_PointLights)
+			{
+				light.ShadowNearPlane = GetShadowNearPlane(light.Radius, b16BitShadowMaps);
+				const glm::mat4 projection = Math::Perspective(glm::radians(90.f), 1.f, light.ShadowNearPlane, light.Radius);
+				for (uint32_t i = 0; i < 6; ++i)
+					m_PointLightMatrices[light.ViewProjOffset + i] = projection * m_PointLightViews[light.ViewProjOffset + i];
+			}
+			bPointLightsDirty = true; // `ShadowNearPlane` has to be uploaded
+		}
+
+		if (bSpotLightsDirty || bFormatChanged)
+		{
+			m_SpotLightMatrices.resize(m_SpotLightViews.size());
+			for (size_t i = 0; i < m_SpotLights.size(); ++i)
+			{
+				const auto& light = m_SpotLights[i];
+				const float fovY = light.OuterCutOffRadians * 2.f;
+				constexpr float aspectRatio = 1.f;
+				m_SpotLightMatrices[i] = Math::Perspective(fovY, aspectRatio, GetShadowNearPlane(light.Distance, b16BitShadowMaps), light.Distance) * m_SpotLightViews[i];
+			}
+		}
 	}
 
 	void LightsManagerTask::UploadLightBuffers(const Ref<CommandBuffer>& cmd)

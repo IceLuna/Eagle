@@ -189,10 +189,10 @@ namespace Eagle
 		return glm::uvec2(GetLocalLightSMSize(renderer, spotLightShadowMapSize, currentSize, distanceToCamera, distance, glm::tan(outerCutOffRadians)));
 	}
 
-	static Ref<Image> CreateDepthImage(glm::uvec3 size, const std::string& debugName, bool bCube)
+	static Ref<Image> CreateDepthImage(glm::uvec3 size, const std::string& debugName, bool bCube, bool b16Bit)
 	{
 		ImageSpecifications depthSpecs;
-		depthSpecs.Format = Application::Get().GetRenderContext()->GetDepthFormat();
+		depthSpecs.Format = b16Bit ? ImageFormat::D16_UNorm : Application::Get().GetRenderContext()->GetDepthFormat();
 		depthSpecs.Usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled;
 		depthSpecs.bIsCube = bCube;
 		depthSpecs.Size = size;
@@ -243,6 +243,7 @@ namespace Eagle
 		bVolumetricLightsEnabled = m_Renderer.GetOptions().VolumetricSettings.bEnable;
 		bTranslucencyShadowsEnabled = m_Renderer.GetOptions().bTranslucentShadows;
 		bUseVolumetricLights = bVolumetricLightsEnabled && bTranslucencyShadowsEnabled;
+		m_Settings.bUse16BitDepth = m_Renderer.GetOptions().ShadowsSettings.bUse16BitDepth;
 
 		m_ColoredShadowMapSampler = Sampler::Create(FilterMode::Bilinear, AddressMode::ClampToOpaqueWhite, CompareOperation::Never, 0.f, 0.f, 1.f);
 		m_PCFSampler = Sampler::Create(FilterMode::Bilinear, AddressMode::ClampToOpaqueBlack, CompareOperation::GreaterEqual, 0.f, 0.f, 1.f);
@@ -252,6 +253,19 @@ namespace Eagle
 		std::fill(m_DLCShadowMaps.begin(), m_DLCShadowMaps.end(), RenderManager::GetDummyImage());
 		std::fill(m_DLCDShadowMaps.begin(), m_DLCDShadowMaps.end(), RenderManager::GetDummyImageR16());
 
+		InitPipelines();
+
+		BufferSpecifications pointLightsVPBufferSpecs;
+		pointLightsVPBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
+		pointLightsVPBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
+		pointLightsVPBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
+		m_PLVPsBuffer = Buffer::Create(pointLightsVPBufferSpecs, "Shadow Maps/Point Lights/View Projections");
+
+		InitWithOptions(m_Renderer.GetOptions());
+	}
+
+	void ShadowPassTask::InitPipelines()
+	{
 		InitOpacityMaskedMeshPipelines();
 		InitTranslucentMeshPipelines();
 
@@ -270,14 +284,29 @@ namespace Eagle
 		InitUnlitTextsPipelines();
 		InitTranslucentUnlitTextsPipelines();
 		InitNonVolumetricPipelines();
+	}
 
-		BufferSpecifications pointLightsVPBufferSpecs;
-		pointLightsVPBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
-		pointLightsVPBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
-		pointLightsVPBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_PLVPsBuffer = Buffer::Create(pointLightsVPBufferSpecs, "Shadow Maps/Point Lights/View Projections");
+	void ShadowPassTask::CreatePipeline(Ref<PipelineGraphics>& pipeline, PipelineGraphicsState state)
+	{
+		if (m_Settings.bUse16BitDepth)
+		{
+			DepthStencilAttachment& depthAttachment = state.DepthStencilAttachment;
+			depthAttachment.Image = depthAttachment.Image->IsCube() ? RenderManager::GetDummyDepthCubeImage16() : RenderManager::GetDummyDepthImage16();
 
-		InitWithOptions(m_Renderer.GetOptions());
+			// Constant depth bias in 16-bit depth steps. Moves the stored depth away from the light (reverse-Z) by 2 steps, so that the rounding of
+			// the stored depth (up to a step, together with the rounding of the compared depth) doesn't shadow receivers on the caster's own surface.
+			constexpr float depthBias16Bit = -2.f;
+			if (depthAttachment.bWriteDepth)
+				depthAttachment.DepthBias = depthBias16Bit;
+		}
+
+		// Casters in front of the near plane aren't clipped
+		state.bEnableDepthClamp = true;
+
+		if (pipeline)
+			pipeline->SetState(state);
+		else
+			pipeline = PipelineGraphics::Create(state);
 	}
 
 	void ShadowPassTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
@@ -368,7 +397,7 @@ namespace Eagle
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
-				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Point Lights/Regular#" + std::to_string(i), true);
+				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Point Lights/Regular#" + std::to_string(i), true, m_Settings.bUse16BitDepth);
 				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 			}
 
@@ -484,7 +513,7 @@ namespace Eagle
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
-				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Spot Lights/Regular#" + std::to_string(i), false);
+				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Spot Lights/Regular#" + std::to_string(i), false, m_Settings.bUse16BitDepth);
 				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle());
 			}
 
@@ -573,6 +602,16 @@ namespace Eagle
 		if (m_ShadowCullingViews.Size() < requiredSize)
 			m_ShadowCullingViews.Resize((requiredSize * 12) / 10);
 
+		// With depth clamp, the casters in front of the near plane still cast shadows, so the near plane shouldn't cull them
+		const auto makeFrustumView = [](const glm::mat4& viewProj)
+		{
+			ShadowCullingView view = ShadowCullingView::FromViewProjection(viewProj);
+			// For `bEnableDepthClamp`
+			view.Planes[5] = glm::vec4(0.f, 0.f, 0.f, 1.f); // `z <= w`, the near plane with reverse-Z
+
+			return view;
+		};
+
 		size_t size = 0;
 		auto addCullingView = [this, &size, &requiredCount](const ShadowCullingView& view)
 		{
@@ -591,13 +630,13 @@ namespace Eagle
 		if (bHasDirLight)
 		{
 			for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
-				addCullingView(ShadowCullingView::FromViewProjection(lightMatrices[dirLight.ViewProjOffset + i]));
+				addCullingView(makeFrustumView(lightMatrices[dirLight.ViewProjOffset + i]));
 		}
 
 		m_SpotLightsFirstCullingView = (uint32_t)size;
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
 		for (const size_t index : m_SpotLightIndices)
-			addCullingView(ShadowCullingView::FromViewProjection(lightMatrices[spotLights[index].ViewProjOffset]));
+			addCullingView(makeFrustumView(lightMatrices[spotLights[index].ViewProjOffset]));
 
 		m_PointLightsFirstCullingView = (uint32_t)size;
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
@@ -718,6 +757,7 @@ namespace Eagle
 		const bool bDirLightChanged = !m_Settings.DirLightsEqual(settings.ShadowsSettings);
 		const bool bPointLightChanged = m_Settings.PointLightShadowMapSize != settings.ShadowsSettings.PointLightShadowMapSize;
 		const bool bSpotLightChanged = m_Settings.SpotLightShadowMapSize != settings.ShadowsSettings.SpotLightShadowMapSize;
+		const bool bDepthFormatChanged = m_Settings.bUse16BitDepth != settings.ShadowsSettings.bUse16BitDepth;
 		m_Settings = settings.ShadowsSettings;
 
 		const bool bVolumetricChanged = bVolumetricLightsEnabled != settings.VolumetricSettings.bEnable;
@@ -729,7 +769,11 @@ namespace Eagle
 		// Disable if no translucent shadows
 		bUseVolumetricLights = bVolumetricLightsEnabled && bTranslucencyShadowsEnabled;
 
-		if (bTranslucencyShadowsChanged || bVolumetricChanged)
+		if (bDepthFormatChanged)
+		{
+			InitPipelines();
+		}
+		else if (bTranslucencyShadowsChanged || bVolumetricChanged)
 		{
 			InitTranslucentMeshPipelines();
 			InitTranslucentSkeletalMeshPipelines();
@@ -739,7 +783,7 @@ namespace Eagle
 			InitNonVolumetricPipelines();
 		}
 
-		if (bDirLightChanged)
+		if (bDirLightChanged || bDepthFormatChanged)
 		{
 			if (m_Renderer.HasDirectionalLight() && m_Renderer.GetDirectionalLight().DoesCastShadows())
 			{
@@ -765,7 +809,7 @@ namespace Eagle
 		if (!bTranslucencyShadowsEnabled)
 			FreeColoredDirectionalLightShadowMaps();
 
-		if (bPointLightChanged)
+		if (bPointLightChanged || bDepthFormatChanged)
 		{
 			m_PLShadowMaps.clear();
 			m_PLFramebuffers.clear();
@@ -774,7 +818,7 @@ namespace Eagle
 		else if (bTranslucencyShadowsChanged || bVolumetricChanged)
 			HandleColoredPointLightShadowMaps();
 
-		if (bSpotLightChanged)
+		if (bSpotLightChanged || bDepthFormatChanged)
 		{
 			m_SLShadowMaps.clear();
 			m_SLFramebuffers.clear();
@@ -1148,12 +1192,12 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
 			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
-			m_OpacityMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacityMDLPipeline, state);
 
 			const ShaderDefines defines = { {"EG_MATERIALS_REQUIRED", ""} };
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_masked.frag", ShaderType::Fragment);
-			m_MaskedMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedMDLPipeline, state);
 		}
 
 		// For point lights
@@ -1175,12 +1219,12 @@ namespace Eagle
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
 			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
-			m_OpacityMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacityMPLPipeline, state);
 
 			defines["EG_MATERIALS_REQUIRED"] = "";
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_masked.frag", ShaderType::Fragment);
-			m_MaskedMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedMPLPipeline, state);
 		}
 
 		// For Spot lights
@@ -1201,12 +1245,12 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderMeshesTask::PerInstanceAttribs;
 			state.SecondaryVertexAttribs = RenderMeshesTask::SecondaryVertexAttribs;
-			m_OpacityMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacityMSLPipeline, state);
 
 			defines["EG_MATERIALS_REQUIRED"] = "";
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_meshes.vert", ShaderType::Vertex, defines);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_masked.frag", ShaderType::Fragment);
-			m_MaskedMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedMSLPipeline, state);
 		}
 	}
 
@@ -1261,10 +1305,7 @@ namespace Eagle
 				state.ColorAttachments.push_back(depthColorAttachment);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
 			
-			if (m_TranslucentMDLPipeline)
-				m_TranslucentMDLPipeline->SetState(state);
-			else
-				m_TranslucentMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentMDLPipeline, state);
 		}
 	
 		// For point lights
@@ -1316,10 +1357,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentMPLPipeline)
-				m_TranslucentMPLPipeline->SetState(state);
-			else
-				m_TranslucentMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentMPLPipeline, state);
 		}
 	
 		// For Spot lights
@@ -1370,10 +1408,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentMSLPipeline)
-				m_TranslucentMSLPipeline->SetState(state);
-			else
-				m_TranslucentMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentMSLPipeline, state);
 		}
 	}
 	
@@ -1394,7 +1429,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_OpacitySMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySMDLPipeline, state);
 		}
 
 		// For point lights
@@ -1416,7 +1451,7 @@ namespace Eagle
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_OpacitySMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySMPLPipeline, state);
 		}
 
 		// For Spot lights
@@ -1437,7 +1472,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_OpacitySMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySMSLPipeline, state);
 		}
 	}
 
@@ -1460,7 +1495,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_MaskedSMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSMDLPipeline, state);
 		}
 
 		// For point lights
@@ -1484,7 +1519,7 @@ namespace Eagle
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_MaskedSMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSMPLPipeline, state);
 		}
 
 		// For Spot lights
@@ -1507,7 +1542,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
-			m_MaskedSMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSMSLPipeline, state);
 		}
 	}
 
@@ -1559,10 +1594,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSMDLPipeline)
-				m_TranslucentSMDLPipeline->SetState(state);
-			else
-				m_TranslucentSMDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSMDLPipeline, state);
 		}
 
 		// For point lights
@@ -1611,10 +1643,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSMPLPipeline)
-				m_TranslucentSMPLPipeline->SetState(state);
-			else
-				m_TranslucentSMPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSMPLPipeline, state);
 		}
 
 		// For Spot lights
@@ -1661,10 +1690,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSMSLPipeline)
-				m_TranslucentSMSLPipeline->SetState(state);
-			else
-				m_TranslucentSMSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSMSLPipeline, state);
 		}
 	}
 
@@ -1684,7 +1710,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_OpacitySDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySDLPipeline, state);
 		}
 
 		// Point light
@@ -1705,7 +1731,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
-			m_OpacitySPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySPLPipeline, state);
 		}
 
 		// Spot light
@@ -1725,7 +1751,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_OpacitySSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpacitySSLPipeline, state);
 		}
 	}
 
@@ -1746,7 +1772,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_MaskedSDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSDLPipeline, state);
 		}
 
 		// Point light
@@ -1769,7 +1795,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
-			m_MaskedSPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSPLPipeline, state);
 		}
 
 		// Spot light
@@ -1791,7 +1817,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_MaskedSSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedSSLPipeline, state);
 		}
 	}
 	
@@ -1840,10 +1866,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSDLPipeline)
-				m_TranslucentSDLPipeline->SetState(state);
-			else
-				m_TranslucentSDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSDLPipeline, state);
 		}
 
 		// Point light
@@ -1890,10 +1913,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSPLPipeline)
-				m_TranslucentSPLPipeline->SetState(state);
-			else
-				m_TranslucentSPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSPLPipeline, state);
 		}
 
 		// Spot light
@@ -1939,10 +1959,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentSSLPipeline)
-				m_TranslucentSSLPipeline->SetState(state);
-			else
-				m_TranslucentSSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentSSLPipeline, state);
 		}
 	}
 
@@ -1965,7 +1982,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_OpaqueLitTDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpaqueLitTDLPipeline, state);
 		}
 
 		// Point light
@@ -1987,7 +2004,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
-			m_OpaqueLitTPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpaqueLitTPLPipeline, state);
 		}
 
 		// Spot light
@@ -2008,7 +2025,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_OpaqueLitTSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_OpaqueLitTSLPipeline, state);
 		}
 	}
 	
@@ -2031,7 +2048,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_MaskedLitTDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedLitTDLPipeline, state);
 		}
 
 		// Point light
@@ -2054,7 +2071,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
-			m_MaskedLitTPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedLitTPLPipeline, state);
 		}
 
 		// Spot light
@@ -2076,7 +2093,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			m_MaskedLitTSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_MaskedLitTSLPipeline, state);
 		}
 	}
 	
@@ -2129,10 +2146,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			if (m_TranslucentLitTDLPipeline)
-				m_TranslucentLitTDLPipeline->SetState(state);
-			else
-				m_TranslucentLitTDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentLitTDLPipeline, state);
 		}
 
 		// Point light
@@ -2179,10 +2193,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentLitTPLPipeline)
-				m_TranslucentLitTPLPipeline->SetState(state);
-			else
-				m_TranslucentLitTPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentLitTPLPipeline, state);
 		}
 
 		// Spot light
@@ -2228,10 +2239,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentLitTSLPipeline)
-				m_TranslucentLitTSLPipeline->SetState(state);
-			else
-				m_TranslucentLitTSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentLitTSLPipeline, state);
 		}
 	}
 
@@ -2254,7 +2262,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::None;
 
-			m_UnlitTDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_UnlitTDLPipeline, state);
 		}
 
 		// Point light
@@ -2276,7 +2284,7 @@ namespace Eagle
 			state.CullMode = CullMode::None;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 
-			m_UnlitTPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_UnlitTPLPipeline, state);
 		}
 
 		// Spot light
@@ -2297,7 +2305,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::None;
 
-			m_UnlitTSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_UnlitTSLPipeline, state);
 		}
 	}
 
@@ -2350,10 +2358,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 
-			if (m_TranslucentUnlitTDLPipeline)
-				m_TranslucentUnlitTDLPipeline->SetState(state);
-			else
-				m_TranslucentUnlitTDLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentUnlitTDLPipeline, state);
 		}
 
 		// Point light
@@ -2399,10 +2404,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentUnlitTPLPipeline)
-				m_TranslucentUnlitTPLPipeline->SetState(state);
-			else
-				m_TranslucentUnlitTPLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentUnlitTPLPipeline, state);
 		}
 
 		// Spot light
@@ -2447,10 +2449,7 @@ namespace Eagle
 			if (bUseVolumetricLights)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
-			if (m_TranslucentUnlitTSLPipeline)
-				m_TranslucentUnlitTSLPipeline->SetState(state);
-			else
-				m_TranslucentUnlitTSLPipeline = PipelineGraphics::Create(state);
+			CreatePipeline(m_TranslucentUnlitTSLPipeline, state);
 		}
 	}
 	
@@ -2471,7 +2470,7 @@ namespace Eagle
 		for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 		{
 			const glm::uvec3 size = glm::uvec3(csmSizes[i], csmSizes[i], 1);
-			m_DLShadowMaps[i] = CreateDepthImage(size, std::string("Shadow Maps/Directional/Regular#") + std::to_string(i), false);
+			m_DLShadowMaps[i] = CreateDepthImage(size, std::string("Shadow Maps/Directional/Regular#") + std::to_string(i), false, m_Settings.bUse16BitDepth);
 		}
 
 		const void* renderPassHandle = m_OpacityMDLPipeline->GetRenderPassHandle();

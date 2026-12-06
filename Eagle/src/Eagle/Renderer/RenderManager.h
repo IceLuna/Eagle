@@ -75,6 +75,8 @@ namespace Eagle
 
 		static const Ref<Image>& GetDummyDepthCubeImage();
 		static const Ref<Image>& GetDummyDepthImage();
+		static const Ref<Image>& GetDummyDepthCubeImage16();
+		static const Ref<Image>& GetDummyDepthImage16();
 		static const Ref<TextureCube>& GetDummyIBL();
 		static const Ref<Image>& GetBRDFLUTImage();
 		static const Ref<Image>& GetDummyImage();
