@@ -168,7 +168,7 @@ vec3 DirectionalLight_Volumetric(DirectionalLight light, sampler2DShadow depthTe
 			if (layer != -1)
 			{
 				const mat4 viewProj = g_LightMatrices[light.ViewProjOffset + layer];
-				const vec3 lightSpacePos = GetDirectionalLightSamplePosition(depthTextures[nonuniformEXT(layer)], viewProj, currentPos, incoming, incoming, layer);
+				const vec3 lightSpacePos = GetDirectionalLightSamplePosition(depthTextures[nonuniformEXT(layer)], viewProj, currentPos, incoming, incoming);
 				visibility = DirLight_ShadowCalculation_Volumetric(depthTextures[nonuniformEXT(layer)], lightSpacePos);
 #ifdef EG_TRANSLUCENT_SHADOWS
 				coloredVisibility = DirLight_ColoredShadowCalculation_Volumetric(coloredTextures[nonuniformEXT(layer)], coloredDepthTextures[nonuniformEXT(layer)], lightSpacePos);
@@ -275,7 +275,7 @@ vec3 PointLight_Volumetric(in PointLight light, samplerCubeShadow shadowMap,
 			float visibility = 1.f;
 			if (bCastsShadow)
 			{
-				const vec3 samplePos = GetPointLightSamplePosition(shadowMap, light, currentPos, normIncoming, 1.f, distance);
+				const vec3 samplePos = GetPointLightSamplePosition(shadowMap, light, currentPos, normIncoming, 1.f);
 				visibility = PointLight_ShadowCalculation_Volumetric(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
 #ifdef EG_TRANSLUCENT_SHADOWS
 				coloredVisibility = PointLight_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.ShadowNearPlane, light.Radius);
@@ -443,7 +443,7 @@ vec3 SpotLight_Volumetric(in SpotLight light, sampler2DShadow shadowMap,
 			if (bCastsShadow)
 			{
 				const mat4 lightVP = g_LightMatrices[light.ViewProjOffset];
-				const vec3 lightSpacePos = GetSpotLightSpacePosition(shadowMap, light, lightVP, currentPos, normIncoming, normIncoming, incomingLen);
+				const vec3 lightSpacePos = GetSpotLightSpacePosition(shadowMap, light, lightVP, currentPos, normIncoming, normIncoming);
 
 				visibility = SpotLight_ShadowCalculation_Volumetric(shadowMap, lightSpacePos);
 #ifdef EG_TRANSLUCENT_SHADOWS

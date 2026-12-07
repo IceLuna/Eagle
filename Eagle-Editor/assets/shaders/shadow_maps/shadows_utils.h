@@ -15,35 +15,45 @@ int GetCascadeIndex(in DirectionalLight light, float cascadeDepth)
 	return -1;
 }
 
-float GetCascadeNormalOffsetScale(uint cascade)
+// Normal offset in shadow-map texels.
+// Min is for surfaces that face the shadow map.
+// Max is for the steepest ones
+const float s_NormalOffsetMin = 0.5;
+const float s_NormalOffsetMax = 2.0;
+
+// Radius to account for PCF filters sampling near texels, which can be reported as a blocker on slopes, if we don't offset enough.
+const float s_ShadowFilterRadiusTexels = 1.0;
+
+// @NdotAxis. Cosine between the geometry normal & the projection axis of the shadow map (towards the light)
+vec3 GetShadowNormalOffset(vec3 geomNormal, float NdotAxis, float texelWorldSize)
 {
-	switch (cascade)
-	{
-		case 0: return 30.f;
-		case 1: return 50.f;
-		case 2: return 95.f;
-		case 3: return 275.f;
-	}
-	return 100.f;
+	const float offsetTexels = mix(s_NormalOffsetMin, s_NormalOffsetMax, 1.0 - clamp(NdotAxis, 0.0, 1.0)) * (1.0 + s_ShadowFilterRadiusTexels);
+	return geomNormal * (texelWorldSize * offsetTexels);
 }
 
-vec3 GetPointLightSamplePosition(samplerCubeShadow shadowMap, PointLight light, vec3 worldPos, vec3 geomNormal, float NdotL, float receiverDistance)
+vec3 GetPointLightSamplePosition(samplerCubeShadow shadowMap, PointLight light, vec3 worldPos, vec3 geomNormal, float NdotL)
 {
 	vec3 normalOffset = vec3(0);
 	if (NdotL > 0)
 	{
-		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
-		const float texelWorldSize = receiverDistance / shadowMapSize;
-		const float normalBiasScale = 4; // mix(3, 4, 1.0 - NdotL);
+		// The receiver is in the cube face of the major axis. A face is `2 * depth` wide at the depth along its axis
+		const vec3 lightToReceiver = worldPos - light.Position;
+		const vec3 absLightToReceiver = abs(lightToReceiver);
+		const float axisDepth = max(absLightToReceiver.x, max(absLightToReceiver.y, absLightToReceiver.z));
+		const vec3 axis = (axisDepth == absLightToReceiver.x) ? vec3(sign(lightToReceiver.x), 0, 0) :
+						  (axisDepth == absLightToReceiver.y) ? vec3(0, sign(lightToReceiver.y), 0) :
+																vec3(0, 0, sign(lightToReceiver.z));
 
-		normalOffset = geomNormal * texelWorldSize * normalBiasScale * 2.0;
+		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
+		const float texelWorldSize = 2.0 * axisDepth / shadowMapSize;
+		normalOffset = GetShadowNormalOffset(geomNormal, dot(geomNormal, -axis), texelWorldSize);
 	}
 
 	return (worldPos + normalOffset) - light.Position;
 }
 
 // Applies normal offset
-vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, float receiverDistance, out float lightRadiusUV)
+vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, out float lightRadiusUV)
 {
 	lightRadiusUV = 0;
 
@@ -51,20 +61,14 @@ vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 
 	vec3 normalOffset = vec3(0);
 	if (NdotL > 0)
 	{
-		// Approximate spotlight frustum width at receiver distance
+		// The frustum is `2 * tan(OuterCutOffRadians) * depth` wide at the depth along the spot light's direction
 		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
-		const float frustumWidth = 2.0 * tan(light.OuterCutOffRadians) * receiverDistance;
-		const float texelWorldSize = frustumWidth / shadowMapSize;
-		const float normalBiasScale = mix(0.5, 2.0, 1.0 - NdotL);
-
-		// Texel scaled normal bias
-		normalOffset = geomNormal * texelWorldSize * normalBiasScale * 2.0;
+		const float axisDepth = dot(worldPos - light.Position, light.Direction);
+		const float texelWorldSize = 2.0 * tan(light.OuterCutOffRadians) * axisDepth / shadowMapSize;
+		normalOffset = GetShadowNormalOffset(geomNormal, dot(geomNormal, -light.Direction), texelWorldSize);
 
 		const float baseDiskRadius = 0.0001f;
 		lightRadiusUV = max(10.f * baseDiskRadius * (1.f - NdotL), baseDiskRadius);
-
-		// Constant scale (2.5)
-		//lightRadiusUV = 2.5 / shadowMapSize;
 	}
 
 	vec4 lightSpacePos = lightVP * vec4(worldPos + normalOffset, 1.0);
@@ -73,7 +77,7 @@ vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 
 	return lightSpacePos.xyz;
 }
 
-vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, uint cascade, out float lightRadiusUV)
+vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, out float lightRadiusUV)
 {
 	lightRadiusUV = 0;
 
@@ -81,18 +85,12 @@ vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, 
 	vec3 normalOffset = vec3(0);
 	if (NdotL > 0)
 	{
-		// Approximate spotlight frustum width at receiver distance
+		// The projection is orthographic & its view is a rotation & a translation, so the length of the projection's first row is `2 / cascadeWidth`
 		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
-		const float texelWorldSize = 1 / shadowMapSize;
-		const float normalBiasScale = mix(0.5, 2.0, 1.0 - NdotL);
+		const float cascadeWidth = 2.0 / length(vec3(lightVP[0][0], lightVP[1][0], lightVP[2][0]));
+		const float texelWorldSize = cascadeWidth / shadowMapSize;
+		normalOffset = GetShadowNormalOffset(geomNormal, NdotL, texelWorldSize);
 
-		// Texel scaled normal bias
-		normalOffset = geomNormal * texelWorldSize * normalBiasScale * GetCascadeNormalOffsetScale(cascade);
-
-		//const float baseDiskRadius = 0.0001f;
-		//lightRadiusUV = max(10.f * baseDiskRadius * (1.f - NdotL), baseDiskRadius);
-
-		// Constant scale
 		lightRadiusUV = 1.0 / shadowMapSize;
 	}
 
@@ -102,17 +100,17 @@ vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, 
 	return lightSpacePos.xyz;
 }
 
-vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, uint cascade)
+vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming)
 {
 	float lightRadiusUV = 0.0;
-	return GetDirectionalLightSamplePosition(shadowMap, lightVP, worldPos, geomNormal, normIncoming, cascade, lightRadiusUV);
+	return GetDirectionalLightSamplePosition(shadowMap, lightVP, worldPos, geomNormal, normIncoming, lightRadiusUV);
 }
 
 // Applies normal offset
-vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, float receiverDistance)
+vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming)
 {
 	float lightRadiusUV = 0;
-	return GetSpotLightSpacePosition(shadowMap, light, lightVP, worldPos, geomNormal, normIncoming, receiverDistance, lightRadiusUV);
+	return GetSpotLightSpacePosition(shadowMap, light, lightVP, worldPos, geomNormal, normIncoming, lightRadiusUV);
 }
 
 float ShadowVisibility_PCF(sampler2DShadow shadowMap, vec2 uv, float currentDepth, int pcfSize)
