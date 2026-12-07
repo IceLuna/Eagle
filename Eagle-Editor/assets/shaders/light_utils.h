@@ -35,7 +35,7 @@ vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geom
             const float NdotL = clamp(dot(normIncoming, geometryNormal), 0.0, 1.0);
 
             const vec3 samplePos = GetPointLightSamplePosition(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, worldPos, geometryNormal, NdotL);
-            visibility = PointLight_ShadowCalculation(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], samplePos, NdotL, pointLight.ShadowNearPlane, pointLight.Radius);
+            visibility = PointLight_ShadowCalculation(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], samplePos, pointLight.ShadowNearPlane, pointLight.Radius);
 #ifdef EG_TRANSLUCENT_SHADOWS
             coloredVisibility = PointLight_ColoredShadowCalculation(g_PointShadowMapsColored[nonuniformEXT(shadowMapIndex)], -incoming);
 #endif
