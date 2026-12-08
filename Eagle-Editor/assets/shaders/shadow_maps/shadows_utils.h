@@ -125,27 +125,35 @@ vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 
 	return GetSpotLightSpacePosition(shadowMap, light, lightVP, worldPos, geomNormal, normIncoming, lightRadiusUV);
 }
 
-float ShadowVisibility_PCF(sampler2DShadow shadowMap, vec2 uv, float currentDepth, int pcfSize)
+// Castano's optimized PCF ("Shadow Mapping Summary", The Witness).
+// A 3x3-texel tent filter made of 2x2 taps, using the bilinear filtering of the hardware comparisons.
+// The taps are placed between texels, so that their bilinear weights add up to the tent
+// @texelPos. Lookup position, in texels
+// @tapOffsets0, @tapOffsets1. Offsets of the 1st & 2nd taps from @texelPos along x & y, in texels
+// @tapWeights0, @tapWeights1. Their weights along x & y. The weight of a tap is the product of its x & y weights
+void GetOptimizedPCFTaps(vec2 texelPos, out vec2 tapOffsets0, out vec2 tapOffsets1, out vec2 tapWeights0, out vec2 tapWeights1)
 {
-	const int pcfRange = pcfSize / 2;
-	const float invPCFMatrixSize = 1.f / (pcfSize * pcfSize);
-
-	const float texelSize = 1.0 / float(textureSize(shadowMap, 0).x);
-	float visibility = 0.f;
-	for (int y = -pcfRange; y <= pcfRange; ++y)
-		for (int x = -pcfRange; x <= pcfRange; ++x)
-		{
-			const vec2 uv = uv + vec2(x, y) * texelSize;
-			visibility += texture(shadowMap, vec3(uv, currentDepth));
-		}
-
-	return visibility * invPCFMatrixSize;
+	const vec2 s = fract(texelPos + 0.5);
+	tapWeights0 = 3.0 - 2.0 * s;
+	tapWeights1 = 1.0 + 2.0 * s;
+	tapOffsets0 = (2.0 - s) / tapWeights0 - 1.0 - s;
+	tapOffsets1 = s / tapWeights1 + 1.0 - s;
+	tapWeights0 *= 0.25;
+	tapWeights1 *= 0.25;
 }
 
 float ShadowVisibility_PCF(sampler2DShadow shadowMap, vec2 uv, float currentDepth)
 {
-	const int pcfSize = 3;
-	return ShadowVisibility_PCF(shadowMap, uv, currentDepth, pcfSize);
+	const float shadowMapSize = float(textureSize(shadowMap, 0).x);
+	vec2 tapOffsets0, tapOffsets1, tapWeights0, tapWeights1;
+	GetOptimizedPCFTaps(uv * shadowMapSize, tapOffsets0, tapOffsets1, tapWeights0, tapWeights1);
+	tapOffsets0 /= shadowMapSize;
+	tapOffsets1 /= shadowMapSize;
+
+	return tapWeights0.x * tapWeights0.y * texture(shadowMap, vec3(uv + vec2(tapOffsets0.x, tapOffsets0.y), currentDepth))
+		 + tapWeights1.x * tapWeights0.y * texture(shadowMap, vec3(uv + vec2(tapOffsets1.x, tapOffsets0.y), currentDepth))
+		 + tapWeights0.x * tapWeights1.y * texture(shadowMap, vec3(uv + vec2(tapOffsets0.x, tapOffsets1.y), currentDepth))
+		 + tapWeights1.x * tapWeights1.y * texture(shadowMap, vec3(uv + vec2(tapOffsets1.x, tapOffsets1.y), currentDepth));
 }
 
 #ifdef EG_SOFT_SHADOWS
@@ -301,33 +309,25 @@ float DirLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLig
 
 float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
-	const int samples = 20;
-	const float invSamples = 1.f / float(samples);
-	const vec3 sampleOffsetDirections[samples] = vec3[]
-	(
-		vec3(1, 1, +1), vec3(+1, -1, +1), vec3(-1, -1, +1), vec3(-1, +1, +1),
-		vec3(1, 1, -1), vec3(+1, -1, -1), vec3(-1, -1, -1), vec3(-1, +1, -1),
-		vec3(1, 1, +0), vec3(+1, -1, +0), vec3(-1, -1, +0), vec3(-1, +1, +0),
-		vec3(1, 0, +1), vec3(-1, +0, +1), vec3(+1, +0, -1), vec3(-1, +0, -1),
-		vec3(0, 1, +1), vec3(+0, -1, +1), vec3(+0, -1, -1), vec3(+0, +1, -1)
-	);
-
 	const float bias = s_BaseBias;
 	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
-	float visibility = 0.f;
 
-	const float distanceToLight = length(samplePos);
-	const float shadowMapResolution = textureSize(depthTexture, 0).x;
-	const float filterRadiusTexels = 1.0;
-	const float baseDiskRadius = distanceToLight * (2.0 * filterRadiusTexels / shadowMapResolution);
-	const float diskRadius = baseDiskRadius;
-	for (int i = 0; i < samples; ++i)
-	{
-		visibility += texture(depthTexture, vec4(samplePos + normalize(sampleOffsetDirections[i]) * diskRadius, currentDepth));
-	}
-	visibility *= invSamples;
-	
-	return visibility;
+	// The same filter as `ShadowVisibility_PCF`, but on the plane of the cube face
+	vec3 axis;
+	const float texelWorldSize = GetCubeShadowMapTexelWorldSize(depthTexture, samplePos, axis);
+	const vec3 tangent = axis.yzx;
+	const vec3 bitangent = axis.zxy;
+	const vec2 texelPos = vec2(dot(samplePos, tangent), dot(samplePos, bitangent)) / texelWorldSize;
+
+	vec2 tapOffsets0, tapOffsets1, tapWeights0, tapWeights1;
+	GetOptimizedPCFTaps(texelPos, tapOffsets0, tapOffsets1, tapWeights0, tapWeights1);
+	tapOffsets0 *= texelWorldSize;
+	tapOffsets1 *= texelWorldSize;
+
+	return tapWeights0.x * tapWeights0.y * texture(depthTexture, vec4(samplePos + tangent * tapOffsets0.x + bitangent * tapOffsets0.y, currentDepth))
+		 + tapWeights1.x * tapWeights0.y * texture(depthTexture, vec4(samplePos + tangent * tapOffsets1.x + bitangent * tapOffsets0.y, currentDepth))
+		 + tapWeights0.x * tapWeights1.y * texture(depthTexture, vec4(samplePos + tangent * tapOffsets0.x + bitangent * tapOffsets1.y, currentDepth))
+		 + tapWeights1.x * tapWeights1.y * texture(depthTexture, vec4(samplePos + tangent * tapOffsets1.x + bitangent * tapOffsets1.y, currentDepth));
 }
 
 float SpotLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLightSpace, float lightRadiusUV)
