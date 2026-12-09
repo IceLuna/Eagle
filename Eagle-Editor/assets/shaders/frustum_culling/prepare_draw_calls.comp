@@ -1,0 +1,116 @@
+#extension GL_EXT_scalar_block_layout : require
+
+#include "defines.h"
+#include "utils.h"
+#include "frustum_culling/utils.h"
+
+struct DrawIndexedIndirectCommand
+{
+    uint IndexCount;
+    uint InstanceCount;
+    uint FirstIndex;
+    int  VertexOffset;
+    uint FirstInstance;
+};
+
+layout(scalar, binding = 0) readonly buffer MeshDataBuffer
+{
+    MeshData g_Meshes[];
+};
+
+layout(binding = 1) readonly buffer MaterialsDataBuffer
+{
+    MaterialData g_MaterialsData[];
+};
+
+layout(binding = 2) buffer InstanceCountsBuffer
+{
+    uint g_InstanceCounts[]; // `viewIndex * g_MaxDrawCalls + material index`
+};
+
+layout(scalar, binding = 3) buffer DrawCallsBuffer
+{
+    DrawIndexedIndirectCommand g_DrawCalls[];
+};
+
+layout(binding = 4) buffer DrawCallsCounterBuffer
+{
+    uint g_DrawCallsCounters[]; // One per view
+};
+
+#ifdef EG_SHADOW_CULLING
+layout(scalar, binding = 5) readonly buffer ShadowCullingViewsBuffer
+{
+    ShadowCullingView g_Views[];
+};
+
+layout(binding = 6) readonly buffer ShadowCullingViewRegionsBuffer
+{
+    uint g_ViewFirstRegions[]; // Index of the first region of each view
+};
+#endif
+
+layout(push_constant) uniform PushData
+{
+    uint g_NumMaterials;
+    uint g_GroupOffset;
+    uint g_MaxDrawCalls;
+#ifdef EG_SHADOW_CULLING
+    uint g_InstancesPerView;
+    uint g_ViewOffset;
+#endif
+};
+
+layout(local_size_x = EG_FRUSTUM_CULLING_GROUP_SIZE) in;
+
+void main()
+{
+    const uint materialIndex = (g_GroupOffset + gl_WorkGroupID.x) * EG_FRUSTUM_CULLING_GROUP_SIZE + gl_LocalInvocationIndex;
+    if (materialIndex >= g_NumMaterials)
+    {
+        return;
+    }
+
+#ifdef EG_SHADOW_CULLING
+    const uint viewIndex = g_ViewOffset + gl_WorkGroupID.y;
+    const uint instancesOffset = g_ViewFirstRegions[viewIndex] * g_InstancesPerView;
+    const bool bPointLight = (g_Views[viewIndex].Type == EG_SHADOW_CULLING_VIEW_POINT_LIGHT);
+    // A point light writes an instance once per cube face it's visible in. So each instance has a slot per face
+    const uint slotsPerInstance = bPointLight ? EG_POINT_LIGHT_FACES : 1u;
+#else
+    const uint viewIndex = 0;
+    const uint instancesOffset = 0;
+    const uint slotsPerInstance = 1u;
+#endif
+    const uint drawCallsOffset = viewIndex * g_MaxDrawCalls;
+
+    const uint counterIndex = drawCallsOffset + materialIndex;
+    const uint instanceCount = g_InstanceCounts[counterIndex];
+    if (instanceCount == 0)
+    {
+        return;
+    }
+
+    // Manually reset for the next culling
+    g_InstanceCounts[counterIndex] = 0;
+
+    const MaterialData materialData = g_MaterialsData[materialIndex];
+
+    DrawIndexedIndirectCommand drawCall;
+    drawCall.IndexCount = materialData.IndexCount;
+    drawCall.InstanceCount = instanceCount;
+    drawCall.FirstIndex = materialData.FirstIndex;
+#ifdef EG_SKELETAL
+    drawCall.VertexOffset = 0; // Skeletal vertices are fetched manually
+#else
+    drawCall.VertexOffset = int(g_Meshes[materialData.MeshIndex].VertexOffset);
+#endif
+    drawCall.FirstInstance = instancesOffset + slotsPerInstance * materialData.FirstInstance;
+
+    uint insertIdx = 0;
+    EG_SUBGROUP_ATOMIC_INCREMENT(g_DrawCallsCounters[viewIndex], true, insertIdx)
+    if (insertIdx < g_MaxDrawCalls)
+    {
+        g_DrawCalls[drawCallsOffset + insertIdx] = drawCall;
+    }
+}

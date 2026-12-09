@@ -16,6 +16,7 @@ namespace Eagle
 	{
 		Ref<Buffer> IndirectArgsBuffer;
 		Ref<Buffer> DrawCountBuffer;
+		Ref<Buffer> InstanceCountsBuffer;
 		uint32_t MaxDrawCalls = 0;
 
 		// For lights
@@ -25,13 +26,23 @@ namespace Eagle
 		void Init();
 	};
 
+	// Matches `MeshData` in `frustum_culling/utils.h`
 	struct MeshData
 	{
 		glm::vec3 MinAABB = glm::vec3(0);
-		uint32_t MaterialsCount = 0;
-		glm::vec3 MaxAABB = glm::vec3(0);
-		uint32_t MaterialsOffset = 0;
 		uint32_t VertexOffset = 0;
+		glm::vec3 MaxAABB = glm::vec3(0);
+		uint32_t Padding0;
+	};
+
+	// Matches `MaterialData` in `frustum_culling/utils.h`
+	struct CullingMaterialData
+	{
+		uint32_t FirstIndex = 0;
+		uint32_t IndexCount = 0;
+		uint32_t FirstInstance = 0;
+		uint32_t MeshIndex = 0; // Index of its mesh in `MeshDatas`
+		uint32_t FirstItem = 0;
 	};
 
 	struct SkeletalPushData
@@ -57,8 +68,10 @@ namespace Eagle
 				Ref<Buffer> MeshMaterialsDatasBuffer;
 				Ref<Buffer> SkeletalPushDatasBuffer;
 				std::vector<MeshData> MeshDatas;
-				std::vector<MeshDrawData::MaterialData> MeshMaterialData;
+				Ref<Buffer> ItemMaterialsBuffer;
+				std::vector<CullingMaterialData> MeshMaterialData;
 				std::vector<SkeletalPushData> SkeletalPushDatas;
+				std::vector<uint32_t> ItemMaterials; // Index of the material of each item
 
 				void Init(bool bSkeletalMeshes);
 				uint32_t GetNumMeshes() const { return (uint32_t)MeshDatas.size(); }
@@ -106,10 +119,17 @@ namespace Eagle
 	private:
 		FrustumCulledMeshes m_CulledStaticMeshes;
 		FrustumCulledMeshes m_CulledSkeletalMeshes;
+
 		Ref<PipelineCompute> m_StaticFrustumCulling;
 		Ref<PipelineCompute> m_SkeletalFrustumCulling;
 		Ref<PipelineCompute> m_StaticShadowCulling;
 		Ref<PipelineCompute> m_SkeletalShadowCulling;
+
+		Ref<PipelineCompute> m_StaticBuildDrawCalls;
+		Ref<PipelineCompute> m_SkeletalBuildDrawCalls;
+		Ref<PipelineCompute> m_StaticShadowBuildDrawCalls;
+		Ref<PipelineCompute> m_SkeletalShadowBuildDrawCalls;
+
 		Ref<Buffer> m_ShadowCullingViewsBuffer;
 		Ref<Buffer> m_ShadowCullingViewRegionsBuffer;
 		std::vector<uint32_t> m_ShadowCullingViewFirstRegions; // Index of the first instance region of each view
