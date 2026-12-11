@@ -106,10 +106,10 @@ namespace Eagle
 
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3.f);
         {
+            const ImGuiStyle& style = ImGui::GetStyle();
             const float labelwidth = ImGui::CalcTextSize("Options", NULL, true).x;
-            const float optionsButtonWidth = labelwidth + GImGui->Style.FramePadding.x * 8.0f;
-            const float width = ImGui::GetWindowWidth();
-            ImGui::PushItemWidth(width - optionsButtonWidth);
+            const float optionsButtonWidth = labelwidth + style.FramePadding.x * 2.f;
+            ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x - optionsButtonWidth - style.ItemSpacing.x);
         }
 
         ImGui::InputTextWithHint("##Search", "Search", m_Search.data(), m_Search.length() + 1, ImGuiInputTextFlags_CallbackResize, UI::TextResizeCallback, &m_Search);
@@ -135,6 +135,11 @@ namespace Eagle
         if (ImGui::BeginChild("ConsoleScrollingRegion", ImVec2(0, -footer_height_to_reserve), false, ImGuiWindowFlags_HorizontalScrollbar))
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 1)); // Tighten spacing
+
+            // If the window became hidden, scroll back to the bottom after it bacame visible, if new logs appeared.
+            if (m_LastVisibleFrame + 1 == ImGui::GetFrameCount())
+                m_bAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.f;
+            m_LastVisibleFrame = ImGui::GetFrameCount();
 
             std::vector<Log::LogMessage> logs = Log::GetLogHistory();
             for (size_t i = 0; i < logs.size(); ++i)
@@ -166,9 +171,8 @@ namespace Eagle
                 ImGui::PopID();
             }
 
-            // Keep up at the bottom of the scroll region if we were already at the bottom at the beginning of the frame.
-            // Using a scrollbar or mouse-wheel will take away from the bottom edge.
-            if (m_bScrollToBottom || (m_bAutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()))
+            // Keep up at the bottom of the scroll region if it was at the bottom
+            if (m_bScrollToBottom || (m_bAutoScroll && m_bAtBottom))
                 ImGui::SetScrollHereY(1.0f);
             m_bScrollToBottom = false;
 

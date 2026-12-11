@@ -27,5 +27,8 @@ namespace Eagle
 		bool m_bOpened = true;
 		bool m_bAutoScroll = true;
 		bool m_bScrollToBottom = false; // Scroll to bottom on command input
+
+		bool m_bAtBottom = true;
+		int m_LastVisibleFrame = -1;
 	};
 }
