@@ -33,6 +33,7 @@ namespace Eagle
 		UnmanagedMethod OnCreateMethod;
 		UnmanagedMethod OnDestroyMethod;
 		UnmanagedMethod OnUpdateMethod;
+		UnmanagedMethod OnLateUpdateMethod;
 		UnmanagedMethod OnEventMethod;
 		UnmanagedMethod OnPhysicsUpdateMethod;
 		UnmanagedMethod OnAnimationEventMethod;

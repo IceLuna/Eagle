@@ -148,6 +148,10 @@ namespace Eagle
         // @ts. The time step of the entity (ts = frameTs * EffectiveTimeScale)
         public virtual void OnUpdate(float ts) { }
 
+        // Called after `OnUpdate` of every entity, and after the ragdolls and the entities attached to bones are updated.
+        // @ts. The time step of the entity (ts = frameTs * EffectiveTimeScale)
+        public virtual void OnLateUpdate(float ts) { }
+
         public virtual void OnPhysicsUpdate(float ts) { }
 
         public virtual void OnEvent(Event e) { }
@@ -178,6 +182,7 @@ namespace Eagle
         [DebuggerHidden] internal void Invoke_OnCreate() { try { OnCreate(); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }
         [DebuggerHidden] internal void Invoke_OnDestroy() { try { OnDestroy(); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }
         [DebuggerHidden] internal void Invoke_OnUpdate(float ts) { try { OnUpdate(ts); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }
+        [DebuggerHidden] internal void Invoke_OnLateUpdate(float ts) { try { OnLateUpdate(ts); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }
         [DebuggerHidden] internal void Invoke_OnPhysicsUpdate(float ts) { try { OnPhysicsUpdate(ts); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }
         [DebuggerHidden] internal void Invoke_OnEvent(Event e) { try { OnEvent(e); } catch (Exception ex) when (RuntimeException.BreakOnUnhandled(ex)) { throw; } }
         [DebuggerHidden] internal void Invoke_OnAnimationEvent(string eventName, float time) { try { OnAnimationEvent(eventName, time); } catch (Exception e) when (RuntimeException.BreakOnUnhandled(e)) { throw; } }

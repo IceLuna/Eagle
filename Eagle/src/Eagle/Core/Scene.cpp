@@ -729,6 +729,7 @@ namespace Eagle
 		UpdateScripts(ts);
 		AnimationSystem::UpdateRagdolls(*this, m_Ragdolls, m_AnimationTransforms);
 		UpdateBoneAttachments(); // Again after ragdolls
+		LateUpdateScripts(ts);
 		UpdateSceneSequences(ts, true);
 		UpdateAudioProcessing();
 		DrawRootMotionDebug();
@@ -1001,6 +1002,8 @@ namespace Eagle
 
 		UpdateUIMouse();
 
+		// A script can change the set of skeletal meshes, in which case the renderer would rebuild its skeletal mesh list.
+		// And it wouldn't match animations that were calculated before the scripts. So we delay the update
 		const bool bDirtyBefore = m_DirtyFlags.bSkeletalMeshesDirty;
 		m_DirtyFlags.bSkeletalMeshesDirty = false;
 
@@ -1060,6 +1063,27 @@ namespace Eagle
 		}
 
 		bForceSkeletalMeshUpdateNextFrame = m_DirtyFlags.bSkeletalMeshesDirty;
+		m_DirtyFlags.bSkeletalMeshesDirty = bDirtyBefore;
+	}
+
+	void Scene::LateUpdateScripts(Timestep ts)
+	{
+		EG_CPU_TIMING_SCOPED("Scene. Run Scripts (Late Update)");
+
+		// Same as in `UpdateScripts`
+		const bool bDirtyBefore = m_DirtyFlags.bSkeletalMeshesDirty;
+		m_DirtyFlags.bSkeletalMeshesDirty = false;
+
+		auto view = m_Registry.view<ScriptComponent>();
+		for (auto entity : view)
+		{
+			const Entity e = { entity, this };
+			const EntityProcessState state = GetEntityProcessState(e);
+			if (state.bProcessing)
+				ScriptEngine::OnLateUpdateEntity(e, ts * state.TimeScale);
+		}
+
+		bForceSkeletalMeshUpdateNextFrame |= m_DirtyFlags.bSkeletalMeshesDirty;
 		m_DirtyFlags.bSkeletalMeshesDirty = bDirtyBefore;
 	}
 

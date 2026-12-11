@@ -557,6 +557,7 @@ namespace Eagle
 		void GatherLightsInfo();
 		void GatherSkeletalMeshes();
 		void UpdateScripts(Timestep ts);
+		void LateUpdateScripts(Timestep ts);
 		void UpdateAnimations(Timestep ts, bool bUseBasePose, bool bApplyRootMotion, bool bPerEntityTime);
 		void UpdateBoneAttachments();
 		void ApplyCharacterControllerGravity(Timestep ts);

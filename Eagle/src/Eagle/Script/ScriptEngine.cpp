@@ -824,6 +824,20 @@ namespace Eagle
 		}
 	}
 
+	void ScriptEngine::OnLateUpdateEntity(const Entity& entity, Timestep ts)
+	{
+		typedef void (*UpdateFunc)(MonoObject*, float, MonoObject**);
+
+		EntityInstance* entityInstance = GetEntityInstance(entity);
+		if (entityInstance && !entityInstance->bDestroyed && entityInstance->Methods.OnLateUpdateMethod)
+		{
+			UpdateFunc function = (UpdateFunc)entityInstance->Methods.OnLateUpdateMethod.Thunk;
+			MonoObject* exception = nullptr;
+			function(entityInstance->GetMonoInstance(), ts, &exception);
+			HandleException(exception);
+		}
+	}
+
 	void ScriptEngine::OnEventEntity(const Entity& entity, void* eventObj)
 	{
 		typedef void (*OnEventFunc)(MonoObject*, void*, MonoObject**);
@@ -1876,6 +1890,7 @@ namespace Eagle
 		Methods.OnCreateMethod			= GetEntityCallback(ClassData, ":OnCreate()");
 		Methods.OnDestroyMethod			= GetEntityCallback(ClassData, ":OnDestroy()");
 		Methods.OnUpdateMethod			= GetEntityCallback(ClassData, ":OnUpdate(single)");
+		Methods.OnLateUpdateMethod		= GetEntityCallback(ClassData, ":OnLateUpdate(single)");
 		Methods.OnEventMethod           = GetEntityCallback(ClassData, ":OnEvent(Event)");
 		Methods.OnPhysicsUpdateMethod	= GetEntityCallback(ClassData, ":OnPhysicsUpdate(single)");
 		Methods.OnAnimationEventMethod  = GetEntityCallback(ClassData, ":OnAnimationEvent(string,single)");

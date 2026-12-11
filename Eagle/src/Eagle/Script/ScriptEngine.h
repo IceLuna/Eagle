@@ -62,6 +62,7 @@ namespace Eagle
 
 		static void OnCreateEntity(const Entity& entity);
 		static void OnUpdateEntity(const Entity& entity, Timestep ts);
+		static void OnLateUpdateEntity(const Entity& entity, Timestep ts);
 		static void OnEventEntity(const Entity& entity, void* eventObj);
 		static void OnEventEntity(const Entity& entity, Event& e);
 		static void OnAnimationEventEntity(const Entity& entity, const std::string& eventName, float time);
