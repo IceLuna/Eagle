@@ -16,7 +16,10 @@ namespace Eagle
 	{
 		std::string Name;
 		GUID Parent = GUID(0, 0); // Null if it's a root entity
+		std::string ParentBone;
+		TransformInheritFlag InheritFlags = TransformInheritFlag::All;
 		Transform WorldTransform;
+		std::optional<Transform> RelativeTransform; // For an entity that follows a bone
 		std::string Components; // YAML. See `Serializer::SerializeEntityComponents()`
 
 		static EntitySnapshot Capture(const Entity& entity);
@@ -24,7 +27,7 @@ namespace Eagle
 		// Null if the entity doesn't exist (or it's pending destroy)
 		static std::optional<EntitySnapshot> Capture(const Scene& scene, const GUID& entityGUID);
 
-		size_t GetMemoryUsage() const { return sizeof(*this) + Name.capacity() + Components.capacity(); }
+		size_t GetMemoryUsage() const { return sizeof(*this) + Name.capacity() + ParentBone.capacity() + Components.capacity(); }
 
 		bool operator==(const EntitySnapshot& other) const = default;
 	};

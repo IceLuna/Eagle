@@ -843,7 +843,7 @@ namespace Eagle
 		for (Entity& source : sources)
 		{
 			Entity newEntity = scene->CreateFromEntity(source);
-			newEntity.SetParent(source.GetParent());
+			newEntity.SetParent(source.GetParent(), source.GetParentBone());
 			transaction.TrackCreated(newEntity);
 			duplicates.push_back(newEntity);
 		}

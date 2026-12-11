@@ -117,12 +117,12 @@ namespace Eagle::Math
 
 	float CalculateDirection(const glm::vec3& velocity, const Rotator& rotation)
 	{
-		if (IsNearlyZero(velocity))
+		const glm::vec3 normVelocity = GetSafeNormal2D(velocity);
+		if (normVelocity == glm::vec3(0.f))
 			return 0.f;
 
 		const glm::vec3 forwardVector = GetForwardVector(rotation);
 		const glm::vec3 rightVector = GetRightVector(rotation);
-		const glm::vec3 normVelocity = GetSafeNormal2D(velocity);
 
 		// Clamp is required since it can return smth like `1.00001` in which case `acos` fails
 		const float forwardCosAngle = glm::clamp(glm::dot(forwardVector, normVelocity), -1.f, 1.f);

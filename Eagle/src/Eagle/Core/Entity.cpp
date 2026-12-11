@@ -9,7 +9,58 @@ namespace Eagle
 {
 	Entity Entity::Null = Entity();
 
-	void Entity::SetParent(Entity parent)
+	static Transform ToWorldTransform(const Transform& parentTransform, const Transform& relativeTransform, TransformInheritFlag flags)
+	{
+		const bool bInheritRotation = HasFlags(flags, TransformInheritFlag::Rotation);
+		const bool bInheritScale = HasFlags(flags, TransformInheritFlag::Scale);
+
+		Transform result;
+		result.Rotation = bInheritRotation ? parentTransform.Rotation * relativeTransform.Rotation : relativeTransform.Rotation;
+		result.Scale3D = bInheritScale ? parentTransform.Scale3D * relativeTransform.Scale3D : relativeTransform.Scale3D;
+
+		if (HasFlags(flags, TransformInheritFlag::Location))
+		{
+			glm::vec3 offset = bInheritScale ? relativeTransform.Location * parentTransform.Scale3D : relativeTransform.Location;
+			if (bInheritRotation)
+				offset = parentTransform.Rotation.GetQuat() * offset;
+			result.Location = parentTransform.Location + offset;
+		}
+		else
+		{
+			result.Location = relativeTransform.Location;
+		}
+
+		return result;
+	}
+
+	static Transform ToRelativeTransform(const Transform& parentTransform, const Transform& worldTransform, TransformInheritFlag flags)
+	{
+		const bool bInheritRotation = HasFlags(flags, TransformInheritFlag::Rotation);
+		const bool bInheritScale = HasFlags(flags, TransformInheritFlag::Scale);
+		const Rotator inverseParentRotation = parentTransform.Rotation.Conjugate();
+
+		Transform result;
+		result.Rotation = bInheritRotation ? inverseParentRotation * worldTransform.Rotation : worldTransform.Rotation;
+		result.Scale3D = bInheritScale ? worldTransform.Scale3D / parentTransform.Scale3D : worldTransform.Scale3D;
+
+		if (HasFlags(flags, TransformInheritFlag::Location))
+		{
+			glm::vec3 offset = worldTransform.Location - parentTransform.Location;
+			if (bInheritRotation)
+				offset = inverseParentRotation.GetQuat() * offset;
+			if (bInheritScale)
+				offset /= parentTransform.Scale3D;
+			result.Location = offset;
+		}
+		else
+		{
+			result.Location = worldTransform.Location;
+		}
+
+		return result;
+	}
+
+	void Entity::SetParent(Entity parent, const std::string& boneName)
 	{
 		EG_CORE_ASSERT(m_Scene, "Invalid Entity");
 
@@ -23,11 +74,15 @@ namespace Eagle
 		auto& transformComponent = GetComponent<TransformComponent>();
 		if (parent)
 		{
+			SetBoneAttachment(boneName);
+
 			parent.AddChildren(*this);
 			SetWorldTransform(GetWorldTransform());
 		}
 		else
 		{
+			// Without a parent, there's no bone to follow
+			SetBoneAttachment({});
 			transformComponent.RelativeTransform = transformComponent.WorldTransform;
 		}
 	}
@@ -53,6 +108,9 @@ namespace Eagle
 		// If the physics moved this entity, children's physics is teleported along
 		const PhysicsMove childPhysicsMove = physicsMove == PhysicsMove::Skip ? PhysicsMove::Teleport : physicsMove;
 
+		// Notify components before the children, because an attached entity might follow a bone, so its transform must be up to date
+		ComponentsNotificationSystem::Notify(*this, Notification::OnParentTransformChanged);
+
 		// Notify Entity-childs
 		for (auto& child : children)
 		{
@@ -61,9 +119,6 @@ namespace Eagle
 			else
 				child.OnNotify(notification);
 		}
-
-		// Notify components
-		ComponentsNotificationSystem::Notify(*this, Notification::OnParentTransformChanged);
 	}
 
 	void Entity::AddChildren(Entity child)
@@ -113,24 +168,99 @@ namespace Eagle
 		return GetComponent<TransformComponent>().WorldTransform;
 	}
 
+	void Entity::SetParentBone(const std::string& boneName)
+	{
+		if (GetParentBone() == boneName)
+			return;
+
+		if (!HasParent())
+		{
+			if (!boneName.empty())
+				EG_CORE_WARN("Couldn't attach '{}' to bone '{}'. It has no parent", GetName(), boneName);
+			return;
+		}
+
+		const Transform worldTransform = GetWorldTransform();
+		SetBoneAttachment(boneName);
+		SetWorldTransform(worldTransform);
+	}
+
+	void Entity::SetBoneAttachment(const std::string& boneName)
+	{
+		if (boneName.empty())
+		{
+			if (HasComponent<BoneAttachmentComponent>())
+				RemoveComponent<BoneAttachmentComponent>();
+		}
+		else if (HasComponent<BoneAttachmentComponent>())
+		{
+			GetComponent<BoneAttachmentComponent>().Bone = boneName;
+		}
+		else
+		{
+			std::string bone = boneName; // Intentional copy since it may be another entity's bone, which can move it in memory when adding a component
+			AddComponent<BoneAttachmentComponent>().Bone = std::move(bone);
+		}
+	}
+
+	const std::string& Entity::GetParentBone() const
+	{
+		static const std::string s_NoBone;
+		return HasComponent<BoneAttachmentComponent>() ? GetComponent<BoneAttachmentComponent>().Bone : s_NoBone;
+	}
+
+	void Entity::SetInheritFlags(TransformInheritFlag flags)
+	{
+		auto& ownershipComponent = GetComponent<OwnershipComponent>();
+		if (ownershipComponent.InheritFlags == flags)
+			return;
+
+		ownershipComponent.InheritFlags = flags;
+		if (HasParent())
+			SetWorldTransform(GetWorldTransform());
+	}
+
+	TransformInheritFlag Entity::GetInheritFlags() const
+	{
+		return GetComponent<OwnershipComponent>().InheritFlags;
+	}
+
+	bool Entity::IsAttachedToBone() const
+	{
+		return HasComponent<BoneAttachmentComponent>();
+	}
+
+	bool Entity::IsFollowingBone() const
+	{
+		for (Entity entity = *this; entity; entity = entity.GetParent())
+			if (entity.IsAttachedToBone())
+				return true;
+
+		return false;
+	}
+
+	Transform Entity::GetParentAttachmentTransform() const
+	{
+		const Entity parent = GetParent();
+		if (HasComponent<BoneAttachmentComponent>() && parent.HasComponent<SkeletalMeshComponent>())
+		{
+			Transform boneTransform;
+			if (parent.GetComponent<SkeletalMeshComponent>().TryGetBoneWorldTransform(GetComponent<BoneAttachmentComponent>().Bone, &boneTransform))
+				return boneTransform;
+		}
+
+		return parent.GetWorldTransform();
+	}
+
 	void Entity::SetWorldTransform(const Transform& worldTransform, PhysicsMove physicsMove)
 	{
 		auto& transformComponent = GetComponent<TransformComponent>();
 		const Transform oldWorldTransform = transformComponent.WorldTransform;
-		if (Entity parent = GetParent())
+		if (HasParent())
 		{
-			const auto& parentWorldTransform = parent.GetWorldTransform();
-			auto& myWorldTransform = transformComponent.WorldTransform;
-			auto& myRelativeTransform = transformComponent.RelativeTransform;
-			myWorldTransform = worldTransform;
-
-			Rotator inverseParentWorldRotation = parentWorldTransform.Rotation.Conjugate();
-
-			myRelativeTransform.Rotation = inverseParentWorldRotation * myWorldTransform.Rotation;
-			myRelativeTransform.Scale3D = myWorldTransform.Scale3D / parentWorldTransform.Scale3D;
-
-			myRelativeTransform.Location = inverseParentWorldRotation.GetQuat() * (myWorldTransform.Location - parentWorldTransform.Location);
-			myRelativeTransform.Location /= parentWorldTransform.Scale3D;
+			const Transform parentTransform = GetParentAttachmentTransform();
+			transformComponent.WorldTransform = worldTransform;
+			transformComponent.RelativeTransform = ToRelativeTransform(parentTransform, worldTransform, GetInheritFlags());
 		}
 		else
 		{
@@ -253,21 +383,14 @@ namespace Eagle
 
 	void Entity::SetRelativeTransform(const Transform& relativeTransform, PhysicsMove physicsMove)
 	{
-		if (Entity parent = GetParent())
+		if (HasParent())
 		{
-			const auto& parentWorldTransform = parent.GetWorldTransform();
 			auto& transformComponent = GetComponent<TransformComponent>();
-			auto& myRelativeTransform = transformComponent.RelativeTransform;
-			auto& myWorldTransform = transformComponent.WorldTransform;
-			const Transform oldWorldTransform = myWorldTransform;
+			const Transform oldWorldTransform = transformComponent.WorldTransform;
 
-			myRelativeTransform = relativeTransform;
-
-			myWorldTransform.Rotation = parentWorldTransform.Rotation * myRelativeTransform.Rotation;
-			myWorldTransform.Scale3D = parentWorldTransform.Scale3D * myRelativeTransform.Scale3D;
-
-			glm::vec3 rotated = parentWorldTransform.Rotation.GetQuat() * (myRelativeTransform.Location * parentWorldTransform.Scale3D);
-			myWorldTransform.Location = parentWorldTransform.Location + rotated;
+			const Transform parentTransform = GetParentAttachmentTransform();
+			transformComponent.RelativeTransform = relativeTransform;
+			transformComponent.WorldTransform = ToWorldTransform(parentTransform, relativeTransform, GetInheritFlags());
 
 			UpdatePhysicsTransform(oldWorldTransform, physicsMove);
 			NotifyAllChildren(Notification::OnParentTransformChanged, physicsMove);

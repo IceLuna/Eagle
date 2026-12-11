@@ -281,6 +281,7 @@ namespace Eagle
 		const GUID guid = bCopyGUID ? srcGUID : GUID{};
 		Entity result = CreateEntityWithGUID(guid, source.GetName());
 		EntityCopyComponent<TransformComponent>(source, result); //Copying TransformComponent to set childrens transform correctly
+		result.SetInheritFlags(source.GetInheritFlags()); // Before it's parented, so that its relative transform is calculated with them
 		if (mapping)
 		{
 			(*mapping)[srcGUID] = guid;
@@ -295,7 +296,11 @@ namespace Eagle
 				continue;
 
 			Entity myChild = CreateFromEntity_Internal(child, bCopyGUID, mapping);
-			myChild.SetParent(result);
+			myChild.SetParent(result, child.GetParentBone());
+
+			// The skeletal mesh isn't copied yet, so it keeps its offset from the bone, since `SetParent` call above changed it
+			if (child.IsAttachedToBone())
+				myChild.SetRelativeTransform(child.GetRelativeTransform());
 		}
 
 		CopyComponents(source, result);
@@ -680,10 +685,12 @@ namespace Eagle
 
 		GatherSkeletalMeshes();
 		UpdateAnimations(ts, !bForceAnimationsUpdate, false, false);
+		UpdateBoneAttachments();
 		UpdateNavMesh(ts);
 		UpdateSceneSequences(ts, false);
 		m_PhysicsScene->Simulate(ts, false);
 		AnimationSystem::UpdateRagdolls(*this, m_Ragdolls, m_AnimationTransforms);
+		UpdateBoneAttachments(); // Again after ragdolls
 		if (bRender)
 			RenderScene(ts, false);
 
@@ -711,6 +718,7 @@ namespace Eagle
 
 		GatherSkeletalMeshes();
 		UpdateAnimations(ts, false, true, true);
+		UpdateBoneAttachments();
 		UpdateNavMesh(gameTs);
 		ApplyCharacterControllerGravity(gameTs); // After root motion because it can suspend the gravity. And before the crowd because it syncs from where a controller ended up
 		MoveCrowdAgentEntities(gameTs);
@@ -720,6 +728,7 @@ namespace Eagle
 		SendPerceptionEvents();
 		UpdateScripts(ts);
 		AnimationSystem::UpdateRagdolls(*this, m_Ragdolls, m_AnimationTransforms);
+		UpdateBoneAttachments(); // Again after ragdolls
 		UpdateSceneSequences(ts, true);
 		UpdateAudioProcessing();
 		DrawRootMotionDebug();
@@ -1060,6 +1069,20 @@ namespace Eagle
 		auto view = m_Registry.view<CharacterControllerComponent>();
 		for (auto e : view)
 			view.get<CharacterControllerComponent>(e).ApplyGravity(gravity, ts);
+	}
+
+	void Scene::UpdateBoneAttachments()
+	{
+		EG_CPU_TIMING_SCOPED("Scene. Update Bone Attachments");
+
+		auto view = m_Registry.view<BoneAttachmentComponent>();
+		for (auto e : view)
+		{
+			// An entity under another attached one is moved by it, since moving an entity moves its children
+			Entity entity(e, this);
+			if (!entity.GetParent().IsFollowingBone())
+				entity.SetRelativeTransform(entity.GetRelativeTransform());
+		}
 	}
 
 	void Scene::UpdateAnimations(Timestep ts, bool bUseBasePose, bool bApplyRootMotion, bool bPerEntityTime)

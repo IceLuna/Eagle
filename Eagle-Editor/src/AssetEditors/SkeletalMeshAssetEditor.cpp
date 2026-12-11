@@ -198,9 +198,15 @@ namespace Eagle
 		return e;
 	}
 
+	static void AttachToBone(Entity entity, Entity skeletalMeshEntity, const std::string& boneName)
+	{
+		entity.SetParent(skeletalMeshEntity, boneName);
+		entity.SetRelativeTransform(Transform());
+	}
+
 	// Returns true if component is valid
 	template <typename ColliderType, typename It>
-	static bool DrawColliderCheckbox(const char* label, const std::string& boneName, const Ref<Scene>& scene, It& it, std::unordered_map<std::string, AttachedColliderData>& map)
+	static bool DrawColliderCheckbox(const char* label, const std::string& boneName, const Ref<Scene>& scene, Entity skeletalMeshEntity, It& it, std::unordered_map<std::string, AttachedColliderData>& map)
 	{
 		const bool bValid = it != map.end();
 		bool bHasCollider = bValid && it->second.Entity.HasComponent<ColliderType>();
@@ -210,6 +216,7 @@ namespace Eagle
 			if (!bValid)
 			{
 				Entity e = scene->CreateEntity();
+				AttachToBone(e, skeletalMeshEntity, boneName);
 				it = map.insert(std::make_pair(boneName, AttachedColliderData{e})).first;
 			}
 
@@ -313,6 +320,7 @@ namespace Eagle
 					if (mesh)
 					{
 						Entity e = SpawnMeshVisualization(mesh, node.GetName(), scene);
+						AttachToBone(e, m_Entity, node.GetName());
 						m_AttachedToBonesMeshes[node.GetName()] = {mesh, e};
 					}
 				}
@@ -325,9 +333,9 @@ namespace Eagle
 				auto& scene = GetCurrentScene();
 				auto it = m_AttachedToBonesColliders.find(node.GetName());
 				const bool bValid = it != m_AttachedToBonesColliders.end();
-				const bool bHasBox = DrawColliderCheckbox<BoxColliderComponent>("Box", node.GetName(), scene, it, m_AttachedToBonesColliders);
-				const bool bHasSphere = DrawColliderCheckbox<SphereColliderComponent>("Sphere", node.GetName(), scene, it, m_AttachedToBonesColliders);
-				const bool bHasCapsule = DrawColliderCheckbox<CapsuleColliderComponent>("Capsule", node.GetName(), scene, it, m_AttachedToBonesColliders);
+				const bool bHasBox = DrawColliderCheckbox<BoxColliderComponent>("Box", node.GetName(), scene, m_Entity, it, m_AttachedToBonesColliders);
+				const bool bHasSphere = DrawColliderCheckbox<SphereColliderComponent>("Sphere", node.GetName(), scene, m_Entity, it, m_AttachedToBonesColliders);
+				const bool bHasCapsule = DrawColliderCheckbox<CapsuleColliderComponent>("Capsule", node.GetName(), scene, m_Entity, it, m_AttachedToBonesColliders);
 
 				if (bValid && !bHasBox && !bHasSphere && !bHasCapsule)
 				{
@@ -633,39 +641,6 @@ namespace Eagle
 			{
 				Transform transform = GetSelectedRagdollBoneWorldTransform() + m_SelectedRagdollBone->Settings.UserOffset;
 				scene->DrawArrow(transform.Location, transform.Location + Math::GetForwardVector(transform.Rotation) * 0.2f, Math::GetUpVector(transform.Rotation));
-			}
-		}
-
-		// Set preview mesh transform to bone transform
-		{
-			if (bSimulate && m_OpenedTab == OpenedTabType::Ragdoll)
-			{
-				const auto& scene = GetCurrentScene();
-				for (auto& [boneName, data] : m_AttachedToBonesMeshes)
-				{
-					Transform boneTr = GetBoneWorldTransform(boneName);
-					Entity runtimeEntity = scene->GetEntityByGUID(data.Entity.GetGUID());
-					runtimeEntity.SetWorldTransform(boneTr);
-				}
-				for (auto& [boneName, data] : m_AttachedToBonesColliders)
-				{
-					Transform boneTr = GetBoneWorldTransform(boneName);
-					Entity runtimeEntity = scene->GetEntityByGUID(data.Entity.GetGUID());
-					runtimeEntity.SetWorldTransform(boneTr);
-				}
-			}
-			else
-			{
-				for (auto& [boneName, data] : m_AttachedToBonesMeshes)
-				{
-					Transform boneTr = GetBoneWorldTransform(boneName);
-					data.Entity.SetWorldTransform(boneTr);
-				}
-				for (auto& [boneName, data] : m_AttachedToBonesColliders)
-				{
-					Transform boneTr = GetBoneWorldTransform(boneName);
-					data.Entity.SetWorldTransform(boneTr);
-				}
 			}
 		}
 
@@ -1194,6 +1169,7 @@ namespace Eagle
 		{
 			AttachedMeshData value = std::move(it->second);
 			m_AttachedToBonesMeshes.erase(it);
+			AttachToBone(value.Entity, m_Entity, newName);
 			m_AttachedToBonesMeshes[newName] = std::move(value);
 		}
 
@@ -1201,6 +1177,7 @@ namespace Eagle
 		{
 			AttachedColliderData value = std::move(it->second);
 			m_AttachedToBonesColliders.erase(it);
+			AttachToBone(value.Entity, m_Entity, newName);
 			m_AttachedToBonesColliders[newName] = std::move(value);
 		}
 	}

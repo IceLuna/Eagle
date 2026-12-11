@@ -133,7 +133,12 @@ namespace Eagle
 		if (parent)
 			snapshot.Parent = parent.GetGUID();
 
-		snapshot.WorldTransform = entity.GetWorldTransform();
+		snapshot.ParentBone = entity.GetParentBone();
+		snapshot.InheritFlags = entity.GetInheritFlags();
+		if (entity.IsFollowingBone())
+			snapshot.RelativeTransform = entity.GetRelativeTransform();
+		else
+			snapshot.WorldTransform = entity.GetWorldTransform();
 
 		YAML::Emitter out;
 		Serializer::SerializeEntityComponents(out, entity);
@@ -246,10 +251,16 @@ namespace Eagle
 			{
 				Entity parent = scene->GetEntityByGUID(state->Parent);
 				if (parent)
-					entity.SetParent(parent);
+					entity.SetParent(parent, state->ParentBone);
 
 				EG_CORE_ASSERT(parent, "The parent of a restored entity doesn't exist");
 			}
+		}
+
+		for (auto& [entity, state] : entities)
+		{
+			entity.SetParentBone(state->ParentBone);
+			entity.SetInheritFlags(state->InheritFlags);
 		}
 
 		// 4. Transforms. Parents first, so that the children's world transforms are final
@@ -262,7 +273,9 @@ namespace Eagle
 		for (const auto& [depth, index] : order)
 		{
 			auto& [entity, state] = entities[index];
-			if (!(entity.GetWorldTransform() == state->WorldTransform))
+			if (state->RelativeTransform)
+				entity.SetRelativeTransform(*state->RelativeTransform);
+			else if (!(entity.GetWorldTransform() == state->WorldTransform))
 				entity.SetWorldTransform(state->WorldTransform);
 		}
 	}
@@ -294,7 +307,11 @@ namespace Eagle
 
 		if (before.Parent != after.Parent)
 			descriptions.push_back(after.Parent.IsNull() ? "Detach Entity" : "Attach Entity");
-		else if (!(before.WorldTransform == after.WorldTransform))
+		else if (before.ParentBone != after.ParentBone)
+			descriptions.push_back(after.ParentBone.empty() ? "Detach Entity from Bone" : "Attach Entity to Bone");
+		else if (before.InheritFlags != after.InheritFlags)
+			descriptions.push_back("Change Inherit Flags");
+		else if (!(before.WorldTransform == after.WorldTransform) || before.RelativeTransform != after.RelativeTransform)
 			descriptions.push_back("Edit Transform"); // Reparenting changes the transform too
 
 		if (before.Components != after.Components)

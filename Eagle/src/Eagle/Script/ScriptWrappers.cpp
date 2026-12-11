@@ -48,17 +48,55 @@ namespace Eagle
 		return nullptr;
 	}
 
-	void Script::Eagle_Entity_SetParent(GUID entityID, GUID parentID)
+	void Script::Eagle_Entity_SetParent(GUID entityID, GUID parentID, MonoString* boneName)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		Entity entity = scene->GetEntityByGUID(entityID);
 		if (entity)
 		{
 			Entity parent = scene->GetEntityByGUID(GUID(parentID));
-			entity.SetParent(parent);
+			entity.SetParent(parent, MonoStringHandler(boneName).c_str());
 		}
 		else
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set parent. Entity is null");
+	}
+
+	void Script::Eagle_Entity_SetParentBone(GUID entityID, MonoString* boneName)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		if (Entity entity = scene->GetEntityByGUID(entityID))
+			entity.SetParentBone(MonoStringHandler(boneName).c_str());
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set parent bone. Entity is null");
+	}
+
+	MonoString* Script::Eagle_Entity_GetParentBone(GUID entityID)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		if (Entity entity = scene->GetEntityByGUID(entityID))
+			return mono_string_new(mono_domain_get(), entity.GetParentBone().c_str());
+
+		EG_CORE_ERROR("[ScriptEngine] Couldn't get parent bone. Entity is null");
+		return mono_string_new(mono_domain_get(), "");
+	}
+
+	void Script::Eagle_Entity_SetInheritFlags(GUID entityID, TransformInheritFlag flags)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		if (Entity entity = scene->GetEntityByGUID(entityID))
+			entity.SetInheritFlags(flags);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set inherit flags. Entity is null");
+	}
+
+	TransformInheritFlag Script::Eagle_Entity_GetInheritFlags(GUID entityID)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		if (Entity entity = scene->GetEntityByGUID(entityID))
+			return entity.GetInheritFlags();
+
+		EG_CORE_ERROR("[ScriptEngine] Couldn't get inherit flags. Entity is null");
+		return TransformInheritFlag::All;
 	}
 
 	MonoArray* Script::Eagle_Entity_GetChildren(GUID entityID)

@@ -26,6 +26,20 @@ namespace Eagle
 		Skip      // Internal. The physics isn't touched (used when the physics moved the entity)
 	};
 
+	// What a transform (entity) inherits from its parent
+	enum class TransformInheritFlag
+	{
+		None = 0,
+		Location = BIT(0),
+		// If it's not inherited, the relative rotation is the world rotation, and the relative location is along the world's axes
+		Rotation = BIT(1),
+		// If it's not inherited, the relative scale is the world scale, and the relative location isn't scaled
+		Scale = BIT(2),
+
+		All = Location | Rotation | Scale
+	};
+	DECLARE_FLAGS(TransformInheritFlag);
+
 	// How an entity is moved so that its physics is respected
 	enum class EntityMovement
 	{
@@ -58,9 +72,21 @@ namespace Eagle
 			return *this;
 		}
 
-		void SetParent(Entity parent);
+		// Note: keeps the world transform and the inherit flags
+		void SetParent(Entity parent, const std::string& boneName = {});
 		Entity GetParent();
 		const Entity GetParent() const;
+
+		// Attaches the entity to a bone of its parent's skeletal mesh (it follows the bone instead of the parent)
+		void SetParentBone(const std::string& boneName);
+		const std::string& GetParentBone() const;
+		bool IsAttachedToBone() const; // Has a parent and a parent bone
+
+		// Note: keeps the world transform
+		void SetInheritFlags(TransformInheritFlag flags);
+		TransformInheritFlag GetInheritFlags() const;
+
+		bool IsFollowingBone() const;
 
 		void SetWorldTransform(const Transform& worldTransform, PhysicsMove physicsMove = PhysicsMove::Teleport);
 		const Transform& GetWorldTransform() const;
@@ -138,6 +164,8 @@ namespace Eagle
 		EntityMovement GetMovement();
 
 	private:
+		Transform GetParentAttachmentTransform() const;
+		void SetBoneAttachment(const std::string& boneName);
 		void UpdatePhysicsTransform(const Transform& oldWorldTransform, PhysicsMove physicsMove);
 		void NotifyAllChildren(Notification notification, PhysicsMove physicsMove = PhysicsMove::Teleport);
 		void AddChildren(Entity child);

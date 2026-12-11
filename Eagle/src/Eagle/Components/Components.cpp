@@ -1547,24 +1547,26 @@ namespace Eagle
 
 	Transform SkeletalMeshComponent::GetBoneWorldTransform(const std::string_view boneName) const
 	{
+		Transform result;
+		TryGetBoneWorldTransform(boneName, &result);
+		return result;
+	}
+
+	bool SkeletalMeshComponent::TryGetBoneWorldTransform(const std::string_view boneName, Transform* outTransform) const
+	{
 		const auto& asset = GetMeshAsset();
 		if (!asset)
-			return {};
+			return false;
 
 		const glm::mat4 worldTr = Math::ToTransformMatrix(GetWorldTransform());
-		Transform result;
 		if (IsRagdollEnabled())
 		{
 			if (m_RagdollActor && m_RagdollActor->DoesNeedSync())
 				m_RagdollActor->SynchronizeTransform();
 
-			Utils::GetBoneWorldTransform_Ragdoll(LastPose, asset->GetMesh()->GetSkeletalMeshInfo().GetRootBone(), worldTr, worldTr, boneName, &result);
+			return Utils::GetBoneWorldTransform_Ragdoll(LastPose, asset->GetMesh()->GetSkeletalMeshInfo().GetRootBone(), worldTr, worldTr, boneName, outTransform);
 		}
-		else
-		{
-			Utils::GetBoneWorldTransform(LastPose, asset->GetMesh()->GetSkeletalMeshInfo().GetRootBone(), worldTr, boneName, &result);
-		}
-		return result;
+		return Utils::GetBoneWorldTransform(LastPose, asset->GetMesh()->GetSkeletalMeshInfo().GetRootBone(), worldTr, boneName, outTransform);
 	}
 
 	glm::vec3 SkeletalMeshComponent::GetBoneWorldLocation(const std::string_view boneName) const

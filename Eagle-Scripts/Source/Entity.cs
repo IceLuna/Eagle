@@ -25,6 +25,18 @@ namespace Eagle
         Reset     // Teleported, and the velocity is reset. A ragdoll is teleported along and stops
     }
 
+	// What a transform (entity) inherits from its parent
+    public enum TransformInheritFlag
+    {
+        None = 0,
+        Location = 1 << 0,
+        // If it's not inherited, the relative rotation is the world rotation, and the relative location is along the world's axes
+        Rotation = 1 << 1,
+        // If it's not inherited, the relative scale is the world scale, and the relative location isn't scaled
+        Scale = 1 << 2,
+        All = Location | Rotation | Scale
+    }
+
     internal enum ComponentKind
     {
         Engine,  // Declared in Eagle-Scripts, C++ backed, registered in ScriptEngineRegistry
@@ -185,10 +197,36 @@ namespace Eagle
             return damage;
         }
 
-        public Entity Parent
+        public Entity GetParent() { return GetParent_Native(ID); }
+
+        // Sets the parent and the bone of its skeletal mesh to follow. A null parent detaches it.
+        // Note: it keeps the world transform and the inherit flags
+        public void SetParent(Entity parent, string boneName = "")
         {
-            get => GetParent_Native(ID);
-            set => SetParent_Native(ID, value.ID);
+            SetParent_Native(ID, parent != null ? parent.ID : GUID.Null(), boneName ?? "");
+        }
+
+        // Attaches the entity to a bone of its parent's skeletal mesh (it follows the bone instead of the parent)
+        public void SetParentBone(string boneName)
+        {
+            SetParentBone_Native(ID, boneName ?? "");
+        }
+
+        public string GetParentBone()
+        {
+            return GetParentBone_Native(ID);
+        }
+
+        // What it inherits from its parent, or from the bone it's attached to.
+        // Note: it keeps the world transform
+        public void SetInheritFlags(TransformInheritFlag flags)
+        {
+            SetInheritFlags_Native(ID, flags);
+        }
+
+        public TransformInheritFlag GetInheritFlags()
+        {
+            return GetInheritFlags_Native(ID);
         }
 
         public Entity[] Children
@@ -626,7 +664,19 @@ namespace Eagle
         internal static extern Entity GetParent_Native(in GUID entityID);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetParent_Native(in GUID entityID, GUID parentID);
+        internal static extern void SetParent_Native(in GUID entityID, GUID parentID, string boneName);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetParentBone_Native(in GUID entityID, string boneName);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern string GetParentBone_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetInheritFlags_Native(in GUID entityID, TransformInheritFlag flags);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern TransformInheritFlag GetInheritFlags_Native(in GUID entityID);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern Entity[] GetChildren_Native(in GUID entityID);

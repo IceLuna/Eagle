@@ -7,6 +7,7 @@
 #include "Eagle/Classes/Font.h"
 #include "Eagle/Classes/SkeletalMesh.h"
 #include "Eagle/Classes/StaticMesh.h"
+#include "Eagle/Components/Components.h"
 #include "Eagle/Renderer/Material.h"
 #include "Eagle/Renderer/VidWrappers/Texture.h"
 #include "Eagle/Script/ScriptEngine.h"
@@ -1296,13 +1297,21 @@ namespace Eagle
 
 			//uint32_t - entity that has an parent, uint32_t - parent id
 			std::unordered_map<uint32_t, uint32_t> childs;
+			std::unordered_map<uint32_t, Transform> relativeTransforms; // Of the entities that follow bones
+			std::unordered_map<uint32_t, BoneAttachmentComponent> boneAttachments;
 
 			const uint32_t collisionGroupValidMasks = Serializer::DeserializeProjectCollisionGroupGUIDs(baseNode);
 			for (auto entityNode : entitiesNode)
 			{
 				uint32_t id;
 				int parentID = -1;
-				Entity deserializedEntity = Serializer::DeserializeEntity(scene, entityNode, collisionGroupValidMasks, &id, &parentID);
+				std::optional<Transform> relativeTransform;
+				std::optional<BoneAttachmentComponent> boneAttachment;
+				Entity deserializedEntity = Serializer::DeserializeEntity(scene, entityNode, collisionGroupValidMasks, &id, &parentID, &relativeTransform, &boneAttachment);
+				if (relativeTransform)
+					relativeTransforms[deserializedEntity.GetID()] = *relativeTransform;
+				if (boneAttachment)
+					boneAttachments[deserializedEntity.GetID()] = std::move(*boneAttachment);
 
 				allEntities[id] = deserializedEntity;
 				if (parentID != -1)
@@ -1320,7 +1329,13 @@ namespace Eagle
 			{
 				Entity& parent = allEntities[element.second];
 				Entity child((entt::entity)element.first, scene.get());
-				child.SetParent(parent);
+				if (auto it = boneAttachments.find(element.first); it != boneAttachments.end())
+					child.SetParent(parent, it->second.Bone);
+				else
+					child.SetParent(parent);
+
+				if (auto it = relativeTransforms.find(element.first); it != relativeTransforms.end())
+					child.SetRelativeTransform(it->second);
 			}
 		}
 		else

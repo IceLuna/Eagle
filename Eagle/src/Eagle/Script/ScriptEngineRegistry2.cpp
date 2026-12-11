@@ -11,6 +11,10 @@ namespace Eagle
 		//Entity
 		mono_add_internal_call("Eagle.Entity::GetParent_Native", Eagle::Script::Eagle_Entity_GetParent);
 		mono_add_internal_call("Eagle.Entity::SetParent_Native", Eagle::Script::Eagle_Entity_SetParent);
+		mono_add_internal_call("Eagle.Entity::SetParentBone_Native", Eagle::Script::Eagle_Entity_SetParentBone);
+		mono_add_internal_call("Eagle.Entity::GetParentBone_Native", Eagle::Script::Eagle_Entity_GetParentBone);
+		mono_add_internal_call("Eagle.Entity::SetInheritFlags_Native", Eagle::Script::Eagle_Entity_SetInheritFlags);
+		mono_add_internal_call("Eagle.Entity::GetInheritFlags_Native", Eagle::Script::Eagle_Entity_GetInheritFlags);
 		mono_add_internal_call("Eagle.Entity::GetChildren_Native", Eagle::Script::Eagle_Entity_GetChildren);
 		mono_add_internal_call("Eagle.Entity::DestroyEntity_Native", Eagle::Script::Eagle_Entity_DestroyEntity);
 		mono_add_internal_call("Eagle.Entity::AddComponent_Native", Eagle::Script::Eagle_Entity_AddComponent);

@@ -188,6 +188,7 @@ namespace Eagle
 		}
 
 		void DrawEntityTransformNode(Entity& entity);
+		void DrawEntityAttachmentNode(Entity& entity);
 		void DrawComponentTransformNode(Entity& entity, SceneComponent& sceneComponent);
 
 	private:

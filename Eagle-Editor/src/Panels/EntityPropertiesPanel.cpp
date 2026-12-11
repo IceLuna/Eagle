@@ -61,6 +61,15 @@ namespace Eagle
 		"Auto - the smallest nav mesh of the scene whose agent type fits the agent's radius and height (the largest one if none fits).\n"
 		"Otherwise, the nav mesh of the selected type only. If the scene doesn't have it, the agent doesn't move";
 	static const std::vector<std::string> s_LockStrings = { "X", "Y", "Z" };
+	static const char* s_ParentBoneHelpMsg = "Attaches the entity to a bone of the parent's skeletal mesh (it follows the bone instead of the parent).\n"
+		"The relative transform is the offset from the bone. Choosing a bone keeps the world transform. To put the entity on the bone, reset the relative transform";
+
+	#define EG_INHERIT_HELP_MSG "From its parent, or from the bone it's attached to. Changing it keeps the world transform.\n"
+	static const char* s_InheritLocationHelpMsg = EG_INHERIT_HELP_MSG "If it's off, the relative location is the world location";
+	static const char* s_InheritRotationHelpMsg = EG_INHERIT_HELP_MSG "If it's off, the relative rotation is the world rotation, and the relative location is along the world's axes";
+	static const char* s_InheritScaleHelpMsg = EG_INHERIT_HELP_MSG "If it's off, the relative scale is the world scale, and the relative location isn't scaled";
+	#undef EG_INHERIT_HELP_MSG
+
 	static const char* s_FFTTypeHelpMsg = "Used in spectrum analysis to reduce leakage/transient signals interfering with the analysis.\n"
 		"This is a problem with analysis of continuous signals that only have a small portion of the signal sample (the fft window size).\n"
 		"Windowing the signal with a curve or triangle tapers the sides of the fft window to help alleviate this problem.";
@@ -363,6 +372,7 @@ namespace Eagle
 		if (m_SelectedComponent == SelectedComponent::None && entity.HasComponent<TransformComponent>())
 		{
 			DrawEntityTransformNode(entity);
+			DrawEntityAttachmentNode(entity);
 			DrawComponent<ProcessModeComponent>("Processing", entity, [this, &entity](ProcessModeComponent& component)
 			{
 				UI::BeginPropertyGrid("ProcessModeComponent");
@@ -3126,6 +3136,74 @@ namespace Eagle
 
 			bEntityChanged |= bValueChanged;
 		}
+	}
+
+	void EntityPropertiesPanel::DrawEntityAttachmentNode(Entity& entity)
+	{
+		const Entity parent = entity.GetParent();
+		if (!parent)
+			return;
+
+		DrawComponent<OwnershipComponent>("Attachment", entity, [this, &entity, &parent](auto& ownershipComponent)
+		{
+			UI::BeginPropertyGrid("Attachment");
+
+			const Ref<AssetSkeletalMesh>* meshAsset = parent.HasComponent<SkeletalMeshComponent>() ? &parent.GetComponent<SkeletalMeshComponent>().GetMeshAsset() : nullptr;
+			if (meshAsset && *meshAsset)
+			{
+				const std::string& currentBone = entity.GetParentBone();
+				std::vector<std::string> boneNames;
+				int currentIndex = -1;
+				for (const auto& bone : (*meshAsset)->GetMesh()->GetSkeletalMeshInfo().GetFlattenedBones())
+				{
+					if (bone.Node->GetName() == currentBone)
+						currentIndex = int(boneNames.size());
+					boneNames.push_back(bone.Node->GetName());
+				}
+				const bool bBoneMissing = currentIndex < 0 && !currentBone.empty(); // For example, the mesh was replaced
+				if (bBoneMissing)
+				{
+					currentIndex = int(boneNames.size());
+					boneNames.push_back(currentBone + " (not found)");
+				}
+
+				if (bBoneMissing)
+					UI::PushFrameBGColor({ 150.f, 0.f, 0.f, 255.f });
+
+				int selectedIndex = currentIndex;
+				if (UI::ComboWithNone("Parent Bone", currentIndex, boneNames, selectedIndex, {}, s_ParentBoneHelpMsg))
+				{
+					const std::string boneName = selectedIndex < 0 ? std::string() : (bBoneMissing && selectedIndex == currentIndex ? currentBone : boneNames[selectedIndex]);
+					if (boneName != currentBone)
+					{
+						entity.SetParentBone(boneName);
+						bEntityChanged = true;
+					}
+				}
+
+				if (bBoneMissing)
+					UI::PopFrameBGColor();
+			}
+
+			const TransformInheritFlag flags = entity.GetInheritFlags();
+			TransformInheritFlag newFlags = flags;
+			auto DrawInheritFlag = [&newFlags](const char* label, TransformInheritFlag flag, const char* helpMsg)
+			{
+				bool bInherit = HasFlags(newFlags, flag);
+				if (UI::Property(label, bInherit, helpMsg))
+					SetFlag(newFlags, flag, bInherit);
+			};
+			DrawInheritFlag("Inherit Location", TransformInheritFlag::Location, s_InheritLocationHelpMsg);
+			DrawInheritFlag("Inherit Rotation", TransformInheritFlag::Rotation, s_InheritRotationHelpMsg);
+			DrawInheritFlag("Inherit Scale", TransformInheritFlag::Scale, s_InheritScaleHelpMsg);
+			if (newFlags != flags)
+			{
+				entity.SetInheritFlags(newFlags);
+				bEntityChanged = true;
+			}
+
+			UI::EndPropertyGrid();
+		}, false);
 	}
 
 	void EntityPropertiesPanel::DrawComponentTransformNode(Entity& entity, SceneComponent& sceneComponent)

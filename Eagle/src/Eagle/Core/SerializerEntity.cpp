@@ -1761,6 +1761,10 @@ namespace Eagle
 
 			out << YAML::Key << "Name" << YAML::Value << name;
 			out << YAML::Key << "Parent" << YAML::Value << parentID;
+			if (const std::string& parentBone = entity.GetParentBone(); !parentBone.empty())
+				out << YAML::Key << "ParentBone" << YAML::Value << parentBone;
+			if (const TransformInheritFlag flags = entity.GetInheritFlags(); flags != TransformInheritFlag::All)
+				out << YAML::Key << "InheritFlags" << YAML::Value << (uint32_t)flags;
 
 			out << YAML::EndMap; //EntitySceneParams
 		}
@@ -1777,6 +1781,14 @@ namespace Eagle
 			out << YAML::Key << "WorldLocation" << YAML::Value << worldTransform.Location;
 			out << YAML::Key << "WorldRotation" << YAML::Value << worldTransform.Rotation;
 			out << YAML::Key << "WorldScale" << YAML::Value << worldTransform.Scale3D;
+
+			// Its world transform depends on the current pose of the bone, so the offset is what's restored
+			if (entity.IsFollowingBone())
+			{
+				out << YAML::Key << "RelativeLocation" << YAML::Value << relativeTransform.Location;
+				out << YAML::Key << "RelativeRotation" << YAML::Value << relativeTransform.Rotation;
+				out << YAML::Key << "RelativeScale" << YAML::Value << relativeTransform.Scale3D;
+			}
 
 			out << YAML::EndMap; //TransformComponent
 		}
@@ -1795,7 +1807,8 @@ namespace Eagle
 		}
 	}
 
-	Entity Serializer::DeserializeEntity(const Ref<Scene>& scene, const YAML::Node& entityNode, uint32_t collisionGroupValidMasks, uint32_t* outEntityID, int* outParentID)
+	Entity Serializer::DeserializeEntity(const Ref<Scene>& scene, const YAML::Node& entityNode, uint32_t collisionGroupValidMasks, uint32_t* outEntityID, int* outParentID,
+		std::optional<Transform>* outRelativeTransform, std::optional<BoneAttachmentComponent>* outBoneAttachment)
 	{
 		*outEntityID = entityNode["EntityID"].as<uint32_t>();
 		GUID guid(0, 0);
@@ -1806,6 +1819,8 @@ namespace Eagle
 
 		if (outParentID)
 			*outParentID = -1;
+		if (outBoneAttachment)
+			outBoneAttachment->reset();
 
 		Entity deserializedEntity = scene->CreateEntityWithGUID(guid);
 
@@ -1819,6 +1834,13 @@ namespace Eagle
 			sceneNameComponent.SetName(sceneNameComponentNode["Name"].as<std::string>());
 			if (outParentID)
 				*outParentID = sceneNameComponentNode["Parent"].as<int>();
+
+			auto parentBoneNode = sceneNameComponentNode["ParentBone"];
+			if (outBoneAttachment && parentBoneNode)
+				outBoneAttachment->emplace().Bone = parentBoneNode.as<std::string>();
+
+			if (auto flagsNode = sceneNameComponentNode["InheritFlags"])
+				deserializedEntity.SetInheritFlags((TransformInheritFlag)flagsNode.as<uint32_t>());
 		}
 
 		// Note: intentionally kept outside of `DeserializeComponents` because Undo system handles parents separately
@@ -1832,6 +1854,20 @@ namespace Eagle
 			worldTransform.Scale3D = transformComponentNode["WorldScale"].as<glm::vec3>();
 
 			deserializedEntity.SetWorldTransform(worldTransform);
+
+			if (outRelativeTransform)
+			{
+				if (auto relativeLocationNode = transformComponentNode["RelativeLocation"])
+				{
+					Transform relativeTransform;
+					relativeTransform.Location = relativeLocationNode.as<glm::vec3>();
+					relativeTransform.Rotation = transformComponentNode["RelativeRotation"].as<Rotator>();
+					relativeTransform.Scale3D = transformComponentNode["RelativeScale"].as<glm::vec3>();
+					*outRelativeTransform = relativeTransform;
+				}
+				else
+					outRelativeTransform->reset();
+			}
 		}
 
 		DeserializeComponents(deserializedEntity, entityNode, collisionGroupValidMasks);

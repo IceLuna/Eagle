@@ -16,6 +16,7 @@ namespace Eagle
 {
 	class Entity;
 	class Scene;
+	class BoneAttachmentComponent;
 	class GraphVariable;
 	class Material;
 	class PhysicsMaterial;
@@ -135,7 +136,10 @@ namespace Eagle
 		static void DeserializeReverb(YAML::Node& reverbNode, ReverbComponent& reverb);
 		// @outEntityID. Entity ID of the entity that was created
 		// @outParentID. Its parent ID
-		[[nodiscard]] static Entity DeserializeEntity(const Ref<Scene>& scene, const YAML::Node& entityNode, uint32_t collisionGroupValidMasks, uint32_t* outEntityID, int* outParentID = nullptr); // Doesn't handle parents
+		// @outRelativeTransform. Saved for an entity that follows a bone. Set it after the parent is set
+		// @outBoneAttachment. The bone of the parent it's attached to. Pass it to `Entity::SetParent()`
+		[[nodiscard]] static Entity DeserializeEntity(const Ref<Scene>& scene, const YAML::Node& entityNode, uint32_t collisionGroupValidMasks, uint32_t* outEntityID, int* outParentID = nullptr,
+			std::optional<Transform>* outRelativeTransform = nullptr, std::optional<BoneAttachmentComponent>* outBoneAttachment = nullptr); // Doesn't handle parents
 		static void DeserializeEntityComponents(Entity entity, const YAML::Node& componentsNode);
 		static void DeserializeRelativeTransform(YAML::Node& node, Transform& relativeTransform);
 		static void DeserializeRendererSettings(YAML::Node& node, SceneRendererSettings& settings);

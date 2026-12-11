@@ -65,6 +65,13 @@ namespace Eagle
 		GUID ID;
 	};
 
+	// An entity has it only while it's attached to a bone of its parent's skeletal mesh
+	class BoneAttachmentComponent
+	{
+	public:
+		std::string Bone;
+	};
+
 	class OwnershipComponent : public Component
 	{
 	public:
@@ -84,11 +91,20 @@ namespace Eagle
 			EG_CORE_ASSERT(destScene, "Empty dest Scene");
 			EG_CORE_ASSERT(srcScene != destScene, "Scene's are equal");
 			
+			InheritFlags = other.InheritFlags;
+
 			Children.clear();
 			for (auto& srcChild : other.Children)
 			{
 				Entity destChild = destScene->GetEntityByGUID(srcChild.GetComponent<IDComponent>().ID);
-				destChild.SetParent(Parent);
+
+				// Before it's parented, so that its relative transform is calculated with them. The child may not be copied yet
+				destChild.SetInheritFlags(srcChild.GetInheritFlags());
+				destChild.SetParent(Parent, srcChild.GetParentBone());
+
+				// A child attached to a bone keeps its offset from the bone. The parent's skeletal mesh may not be copied yet, so its world transform can't be kept
+				if (srcChild.IsAttachedToBone())
+					destChild.SetRelativeTransform(srcChild.GetRelativeTransform());
 			}
 
 			return *this;
@@ -99,6 +115,7 @@ namespace Eagle
 
 		Entity EntityParent = Entity::Null;
 		std::vector<Entity> Children;
+		TransformInheritFlag InheritFlags = TransformInheritFlag::All;
 	};
 
 	class EntitySceneNameComponent : public Component
@@ -818,6 +835,7 @@ namespace Eagle
 
 		bool HasBone(const std::string_view boneName) const;
 		Transform GetBoneWorldTransform(const std::string_view boneName) const;
+		bool TryGetBoneWorldTransform(const std::string_view boneName, Transform* outTransform) const; // False if there's no mesh or no such bone
 		glm::vec3 GetBoneWorldLocation(const std::string_view boneName) const;
 		Rotator GetBoneWorldRotation(const std::string_view boneName) const;
 		glm::vec3 GetBoneWorldScale(const std::string_view boneName) const;

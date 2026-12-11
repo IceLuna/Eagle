@@ -28,7 +28,11 @@ namespace Eagle::Script
 
 	// Entity
 	MonoObject* Eagle_Entity_GetParent(GUID entityID);
-	void Eagle_Entity_SetParent(GUID entityID, GUID parentID);
+	void Eagle_Entity_SetParent(GUID entityID, GUID parentID, MonoString* boneName);
+	void Eagle_Entity_SetParentBone(GUID entityID, MonoString* boneName);
+	MonoString* Eagle_Entity_GetParentBone(GUID entityID);
+	void Eagle_Entity_SetInheritFlags(GUID entityID, TransformInheritFlag flags);
+	TransformInheritFlag Eagle_Entity_GetInheritFlags(GUID entityID);
 	MonoArray* Eagle_Entity_GetChildren(GUID entityID);
 	void Eagle_Entity_DestroyEntity(GUID entityID, bool bDestroyChildren);
 	void Eagle_Entity_AddComponent(GUID entityID, void* type);
