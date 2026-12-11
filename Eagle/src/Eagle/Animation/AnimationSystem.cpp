@@ -162,27 +162,28 @@ namespace Eagle
             }
         }
         
-        static void BlendPoses_Internal(const SkeletalPose& pose1, const SkeletalPose& pose2, const SkeletalPose& pose3, const SkeletalMeshInfo& skeletal, const glm::vec3& buv, SkeletalPose* outPose)
+        // The weights should add up to 1
+        static void BlendPoses_Internal(const SkeletalPose* poses, const float* weights, size_t count, const SkeletalMeshInfo& skeletal, SkeletalPose* outPose)
         {
+            thread_local std::vector<const Transform*> boneTransforms; // Kept between calls, so that it isn't allocated every time
+
             const Transform defaultTr = {};
+            boneTransforms.resize(count);
             for (const auto& entry : skeletal.GetFlattenedBones())
             {
                 const uint64_t nodeHash = entry.Node->GetNameHash();
 
-                auto it1 = pose1.FindBone(nodeHash);
-                auto it2 = pose2.FindBone(nodeHash);
-                auto it3 = pose3.FindBone(nodeHash);
-                const bool bValid1 = it1 != pose1.Bones.end();
-                const bool bValid2 = it2 != pose2.Bones.end();
-                const bool bValid3 = it3 != pose3.Bones.end();
-
-                if (bValid1 || bValid2 || bValid3)
+                bool bAnyValid = false;
+                for (size_t i = 0; i < count; ++i)
                 {
-                    const Transform& bone1Tr = bValid1 ? it1->second : defaultTr;
-                    const Transform& bone2Tr = bValid2 ? it2->second : defaultTr;
-                    const Transform& bone3Tr = bValid3 ? it3->second : defaultTr;
-                    outPose->Bones[nodeHash] = Transform::Blend(bone1Tr, bone2Tr, bone3Tr, buv);
+                    auto it = poses[i].FindBone(nodeHash);
+                    const bool bValid = it != poses[i].Bones.end();
+                    boneTransforms[i] = bValid ? &it->second : &defaultTr;
+                    bAnyValid |= bValid;
                 }
+
+                if (bAnyValid)
+                    outPose->Bones[nodeHash] = Transform::Blend(boneTransforms.data(), weights, count);
             }
         }
     
@@ -295,9 +296,8 @@ namespace Eagle
                 outPose->SetRootMotion(AnimationSystem::CalculateRootMotion(meshAnim, currentTime, prevTime, speed, 0.f, &outPose->TotalRootMotion));
         }
 
-        static void CalculateBlendSpaceVertexAnimation(const Delaunay::Vertex& v, const SkeletalMeshInfo& skeletal, double prevTimeSeconds, double currentTimeSeconds, bool bGatherAnimEvents, const glm::mat4& parentTransform, SkeletalPose* outPose)
+        static void CalculateBlendSpaceVertexAnimation(const BlendSpaceVertex* bsVertex, const SkeletalMeshInfo& skeletal, double prevTimeSeconds, double currentTimeSeconds, bool bGatherAnimEvents, const glm::mat4& parentTransform, SkeletalPose* outPose)
         {
-            BlendSpaceVertex* bsVertex = (BlendSpaceVertex*)v.UserData;
             if (bsVertex && (bsVertex->Animation))
             {
                 const SkeletalMeshAnimation* meshAnim = bsVertex->Animation->GetAnimation().get();
@@ -318,9 +318,8 @@ namespace Eagle
 
         // Same as above, but the time isn't provided as seconds, but in ticks as alpha (in [0; 1] range of the duration)
         // Note: doesn't set `TimeTillAnimationLoops`, it's handled by the caller
-        static void CalculateBlendSpaceVertexAnimation_TimeInTicksAlpha(const Delaunay::Vertex& v, const SkeletalMeshInfo& skeletal, double prevTime, double currentTime, bool bGatherAnimEvents, const glm::mat4& parentTransform, SkeletalPose* outPose)
+        static void CalculateBlendSpaceVertexAnimation_TimeInTicksAlpha(const BlendSpaceVertex* bsVertex, const SkeletalMeshInfo& skeletal, double prevTime, double currentTime, bool bGatherAnimEvents, const glm::mat4& parentTransform, SkeletalPose* outPose)
         {
-            BlendSpaceVertex* bsVertex = (BlendSpaceVertex*)v.UserData;
             if (bsVertex && (bsVertex->Animation))
             {
                 const SkeletalMeshAnimation* meshAnim = bsVertex->Animation->GetAnimation().get();
@@ -851,33 +850,48 @@ namespace Eagle
 
     const BlendSpaceVertex* AnimationSystem::CalculateBlendSpacePose(const Ref<AssetAnimationBlendSpace>& blendSpace, const Delaunay::Triangle& tr, const glm::dvec3& buv, double prevTimeSeconds, double currentTimeSeconds, SkeletalPose* resultPose)
     {
-        const auto& skeletalInfo = blendSpace->GetSkeletalMesh()->GetMesh()->GetSkeletalMeshInfo();
-        const bool bSync = blendSpace->IsSyncEnabled();
-        const BlendSpaceVertex* highestWeightedVertex = nullptr;
-
-        const glm::mat4 rootTransform = glm::mat4(1.f);
-
-        const uint32_t highestWeightedAnimIdx =
-            buv[0] > buv[1] && buv[0] > buv[2] ? 0 :
-            buv[1] > buv[0] && buv[1] > buv[2] ? 1 : 2;
-        highestWeightedVertex = (BlendSpaceVertex*)tr.V[highestWeightedAnimIdx].UserData;
-
-        const BlendSpaceEventsTriggerMode animMode = blendSpace->GetEventsTriggerMode();
-        bool bGatherEvents[3] = { false, false, false };
-        if (animMode != BlendSpaceEventsTriggerMode::None)
+        // Kept between calls, so that it isn't allocated every time
+        thread_local std::vector<BlendSpaceSample> samples;
+        samples.assign(
         {
-            switch (animMode)
-            {
-            case BlendSpaceEventsTriggerMode::HighestWeightedAnimation:
-                bGatherEvents[highestWeightedAnimIdx] = true;
-                break;
-            case BlendSpaceEventsTriggerMode::AllAnimations:
-                bGatherEvents[0] = bGatherEvents[1] = bGatherEvents[2] = true;
-                break;
-            }
+            { (const BlendSpaceVertex*)tr.V[0].UserData, float(buv[0]) },
+            { (const BlendSpaceVertex*)tr.V[1].UserData, float(buv[1]) },
+            { (const BlendSpaceVertex*)tr.V[2].UserData, float(buv[2]) },
+        });
+        return CalculateBlendSpacePose(blendSpace, samples, prevTimeSeconds, currentTimeSeconds, resultPose);
+    }
+
+    const BlendSpaceVertex* AnimationSystem::CalculateBlendSpacePose(const Ref<AssetAnimationBlendSpace>& blendSpace, const std::vector<BlendSpaceSample>& samples, double prevTimeSeconds, double currentTimeSeconds, SkeletalPose* resultPose)
+    {
+        const auto& skeletalInfo = blendSpace->GetSkeletalMesh()->GetMesh()->GetSkeletalMeshInfo();
+        if (samples.empty())
+        {
+            AnimationSystem::FinalizePose(*resultPose, skeletalInfo.GetRootBone(), glm::mat4(1), skeletalInfo);
+            return nullptr;
         }
 
-        SkeletalPose poses[3];
+        const bool bSync = blendSpace->IsSyncEnabled();
+        const glm::mat4 rootTransform = glm::mat4(1.f);
+        const size_t count = samples.size();
+
+        const size_t highestWeightedIdx = FindHighestWeightedBlendSpaceSample(samples);
+        const BlendSpaceVertex* highestWeightedVertex = samples[highestWeightedIdx].Vertex;
+
+        const BlendSpaceEventsTriggerMode eventsMode = blendSpace->GetEventsTriggerMode();
+        auto ShouldGatherEvents = [eventsMode, highestWeightedIdx](size_t i)
+        {
+            return eventsMode == BlendSpaceEventsTriggerMode::AllAnimations || (eventsMode == BlendSpaceEventsTriggerMode::HighestWeightedAnimation && i == highestWeightedIdx);
+        };
+
+        // Kept between calls, so that they aren't allocated every time
+        thread_local std::vector<SkeletalPose> poses;
+        thread_local std::vector<float> weights;
+        if (poses.size() < count)
+            poses.resize(count);
+        for (size_t i = 0; i < count; ++i)
+            poses[i].Reset();
+        weights.resize(count);
+
         float timeTillLoops = FLT_MAX;
         if (bSync)
         {
@@ -900,34 +914,43 @@ namespace Eagle
                 }
             }
 
-            for (uint32_t i = 0; i < 3; ++i)
+            for (size_t i = 0; i < count; ++i)
             {
-                Utils::CalculateBlendSpaceVertexAnimation_TimeInTicksAlpha(tr.V[i], skeletalInfo, highestWeightedPrevTimeAlpha, highestWeightedCurrentTimeAlpha, bGatherEvents[i], rootTransform, &poses[i]);
+                Utils::CalculateBlendSpaceVertexAnimation_TimeInTicksAlpha(samples[i].Vertex, skeletalInfo, highestWeightedPrevTimeAlpha, highestWeightedCurrentTimeAlpha, ShouldGatherEvents(i), rootTransform, &poses[i]);
             }
         }
         else
         {
-            for (uint32_t i = 0; i < 3; ++i)
+            for (size_t i = 0; i < count; ++i)
             {
-                Utils::CalculateBlendSpaceVertexAnimation(tr.V[i], skeletalInfo, prevTimeSeconds, currentTimeSeconds, bGatherEvents[i], rootTransform, &poses[i]);
+                Utils::CalculateBlendSpaceVertexAnimation(samples[i].Vertex, skeletalInfo, prevTimeSeconds, currentTimeSeconds, ShouldGatherEvents(i), rootTransform, &poses[i]);
                 timeTillLoops = glm::min(timeTillLoops, poses[i].TimeTillAnimationLoops);
             }
         }
 
-        const glm::vec3 buvf = glm::vec3(buv);
-        Utils::BlendPoses_Internal(poses[0], poses[1], poses[2], skeletalInfo, buvf, resultPose);
+        for (size_t i = 0; i < count; ++i)
+            weights[i] = samples[i].Weight;
 
-        if (poses[0].HasRootMotion() || poses[1].HasRootMotion() || poses[2].HasRootMotion())
+        Utils::BlendPoses_Internal(poses.data(), weights.data(), count, skeletalInfo, resultPose);
+
+        if (std::any_of(poses.begin(), poses.begin() + count, [](const SkeletalPose& pose) { return pose.HasRootMotion(); }))
         {
-            const Transform rootMotion = Transform::Blend(poses[0].GetRootMotion(), poses[1].GetRootMotion(), poses[2].GetRootMotion(), buvf);
-            resultPose->SetRootMotion(rootMotion);
-            resultPose->TotalRootMotion = Transform::Blend(poses[0].TotalRootMotion, poses[1].TotalRootMotion, poses[2].TotalRootMotion, buvf);
+            // Kept between calls, so that they aren't allocated every time
+            thread_local std::vector<const Transform*> transforms;
+            transforms.resize(count);
+            for (size_t i = 0; i < count; ++i)
+                transforms[i] = &poses[i].GetRootMotion();
+            resultPose->SetRootMotion(Transform::Blend(transforms.data(), weights.data(), count));
+
+            for (size_t i = 0; i < count; ++i)
+                transforms[i] = &poses[i].TotalRootMotion;
+            resultPose->TotalRootMotion = Transform::Blend(transforms.data(), weights.data(), count);
         }
         resultPose->TimeTillAnimationLoops = timeTillLoops;
 
         resultPose->EventsToTrigger = poses[0].GetEventsToTrigger();
-        resultPose->AppendEvents(poses[1]);
-        resultPose->AppendEvents(poses[2]);
+        for (size_t i = 1; i < count; ++i)
+            resultPose->AppendEvents(poses[i]);
 
         return highestWeightedVertex;
     }

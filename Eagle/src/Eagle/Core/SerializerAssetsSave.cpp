@@ -1420,6 +1420,7 @@ namespace Eagle
 			out << YAML::Key << "SkeletalMesh" << YAML::Value << asset->GetSkeletalMesh()->GetGUID();
 			out << YAML::Key << "EventsTriggerMode" << YAML::Value << Utils::GetEnumName(asset->GetEventsTriggerMode());
 			out << YAML::Key << "BlendTime" << YAML::Value << asset->GetBlendTime();
+			out << YAML::Key << "WeightSpeed" << YAML::Value << asset->GetWeightSpeed();
 			out << YAML::Key << "SyncEnabled" << YAML::Value << asset->IsSyncEnabled();
 			out << YAML::Key << "UseShortestBlendPath" << YAML::Value << asset->IsShortestBlendPathEnabled();
 

@@ -22,6 +22,11 @@ namespace Eagle
 		"For example, if X-axis is [-100; 100], and input has changed from `-99` to `99`, instead of blending all the way from `-99` to `99`, "
 		"it'll blend from `-99` to `-100`, flip over to `100` and blend from `100` to `99`. So, the blend length is only `2` units, instead of `198`";
 
+	static const char* s_WeightSpeedHelpMsg = "If it's greater than 0, the weight of each animation changes by at most this much per second (2 - from 0 to 1 in half a second), "
+		"instead of X/Y moving to new values over the blend time.\n"
+		"When X/Y jump (for example, the direction from 0 to 180), the animations fade from the old ones to the new ones, without the ones in between (for example, strafing).\n"
+		"0 - Blend Time is used";
+
 	static const std::string s_XVarName = "X";
 	static const std::string s_YVarName = "Y";
 
@@ -132,8 +137,20 @@ namespace Eagle
 			bChanged = true;
 		}
 
+		float weightSpeed = m_Asset->GetWeightSpeed();
+		if (UI::PropertyDrag("Weight Speed", weightSpeed, 0.1f, 0.f, 0.f, s_WeightSpeedHelpMsg))
+		{
+			m_Asset->SetWeightSpeed(weightSpeed);
+			bChanged = true;
+		}
+
+		// They move X/Y, which Weight Speed doesn't
+		const bool bUsesWeightSpeed = m_Asset->GetWeightSpeed() > 0.f;
+		if (bUsesWeightSpeed)
+			UI::PushItemDisabled();
+
 		float blendTime = m_Asset->GetBlendTime();
-		if (UI::PropertyDrag("Blend Time", blendTime, 0.05f, 0, 0, "The time it takes to transition to new X/Y values"))
+		if (UI::PropertyDrag("Blend Time", blendTime, 0.05f, 0, 0, "The time it takes to transition to new X/Y values. Not used with Weight Speed"))
 		{
 			m_Asset->SetBlendTime(blendTime);
 			bChanged = true;
@@ -145,6 +162,9 @@ namespace Eagle
 			m_Asset->SetUseShortestBlendPath(bUseShortestBlendPath);
 			bChanged = true;
 		}
+
+		if (bUsesWeightSpeed)
+			UI::PopItemDisabled();
 
 		bool bSync = m_Asset->IsSyncEnabled();
 		if (UI::Property("Sync Animations", bSync, s_SyncHelpMsg))
@@ -698,6 +718,7 @@ namespace Eagle
 		return UndoUtils::Describe({
 			{ "Events Trigger Mode", before.EventsTriggerMode != after.EventsTriggerMode },
 			{ "Blend Time", before.BlendTime != after.BlendTime },
+			{ "Weight Speed", before.WeightSpeed != after.WeightSpeed },
 			{ "Shortest Blend Path", before.bUseShortestBlendPath != after.bUseShortestBlendPath },
 			{ "Sync Animations", before.bSync != after.bSync },
 			{ "Horizontal Axis", before.Horizontal != after.Horizontal },

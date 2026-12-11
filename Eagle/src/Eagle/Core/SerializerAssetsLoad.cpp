@@ -1794,6 +1794,10 @@ namespace Eagle
 		if (auto blendNode = baseNode["BlendTime"])
 			blendTime = blendNode.as<float>();
 
+		float weightSpeed = 0.f;
+		if (auto node = baseNode["WeightSpeed"])
+			weightSpeed = node.as<float>();
+
 		bool bSyncEnabled = true;
 		if (auto syncNode = baseNode["SyncEnabled"])
 			bSyncEnabled = syncNode.as<bool>();
@@ -1846,6 +1850,7 @@ namespace Eagle
 
 		auto result = MakeRef<LocalAssetAnimationBlendSpace>(pathToAsset, guid, bAlwaysIncludeInGameBuilds, mesh, horAxis, verAxis, points, mode);
 		result->SetBlendTime(blendTime);
+		result->SetWeightSpeed(weightSpeed);
 		result->SetSyncEnabled(bSyncEnabled);
 		result->SetUseShortestBlendPath(bUseShortestBlendPath);
 

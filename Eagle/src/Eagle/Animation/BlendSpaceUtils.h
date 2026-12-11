@@ -28,6 +28,13 @@ namespace Eagle
 		}
 	};
 
+	// A sample of a blend space and its weight in the pose
+	struct BlendSpaceSample
+	{
+		const BlendSpaceVertex* Vertex = nullptr;
+		float Weight = 0.f;
+	};
+
 	struct BlendSpaceAxisSettings
 	{
 		std::string Name = "Axis";
@@ -36,4 +43,16 @@ namespace Eagle
 
 		bool operator== (const BlendSpaceAxisSettings& other) const = default;
 	};
+
+	inline size_t FindHighestWeightedBlendSpaceSample(const std::vector<BlendSpaceSample>& samples)
+	{
+		size_t result = 0;
+		for (size_t i = 1; i < samples.size(); ++i)
+		{
+			if (samples[i].Weight > samples[result].Weight)
+				result = i;
+		}
+
+		return result;
+	}
 }

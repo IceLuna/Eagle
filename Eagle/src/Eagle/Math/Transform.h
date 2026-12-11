@@ -164,5 +164,31 @@ namespace Eagle
 			result.Rotation = glm::normalize(buv.x * q1 + buv.y * q2 + buv.z * q3);
 			return result;
 		}
+
+		// The same as above for any number of transforms. The weights should add up to 1
+		static Transform Blend(const Transform* const* transforms, const float* weights, size_t count)
+		{
+			Transform result;
+			result.Location = glm::vec3(0.f);
+			result.Scale3D = glm::vec3(0.f);
+
+			const glm::quat first = transforms[0]->Rotation.GetQuat();
+			glm::quat rotation(0.f, 0.f, 0.f, 0.f);
+			for (size_t i = 0; i < count; ++i)
+			{
+				const Transform& transform = *transforms[i];
+				result.Location += transform.Location * weights[i];
+				result.Scale3D += transform.Scale3D * weights[i];
+
+				// Ensure all quaternions point in same hemisphere (dot > 0)
+				glm::quat q = transform.Rotation.GetQuat();
+				if (glm::dot(first, q) < 0.f)
+					q = -q;
+				rotation += weights[i] * q;
+			}
+
+			result.Rotation = glm::normalize(rotation);
+			return result;
+		}
 	};
 }

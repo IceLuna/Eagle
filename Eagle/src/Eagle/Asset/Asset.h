@@ -885,6 +885,7 @@ namespace Eagle
 			BlendSpaceAxisSettings Vertical;
 			BlendSpaceEventsTriggerMode EventsTriggerMode = BlendSpaceEventsTriggerMode::HighestWeightedAnimation;
 			float BlendTime = 0.1f; // The time it takes to transition to new X/Y values
+			float WeightSpeed = 0.f;
 			bool bSync = true;
 			bool bUseShortestBlendPath = true;
 
@@ -948,6 +949,13 @@ namespace Eagle
 		// The time it takes to transition to new X/Y values
 		void SetBlendTime(float blendTime) { m_Settings.BlendTime = blendTime; }
 		float GetBlendTime() const { return m_Settings.BlendTime; }
+
+		// If it's greater than 0, the weight of each animation changes by at most this much per second (2 - from 0 to 1 in half a second),
+		// instead of X/Y moving to new values over the blend time. When X/Y jump (for example, the direction from 0 to 180),
+		// the animations fade from the old ones to the new ones, without the ones in between.
+		// 0 - the blend time is used
+		void SetWeightSpeed(float weightSpeed) { m_Settings.WeightSpeed = glm::max(weightSpeed, 0.f); }
+		float GetWeightSpeed() const { return m_Settings.WeightSpeed; }
 
 		// When animations have different durations, they might blend in a weird way.
 		// To help to fix it, enable sync. When it's enabled, highest weighted animation will lead others.

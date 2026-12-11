@@ -337,7 +337,12 @@ namespace Eagle
 
 	private:
 		void CalculateDistanceToBlend(float x, float y, float prevX, float prevY);
-		void OverrideAnimationsIfRequired(Delaunay::Triangle& tr, const glm::dvec3& buv, Timestep ts);
+
+		// Moves the weight of each sample towards the weight `tr` and `buv` ask for.
+		// @bSnap. The weights are set to the targets immediately
+		void UpdateSampleWeights(const Delaunay::Triangle& tr, const glm::dvec3& buv, float weightSpeed, Timestep ts, bool bSnap);
+
+		void OverrideAnimationsIfRequired(std::vector<BlendSpaceSample>& samples, Timestep ts);
 
 	private:
 		Ref<AssetAnimationBlendSpace> m_BlendSpace;
@@ -352,6 +357,9 @@ namespace Eagle
 		float m_YBeforeTransition = 0.f;
 		const BlendSpaceVertex* m_PrevHighestWeighted = nullptr;
 		std::vector<BlendSpaceVertex> m_VertexStorage; // Since we pass pointer to it, we store it here it keep them alive
+		std::vector<BlendSpaceSample> m_Samples; // Samples of the pose that's being calculated
+		std::vector<float> m_SampleWeights; // Per point of the blend space. Used with Weight Speed
+		std::vector<float> m_TargetSampleWeights;
 
 		float m_XDistanceToBlend = 0.f;
 		float m_YDistanceToBlend = 0.f;

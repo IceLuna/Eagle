@@ -124,17 +124,10 @@ namespace Eagle::Math
 		const glm::vec3 forwardVector = GetForwardVector(rotation);
 		const glm::vec3 rightVector = GetRightVector(rotation);
 
-		// Clamp is required since it can return smth like `1.00001` in which case `acos` fails
-		const float forwardCosAngle = glm::clamp(glm::dot(forwardVector, normVelocity), -1.f, 1.f);
-		float forwardDeltaDegree = glm::degrees(glm::acos(forwardCosAngle));
-
-		// depending on where right vector is, flip it
+		// `atan2` rather than `acos` of the forward part.
+		// Near 0 degrees, `acos` turns the rounding of the dot product (0.99999994 instead of 1) into 0.02 degrees, which might end up looking like a jitter for animations
+		const float forwardCosAngle = glm::dot(forwardVector, normVelocity);
 		const float rightCosAngle = glm::dot(rightVector, normVelocity);
-		if (rightCosAngle < 0.f)
-		{
-			forwardDeltaDegree *= -1.f;
-		}
-
-		return forwardDeltaDegree;
+		return glm::degrees(glm::atan(rightCosAngle, forwardCosAngle));
 	}
 }

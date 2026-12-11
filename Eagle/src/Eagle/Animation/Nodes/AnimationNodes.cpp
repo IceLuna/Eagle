@@ -1073,6 +1073,7 @@ namespace Eagle
 		m_BlendSpace->AddOnAssetModifiedCallback(m_ID, [this]()
 		{
 			m_PrevHighestWeighted = nullptr;
+			m_SampleWeights.clear();
 		});
 	}
 
@@ -1087,6 +1088,8 @@ namespace Eagle
 		if (currentFrame <= m_CalculatedOnFrame)
 			return m_Pose;
 
+		const bool bUpdatedLastFrame = m_CalculatedOnFrame + 1 == currentFrame;
+
 		float x = 0, y = 0;
 		Utils::GetValue(m_Inputs[0], m_Variables[0], ts, &x);
 		Utils::GetValue(m_Inputs[1], m_Variables[1], ts, &y);
@@ -1098,7 +1101,12 @@ namespace Eagle
 		if (m_PrevInputY == std::numeric_limits<float>::infinity())
 			m_PrevInputY = y;
 
-		const float blendTime = m_BlendSpace->GetBlendTime();
+		// With `Weight Speed`, the weights are smoothed instead of X/Y
+		const float weightSpeed = m_BlendSpace->GetWeightSpeed();
+		const float blendTime = weightSpeed > 0.f ? 0.f : m_BlendSpace->GetBlendTime();
+		if (blendTime <= 0.f)
+			bBlending = false;
+
 		if (blendTime > 0.f && (m_PrevInputX != x || m_PrevInputY != y))
 		{
 			if (bBlending)
@@ -1152,13 +1160,22 @@ namespace Eagle
 		glm::dvec3 buv;
 		if (AnimationSystem::FindBlendSpaceSampleTriangle(m_BlendSpace, x, y, &tr, &buv))
 		{
-			OverrideAnimationsIfRequired(tr, buv, ts);
+			if (weightSpeed > 0.f)
+			{
+				UpdateSampleWeights(tr, buv, weightSpeed, ts, !bUpdatedLastFrame);
+			}
+			else
+			{
+				m_Samples.clear();
+				for (uint32_t i = 0; i < 3; ++i)
+					m_Samples.push_back({ (const BlendSpaceVertex*)tr.V[i].UserData, float(buv[i]) });
+			}
+
+			OverrideAnimationsIfRequired(m_Samples, ts);
 			if (bSyncEnabled)
 			{
-				const uint32_t highestWeightedAnimIdx =
-					buv[0] > buv[1] && buv[0] > buv[2] ? 0 :
-					buv[1] > buv[0] && buv[1] > buv[2] ? 1 : 2;
-				const BlendSpaceVertex* highestWeighted = (BlendSpaceVertex*)tr.V[highestWeightedAnimIdx].UserData;
+				const size_t highestWeightedIdx = FindHighestWeightedBlendSpaceSample(m_Samples);
+				const BlendSpaceVertex* highestWeighted = m_Samples[highestWeightedIdx].Vertex;
 
 				// If sync is enabled, we can't just calculate the final pose.
 				// First, we need to check if highest weighted animation has changed.
@@ -1185,14 +1202,14 @@ namespace Eagle
 						PrevTime *= durationInSeconds;
 					}
 				}
-				AnimationSystem::CalculateBlendSpacePose(m_BlendSpace, tr, buv, PrevTime, CurrentTime, &m_Pose);
+				AnimationSystem::CalculateBlendSpacePose(m_BlendSpace, m_Samples, PrevTime, CurrentTime, &m_Pose);
 				m_PrevHighestWeighted = highestWeighted;
 				PrevTime = CurrentTime;
 				CurrentTime += ts * highestWeighted->AnimSpeed;
 			}
 			else
 			{
-				AnimationSystem::CalculateBlendSpacePose(m_BlendSpace, tr, buv, PrevTime, CurrentTime, &m_Pose);
+				AnimationSystem::CalculateBlendSpacePose(m_BlendSpace, m_Samples, PrevTime, CurrentTime, &m_Pose);
 				m_PrevHighestWeighted = nullptr;
 				PrevTime = CurrentTime;
 				CurrentTime += ts;
@@ -1247,7 +1264,55 @@ namespace Eagle
 		}
 	}
 
-	void AnimationGraphNodeBlendSpace::OverrideAnimationsIfRequired(Delaunay::Triangle& tr, const glm::dvec3& buv, Timestep ts)
+	void AnimationGraphNodeBlendSpace::UpdateSampleWeights(const Delaunay::Triangle& tr, const glm::dvec3& buv, float weightSpeed, Timestep ts, bool bSnap)
+	{
+		const auto& points = m_BlendSpace->GetPointsData();
+		if (m_SampleWeights.size() != points.size())
+		{
+			m_SampleWeights.assign(points.size(), 0.f);
+			bSnap = true;
+		}
+
+		// What X/Y ask for
+		m_TargetSampleWeights.assign(points.size(), 0.f);
+		for (uint32_t i = 0; i < 3; ++i)
+		{
+			// `+=` just in case if it's a degenerate triangle and has the same vertices
+			const BlendSpaceVertex* vertex = (const BlendSpaceVertex*)tr.V[i].UserData;
+			m_TargetSampleWeights[vertex->Index] += float(buv[i]);
+		}
+
+		// Each weight moves towards its target. So, a sample that X/Y don't ask for only fades out, even if X/Y passed it
+		const float maxStep = weightSpeed * ts;
+		float sum = 0.f;
+		for (size_t i = 0; i < points.size(); ++i)
+		{
+			float& weight = m_SampleWeights[i];
+			const float target = m_TargetSampleWeights[i];
+			weight = bSnap ? target : weight + glm::clamp(target - weight, -maxStep, maxStep);
+			if (weight < 0.0001f)
+				weight = 0.f;
+			sum += weight;
+		}
+
+		if (sum <= 0.f)
+		{
+			m_SampleWeights = m_TargetSampleWeights;
+			sum = 1.f;
+		}
+
+		// So that they add up to 1
+		m_Samples.clear();
+		for (size_t i = 0; i < points.size(); ++i)
+		{
+			float& weight = m_SampleWeights[i];
+			weight /= sum;
+			if (weight > 0.f)
+				m_Samples.push_back({ &points[i], weight });
+		}
+	}
+
+	void AnimationGraphNodeBlendSpace::OverrideAnimationsIfRequired(std::vector<BlendSpaceSample>& samples, Timestep ts)
 	{
 		constexpr size_t offset = 2; // Deduct 'X/Y' inputs
 		const size_t inputsCount = m_Inputs.size();
@@ -1261,7 +1326,10 @@ namespace Eagle
 		// Multiply by `3` for each vertex in the triangle just in case if it's a degenerate triangle and has the same vertices
 		const size_t requiredStorageSize = overridesCount * 3;
 		if (m_VertexStorage.size() < requiredStorageSize)
+		{
 			m_VertexStorage.resize(requiredStorageSize);
+			m_PrevHighestWeighted = nullptr; // It might have been in the storage
+		}
 		size_t storageIdx = 0;
 
 		for (size_t i = offset; i < inputsCount; i += 2)
@@ -1270,17 +1338,16 @@ namespace Eagle
 			if (!Utils::GetValueFromVariable(m_Variables[i], &overrideIndex))
 				continue;
 
-			for (uint32_t vI = 0; vI < 3; ++vI)
+			for (BlendSpaceSample& sample : samples)
 			{
-				const BlendSpaceVertex* vertex = (const BlendSpaceVertex*)tr.V[vI].UserData;
-				if (vertex->Index == uint32_t(overrideIndex) && buv[vI] > 0.001f)
+				if (sample.Vertex->Index == uint32_t(overrideIndex) && sample.Weight > 0.001f)
 				{
 					// Copy the original vertex but replace the animation
 					auto& storageVertex = m_VertexStorage[storageIdx++];
-					storageVertex = *vertex;
+					storageVertex = *sample.Vertex;
 					Utils::GetValue(m_Inputs[i + 1], m_Variables[i + 1], ts, &storageVertex.Animation);
 
-					tr.V[vI].UserData = &storageVertex;
+					sample.Vertex = &storageVertex;
 				}
 			}
 		}

@@ -16,6 +16,7 @@ namespace Eagle
 	struct AnimationEvent;
 	class AssetAnimationBlendSpace;
 	struct BlendSpaceVertex;
+	struct BlendSpaceSample;
 
 	namespace Delaunay
 	{
@@ -53,6 +54,7 @@ namespace Eagle
 		// Returns highest weighted vertex
 		static const BlendSpaceVertex* CalculateBlendSpacePose(const Ref<AssetAnimationBlendSpace>& blendSpace, float x, float y, double prevTimeSeconds, double currentTimeSeconds, SkeletalPose* resultPose);
 		static const BlendSpaceVertex* CalculateBlendSpacePose(const Ref<AssetAnimationBlendSpace>& blendSpace, const Delaunay::Triangle& tr, const glm::dvec3& buv, double prevTimeSeconds, double currentTimeSeconds, SkeletalPose* resultPose);
+		static const BlendSpaceVertex* CalculateBlendSpacePose(const Ref<AssetAnimationBlendSpace>& blendSpace, const std::vector<BlendSpaceSample>& samples, double prevTimeSeconds, double currentTimeSeconds, SkeletalPose* resultPose);
 
 		// Clamps X/Y input to axes extremums
 		static void ClampBlendSpaceInputs(const Ref<AssetAnimationBlendSpace>& blendSpace, float& x, float& y);
