@@ -44,6 +44,11 @@ namespace Eagle
 		float GetMass() const;
 		void SetMass(float mass);
 
+		// Relative to the actor
+		void SetCenterOfMass(const glm::vec3& location);
+
+		void UpdateMassAndInertia();
+
 		void AddForce(const glm::vec3& force, ForceMode forceMode);
 		void AddForceAtLocation(const glm::vec3& location, const glm::vec3& force, ForceMode forceMode);
 		void AddTorque(const glm::vec3& torque, ForceMode forceMode);

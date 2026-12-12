@@ -335,6 +335,8 @@ namespace Eagle::Script
 	uint32_t Eagle_RigidBodyComponent_GetVelocitySolverIterations(GUID entityID);
 	void Eagle_RigidBodyComponent_SetMass(GUID entityID, float mass);
 	float Eagle_RigidBodyComponent_GetMass(GUID entityID);
+	void Eagle_RigidBodyComponent_SetCenterOfMass(GUID entityID, const glm::vec3* location);
+	void Eagle_RigidBodyComponent_GetCenterOfMass(GUID entityID, glm::vec3* result);
 	void Eagle_RigidBodyComponent_SetLinearDamping(GUID entityID, float linearDamping);
 	float Eagle_RigidBodyComponent_GetLinearDamping(GUID entityID);
 	void Eagle_RigidBodyComponent_SetAngularDamping(GUID entityID, float angularDamping);

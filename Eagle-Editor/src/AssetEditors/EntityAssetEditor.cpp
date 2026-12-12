@@ -198,6 +198,8 @@ namespace Eagle
 			selection.Entities = m_SceneHierarchy.GetSelectedEntities();
 			selection.Component = m_SceneHierarchy.GetSelectedComponent();
 
+			EditorUtils::DrawCenterOfMass(selection.Active, viewport.Projection * viewport.View, viewport.Min, viewport.Max);
+
 			if (m_SelectionGuizmo.Update(selection, scene, viewport, settings, &m_UndoHistory))
 				OnEntityChanged();
 		}

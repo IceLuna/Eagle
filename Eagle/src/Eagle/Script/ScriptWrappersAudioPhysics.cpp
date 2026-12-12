@@ -998,6 +998,29 @@ namespace Eagle
 		}
 	}
 
+	void Script::Eagle_RigidBodyComponent_SetCenterOfMass(GUID entityID, const glm::vec3* location)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RigidBodyComponent>().SetCenterOfMass(*location);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set center of mass. Entity is null");
+	}
+
+	void Script::Eagle_RigidBodyComponent_GetCenterOfMass(GUID entityID, glm::vec3* result)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			*result = entity.GetComponent<RigidBodyComponent>().GetCenterOfMass();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get center of mass. Entity is null");
+			*result = glm::vec3(0.f);
+		}
+	}
+
 	void Script::Eagle_RigidBodyComponent_SetLinearDamping(GUID entityID, float linearDamping)
 	{
 		auto& scene = Scene::GetCurrentScene();

@@ -431,6 +431,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.RigidBodyComponent::GetVelocitySolverIterations_Native", Eagle::Script::Eagle_RigidBodyComponent_GetVelocitySolverIterations);
 		mono_add_internal_call("Eagle.RigidBodyComponent::SetMass_Native", Eagle::Script::Eagle_RigidBodyComponent_SetMass);
 		mono_add_internal_call("Eagle.RigidBodyComponent::GetMass_Native", Eagle::Script::Eagle_RigidBodyComponent_GetMass);
+		mono_add_internal_call("Eagle.RigidBodyComponent::SetCenterOfMass_Native", Eagle::Script::Eagle_RigidBodyComponent_SetCenterOfMass);
+		mono_add_internal_call("Eagle.RigidBodyComponent::GetCenterOfMass_Native", Eagle::Script::Eagle_RigidBodyComponent_GetCenterOfMass);
 		mono_add_internal_call("Eagle.RigidBodyComponent::SetLinearDamping_Native", Eagle::Script::Eagle_RigidBodyComponent_SetLinearDamping);
 		mono_add_internal_call("Eagle.RigidBodyComponent::GetLinearDamping_Native", Eagle::Script::Eagle_RigidBodyComponent_GetLinearDamping);
 		mono_add_internal_call("Eagle.RigidBodyComponent::SetAngularDamping_Native", Eagle::Script::Eagle_RigidBodyComponent_SetAngularDamping);

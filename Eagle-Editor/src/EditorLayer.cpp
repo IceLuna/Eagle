@@ -1161,6 +1161,8 @@ namespace Eagle
 			selection.Entities = m_SceneHierarchyPanel.GetSelectedEntities();
 			selection.Component = m_SceneHierarchyPanel.GetSelectedComponent();
 
+			EditorUtils::DrawCenterOfMass(selection.Active, viewport.Projection * viewport.View, viewport.Min, viewport.Max);
+
 			const bool bChanged = m_SelectionGuizmo.Update(selection, m_CurrentScene, viewport, settings, bEditing ? GetUndoHistory() : nullptr, m_EditorScene);
 			if (bChanged && m_OpenedSceneAsset)
 				m_OpenedSceneAsset->SetDirty(true);

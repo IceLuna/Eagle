@@ -68,6 +68,8 @@ namespace Eagle
 		void UpdateCollisionFlags();
 	
 	protected:
+		void UpdateActorMassAndInertia();
+
 		physx::PxShape* m_Shape = nullptr; // Note: it's not released manually since it's created as an Exclusive Shape
 		glm::vec3 m_ColliderScale = glm::vec3{ 1.f };
 		ColliderType m_Type;

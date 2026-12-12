@@ -579,6 +579,7 @@ namespace Eagle
 			out << YAML::Key << "PositionSolverIterations" << YAML::Value << rigidBodyComponent.GetPositionSolverIterations();
 			out << YAML::Key << "VelocitySolverIterations" << YAML::Value << rigidBodyComponent.GetVelocitySolverIterations();
 			out << YAML::Key << "Mass" << YAML::Value << rigidBodyComponent.GetMass();
+			out << YAML::Key << "CenterOfMass" << YAML::Value << rigidBodyComponent.GetCenterOfMass();
 			out << YAML::Key << "LinearDamping" << YAML::Value << rigidBodyComponent.GetLinearDamping();
 			out << YAML::Key << "AngularDamping" << YAML::Value << rigidBodyComponent.GetAngularDamping();
 			out << YAML::Key << "MaxLinearVelocity" << YAML::Value << rigidBodyComponent.GetMaxLinearVelocity();
@@ -602,6 +603,8 @@ namespace Eagle
 			if (auto node = rigidBodyComponentNode["VelocitySolverIterations"])
 				rigidBodyComponent.SetVelocitySolverIterations(node.as<uint32_t>());
 			rigidBodyComponent.SetMass(rigidBodyComponentNode["Mass"].as<float>());
+			if (auto node = rigidBodyComponentNode["CenterOfMass"])
+				rigidBodyComponent.SetCenterOfMass(node.as<glm::vec3>());
 			rigidBodyComponent.SetLinearDamping(rigidBodyComponentNode["LinearDamping"].as<float>());
 			rigidBodyComponent.SetAngularDamping(rigidBodyComponentNode["AngularDamping"].as<float>());
 			rigidBodyComponent.SetMaxLinearVelocity(rigidBodyComponentNode["MaxLinearVelocity"].as<float>());

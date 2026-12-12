@@ -2529,6 +2529,15 @@ namespace Eagle
         
         public float GetMass() { return GetMass_Native(Parent.ID); }
 
+        // Location of the center of mass relative to the entity. It's not affected by the entity's scale
+        public void SetCenterOfMass(in Vector3 location) { SetCenterOfMass_Native(Parent.ID, in location); }
+
+        public Vector3 GetCenterOfMass()
+        {
+            GetCenterOfMass_Native(Parent.ID, out Vector3 result);
+            return result;
+        }
+
         public void SetLinearDamping(float linearDamping) { SetLinearDamping_Native(Parent.ID, linearDamping); }
         
         public float GetLinearDamping() { return GetLinearDamping_Native(Parent.ID); }
@@ -2694,6 +2703,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern float GetMass_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetCenterOfMass_Native(in GUID entityID, in Vector3 location);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void GetCenterOfMass_Native(in GUID entityID, out Vector3 result);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void SetLinearDamping_Native(in GUID entityID, float linearDamping);

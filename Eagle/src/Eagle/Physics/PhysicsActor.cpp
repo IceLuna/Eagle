@@ -178,7 +178,44 @@ namespace Eagle
 
 		physx::PxRigidDynamic* actor = m_RigidActor->is<physx::PxRigidDynamic>();
 		EG_CORE_ASSERT(actor, "No actor");
-		physx::PxRigidBodyExt::setMassAndUpdateInertia(*actor, mass);
+		actor->setMass(mass);
+		UpdateMassAndInertia();
+	}
+
+	void PhysicsActor::SetCenterOfMass(const glm::vec3& location)
+	{
+		if (!IsDynamic())
+		{
+			EG_CORE_WARN("[PhysicsEngine] Cannot set center of mass of non-dynamic PhysicsActor. Entity: '{0}'", m_Entity.GetName());
+			return;
+		}
+
+		physx::PxRigidDynamic* actor = m_RigidActor->is<physx::PxRigidDynamic>();
+		EG_CORE_ASSERT(actor, "No actor");
+		actor->setCMassLocalPose(physx::PxTransform(PhysXUtils::ToPhysXVector(location)));
+		UpdateMassAndInertia();
+	}
+
+	void PhysicsActor::UpdateMassAndInertia()
+	{
+		if (!IsDynamic())
+			return;
+
+		physx::PxRigidDynamic* actor = m_RigidActor->is<physx::PxRigidDynamic>();
+		EG_CORE_ASSERT(actor, "No actor");
+
+		// PhysX computes the inertia of a triangle mesh from its volume, which isn't meaningful for open or two-sided meshes.
+		// Triangle meshes are only allowed on kinematic actors, which don't use the inertia, so it's left as is
+		std::vector<physx::PxShape*> shapes(actor->getNbShapes());
+		actor->getShapes(shapes.data(), (physx::PxU32)shapes.size());
+		for (const physx::PxShape* shape : shapes)
+		{
+			if (shape->getGeometry().getType() == physx::PxGeometryType::eTRIANGLEMESH)
+				return;
+		}
+
+		const physx::PxVec3 centerOfMass = actor->getCMassLocalPose().p; // Keeping the center of mass that was set
+		physx::PxRigidBodyExt::setMassAndUpdateInertia(*actor, actor->getMass(), &centerOfMass);
 	}
 	
 	void PhysicsActor::AddForce(const glm::vec3& force, ForceMode forceMode)
@@ -557,6 +594,7 @@ namespace Eagle
 	{
 		auto shape = MakeRef<BoxColliderShape>(collider, *this);
 		m_Colliders.insert(shape);
+		UpdateMassAndInertia();
 		return shape;
 	}
 
@@ -564,6 +602,7 @@ namespace Eagle
 	{
 		auto shape = MakeRef<SphereColliderShape>(collider, *this);
 		m_Colliders.insert(shape);
+		UpdateMassAndInertia();
 		return shape;
 	}
 
@@ -571,6 +610,7 @@ namespace Eagle
 	{
 		auto shape = MakeRef<CapsuleColliderShape>(collider, *this);
 		m_Colliders.insert(shape);
+		UpdateMassAndInertia();
 		return shape;
 	}
 
@@ -589,6 +629,7 @@ namespace Eagle
 			if (shape->IsValid())
 			{
 				m_Colliders.insert(shape);
+				UpdateMassAndInertia();
 				return { shape, nullptr };
 			}
 			else
@@ -612,6 +653,7 @@ namespace Eagle
 					resultShapes[1] = shapeBack;
 				}
 			}
+			UpdateMassAndInertia();
 			return resultShapes;
 		}
 	}
@@ -624,6 +666,7 @@ namespace Eagle
 			ColliderShape* collider = it->get();
 			m_RigidActor->detachShape(*collider->GetShape());
 			m_Colliders.erase(it);
+			UpdateMassAndInertia();
 			return true;
 		}
 		return false;
@@ -670,6 +713,7 @@ namespace Eagle
 			SetVelocitySolverIterations(rigidBody.GetVelocitySolverIterations());
 			SetCollisionDetectionType(rigidBody.GetCollisionDetectionType());
 			SetMass(rigidBody.GetMass());
+			SetCenterOfMass(rigidBody.GetCenterOfMass());
 		}
 
 		m_RigidActor->userData = this;

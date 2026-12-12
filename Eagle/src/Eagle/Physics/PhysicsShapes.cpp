@@ -35,7 +35,12 @@ namespace Eagle
 
 	void ColliderShape::SetRelativeLocationAndRotation(const Transform& transform)
 	{
-		m_Shape->setLocalPose(PhysXUtils::ToPhysXTranform(transform));
+		const physx::PxTransform pose = PhysXUtils::ToPhysXTranform(transform).getNormalized();
+		if (m_Shape->getLocalPose() == pose)
+			return;
+
+		m_Shape->setLocalPose(pose);
+		UpdateActorMassAndInertia();
 	}
 
 	void ColliderShape::SetShowCollision(bool bShowCollision)
@@ -66,8 +71,19 @@ namespace Eagle
 			flags |= PxShapeFlag::eSCENE_QUERY_SHAPE;
 		}
 
-		if (flags != m_Shape->getFlags())
+		const PxShapeFlags oldFlags = m_Shape->getFlags();
+		if (flags != oldFlags)
+		{
 			m_Shape->setFlags(flags);
+			if (flags.isSet(PxShapeFlag::eSIMULATION_SHAPE) != oldFlags.isSet(PxShapeFlag::eSIMULATION_SHAPE))
+				UpdateActorMassAndInertia(); // Only simulation shapes contribute to the mass
+		}
+	}
+
+	void ColliderShape::UpdateActorMassAndInertia()
+	{
+		if (physx::PxRigidActor* actor = m_Shape->getActor())
+			((PhysicsActor*)actor->userData)->UpdateMassAndInertia();
 	}
 	
 	void ColliderShape::SetCollisionGroup(CollisionGroup group)
@@ -118,6 +134,7 @@ namespace Eagle
 		m_ColliderScale = absSize;
 		physx::PxBoxGeometry geometry = physx::PxBoxGeometry(m_ColliderScale.x * 0.5f, m_ColliderScale.y * 0.5f, m_ColliderScale.z * 0.5f);
 		m_Shape->setGeometry(geometry);
+		UpdateActorMassAndInertia();
 	}
 
 	void BoxColliderShape::GetGeometry(std::vector<glm::vec3>& vertices, std::vector<uint32_t>& indices, const AABB* optionalBounds) const
@@ -162,6 +179,7 @@ namespace Eagle
 		m_ColliderScale = glm::vec3(absRadius);
 		physx::PxSphereGeometry geometry = physx::PxSphereGeometry(m_ColliderScale.x);
 		m_Shape->setGeometry(geometry);
+		UpdateActorMassAndInertia();
 	}
 
 	void SphereColliderShape::GetGeometry(std::vector<glm::vec3>& vertices, std::vector<uint32_t>& indices, const AABB* optionalBounds) const
@@ -212,6 +230,7 @@ namespace Eagle
 		m_ColliderScale = glm::vec3(absRadius, absHeight, 1.f);
 		physx::PxCapsuleGeometry geometry = physx::PxCapsuleGeometry(m_ColliderScale.x, m_ColliderScale.y * 0.5f);
 		m_Shape->setGeometry(geometry);
+		UpdateActorMassAndInertia();
 	}
 
 	void CapsuleColliderShape::GetGeometry(std::vector<glm::vec3>& vertices, std::vector<uint32_t>& indices, const AABB* optionalBounds) const
@@ -282,6 +301,7 @@ namespace Eagle
 		convexGeometry.meshFlags = physx::PxConvexMeshGeometryFlag::Enum::eTIGHT_BOUNDS;
 
 		m_Shape->setGeometry(convexGeometry);
+		UpdateActorMassAndInertia();
 	}
 
 	void ConvexMeshShape::GetGeometry(std::vector<glm::vec3>& vertices, std::vector<uint32_t>& indices, const AABB* optionalBounds) const

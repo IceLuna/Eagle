@@ -1463,6 +1463,10 @@ namespace Eagle
 		void SetMass(float mass);
 		float GetMass() const { return Mass; }
 
+		// Relative to the entity
+		void SetCenterOfMass(const glm::vec3& location);
+		const glm::vec3& GetCenterOfMass() const { return CenterOfMass; }
+
 		Ref<PhysicsActor>& GetPhysicsActor() { return Parent.GetPhysicsActor(); }
 		const Ref<PhysicsActor>& GetPhysicsActor() const { return Parent.GetPhysicsActor(); }
 
@@ -1496,6 +1500,7 @@ namespace Eagle
 		CollisionDetectionType m_CollisionDetection = CollisionDetectionType::Discrete;
 		uint32_t PositionSolverIterations = 4; // [1; 255]
 		uint32_t VelocitySolverIterations = 1; // [0; 255]
+		glm::vec3 CenterOfMass = glm::vec3(0.f);
 		float Mass = 1.f;
 		float LinearDamping = 0.01f;
 		float AngularDamping = 0.05f;

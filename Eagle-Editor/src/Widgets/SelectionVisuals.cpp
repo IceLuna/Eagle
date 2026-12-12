@@ -113,4 +113,54 @@ namespace Eagle::EditorUtils
 			scene.DrawFrustum(*camera);
 		}
 	}
+
+	void DrawCenterOfMass(const Entity& entity, const glm::mat4& viewProjection, const glm::vec2& viewportMin, const glm::vec2& viewportMax)
+	{
+		if (!entity || !entity.HasComponent<RigidBodyComponent>())
+			return;
+
+		const auto& rigidBody = entity.GetComponent<RigidBodyComponent>();
+		if (rigidBody.GetBodyType() != PhysicsBodyType::Dynamic)
+			return;
+
+		const glm::vec2 viewportSize = viewportMax - viewportMin;
+		auto worldToScreen = [&](const glm::vec3& location, ImVec2& outScreenPos)
+		{
+			const glm::vec4 clipPos = viewProjection * glm::vec4(location, 1.f);
+			if (clipPos.w <= 0.f)
+				return false; // Behind the camera
+
+			const glm::vec2 ndc = glm::vec2(clipPos) / clipPos.w;
+			outScreenPos = ImVec2(viewportMin.x + (ndc.x * 0.5f + 0.5f) * viewportSize.x, viewportMin.y + (0.5f - ndc.y * 0.5f) * viewportSize.y);
+			return true;
+		};
+
+		// The physics actor's space is not scaled
+		const Transform& transform = entity.GetWorldTransform();
+		const glm::vec3 centerOfMass = transform.Location + glm::rotate(transform.Rotation.GetQuat(), rigidBody.GetCenterOfMass());
+
+		ImVec2 centerOfMassScreen;
+		if (!worldToScreen(centerOfMass, centerOfMassScreen))
+			return;
+
+		constexpr ImU32 white = IM_COL32(255, 255, 255, 255);
+		constexpr ImU32 black = IM_COL32(0, 0, 0, 255);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+		// A line from the entity's origin, so that the offset is clearly visible
+		ImVec2 originScreen;
+		if (worldToScreen(transform.Location, originScreen))
+			drawList->AddLine(originScreen, centerOfMassScreen, white, 1.5f);
+
+		// A circle with alternating white and black quarters
+		constexpr float radius = 7.f;
+		for (int i = 0; i < 4; ++i)
+		{
+			const float startAngle = IM_PI * 0.5f * float(i);
+			drawList->PathLineTo(centerOfMassScreen);
+			drawList->PathArcTo(centerOfMassScreen, radius, startAngle, startAngle + IM_PI * 0.5f);
+			drawList->PathFillConvex(i % 2 ? black : white);
+		}
+		drawList->AddCircle(centerOfMassScreen, radius, black, 0, 1.5f);
+	}
 }

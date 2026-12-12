@@ -229,6 +229,13 @@ namespace Eagle
 			actor->SetMass(Mass);
 	}
 
+	void RigidBodyComponent::SetCenterOfMass(const glm::vec3& location)
+	{
+		CenterOfMass = location;
+		if (const auto& actor = Parent.GetPhysicsActor())
+			actor->SetCenterOfMass(CenterOfMass);
+	}
+
 	void RigidBodyComponent::SetLinearDamping(float linearDamping)
 	{
 		LinearDamping = std::max(0.f, linearDamping);

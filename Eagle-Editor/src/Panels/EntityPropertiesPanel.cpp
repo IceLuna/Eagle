@@ -137,6 +137,7 @@ namespace Eagle
 		"- Blue arrow - where the entity faces (its forward, -Z)";
 	static const char* s_ApplyRootMotionHelpMsg = "If disabled, root motion isn't applied to the entity. It's still calculated, so a script can apply it itself (see `SkeletalMeshComponent.GetRootMotion()`)";
 	static const char* s_FaceMovementDirHelpMsg = "Turns the entity around the world up to where the crowd wants it to go. For example, so that root motion moves it along its path";
+	static const char* s_CenterOfMassHelpMsg = "Location relative to the entity. It's not affected by the entity's scale.\nIt's displayed in the viewport while the entity is selected";
 
 
 	bool EntityPropertiesPanel::OnImGuiRender(Entity entity, bool bRuntime, bool bVolumetricsEnabled, Entity* newEntitySelection)
@@ -1702,6 +1703,7 @@ namespace Eagle
 						uint32_t positionSolverIterations = rigidBody.GetPositionSolverIterations();
 						uint32_t velocitySolverIterations = rigidBody.GetVelocitySolverIterations();
 						float mass = rigidBody.GetMass();
+						glm::vec3 centerOfMass = rigidBody.GetCenterOfMass();
 						float linearDamping = rigidBody.GetLinearDamping();
 						float angularDamping = rigidBody.GetAngularDamping();
 						float maxLinearVelocity = rigidBody.GetMaxLinearVelocity();
@@ -1739,6 +1741,12 @@ namespace Eagle
 						if (UI::PropertyDrag("Mass", mass, 0.1f))
 						{
 							rigidBody.SetMass(mass);
+							bEntityChanged = true;
+						}
+
+						if (UI::PropertyDrag("Center Of Mass", centerOfMass, 0.01f, 0.f, 0.f, s_CenterOfMassHelpMsg))
+						{
+							rigidBody.SetCenterOfMass(centerOfMass);
 							bEntityChanged = true;
 						}
 
