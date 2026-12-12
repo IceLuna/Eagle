@@ -97,3 +97,12 @@ namespace Eagle::GuizmoGroup
 	// The world transform of an entity after the gizmo was moved from `startPivot` to `pivot`. `start` is its world transform before.
 	Transform Apply(const Transform& start, const Transform& startPivot, const Transform& pivot, int guizmoOperation, int guizmoMode, GuizmoGroupTransform groupTransform);
 }
+
+namespace Eagle::GuizmoCamera
+{
+	// Guizmos are drawn as if the camera's vertical FOV didn't exceed this. With a wider FOV, the perspective distorts them too much
+	inline constexpr float MaxFOV = 60.f;
+
+	// If the FOV of `projection` is wider than `MaxFOV`, the camera is changed to have `MaxFOV` and is moved back along its view direction
+	void ClampFOV(glm::mat4& view, glm::mat4& projection, const glm::vec3& pivot);
+}

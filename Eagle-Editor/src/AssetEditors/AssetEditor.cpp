@@ -12,6 +12,7 @@
 #include "../ImOGuizmo.h"
 #include "../Panels/ContentBrowserPanel.h"
 #include "../Widgets/ViewportToolbar.h"
+#include "../Widgets/SelectionGuizmo.h"
 #include "../Undo/UndoUI.h"
 
 #include <imgui/imgui_internal.h>
@@ -132,6 +133,7 @@ namespace Eagle
 			snappingIndex = 2;
 
 		glm::mat4 transformMatrix = Math::ToTransformMatrix(transform);
+		GuizmoCamera::ClampFOV(cameraViewMatrix, cameraProjection, glm::vec3(transformMatrix[3]));
 
 		// Snapping
 		const SnapSettings& snapSettings = EditorLayer::Get()->GetSnapSettings();

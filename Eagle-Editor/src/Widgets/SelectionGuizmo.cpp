@@ -82,7 +82,10 @@ namespace Eagle
 			transform.Rotation = (selectedComponent ? selectedComponent->GetRelativeTransform() : selectedEntity.GetRelativeTransform()).Rotation;
 
 		glm::mat4 transformMatrix = Math::ToTransformMatrix(transform);
-		ImGuizmo::Manipulate(glm::value_ptr(viewport.View), glm::value_ptr(viewport.Projection), (ImGuizmo::OPERATION)operation,
+		glm::mat4 view = viewport.View;
+		glm::mat4 projection = viewport.Projection;
+		GuizmoCamera::ClampFOV(view, projection, glm::vec3(transformMatrix[3]));
+		ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), (ImGuizmo::OPERATION)operation,
 			(ImGuizmo::MODE)settings.Mode, glm::value_ptr(transformMatrix), nullptr, snap);
 
 		m_bUsingOrHovered = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
@@ -154,7 +157,10 @@ namespace Eagle
 			pivotMatrix = Math::ToTransformMatrix(pivot);
 		}
 
-		ImGuizmo::Manipulate(glm::value_ptr(viewport.View), glm::value_ptr(viewport.Projection), (ImGuizmo::OPERATION)settings.Operation,
+		glm::mat4 view = viewport.View;
+		glm::mat4 projection = viewport.Projection;
+		GuizmoCamera::ClampFOV(view, projection, glm::vec3(pivotMatrix[3]));
+		ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), (ImGuizmo::OPERATION)settings.Operation,
 			(ImGuizmo::MODE)settings.Mode, glm::value_ptr(pivotMatrix), nullptr, snap);
 
 		m_bUsingOrHovered = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
@@ -222,6 +228,43 @@ namespace Eagle
 		m_GroupDrag.reset();
 		m_bUsed = false;
 		m_bUsingOrHovered = false;
+	}
+}
+
+namespace Eagle::GuizmoCamera
+{
+	// Returns the zoom factor that was applied to the projection
+	static float ClampPerspectiveFOV(glm::mat4& projection, float maxVerticalFOV)
+	{
+		const bool bPerspective = projection[3][3] == 0.f;
+		if (!bPerspective)
+			return 1.f;
+
+		const float tanHalfFOV = 1.f / glm::abs(projection[1][1]);
+		const float maxTanHalfFOV = glm::tan(maxVerticalFOV * 0.5f);
+		if (tanHalfFOV <= maxTanHalfFOV)
+			return 1.f;
+
+		const float zoom = tanHalfFOV / maxTanHalfFOV;
+		projection[0][0] *= zoom;
+		projection[1][1] *= zoom;
+		return zoom;
+	}
+
+	void ClampFOV(glm::mat4& view, glm::mat4& projection, const glm::vec3& pivot)
+	{
+		const float depth = -(view * glm::vec4(pivot, 1.f)).z; // The camera looks along -Z
+		if (depth <= 0.f)
+			return; // Behind the camera. The guizmo isn't drawn anyway
+
+		const float zoom = ClampPerspectiveFOV(projection, glm::radians(MaxFOV));
+		if (zoom == 1.f)
+			return;
+
+		// Moving the camera back, so that the plane at `depth` covers the same part of the screen as with the original FOV.
+		// Same as `view = translate(0, 0, -dollyDistance) * view`
+		const float dollyDistance = depth * (zoom - 1.f);
+		view[3][2] -= dollyDistance;
 	}
 }
 
