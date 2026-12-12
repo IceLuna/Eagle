@@ -48,6 +48,8 @@ namespace Eagle
 		// The game (also when played in the editor) doesn't update while its window is minimized.
 		// Otherwise, the engine keeps updating its systems without rendering
 		bool bPauseWhenMinimized = false;
+
+		bool bAutoThumbnail = true;
 	};
 
 	class Project
@@ -72,6 +74,7 @@ namespace Eagle
 		static void SetStartupScene(const Ref<AssetScene>& scene) { s_Info.GameStartupScene = scene; }
 		static void SetVersion(const glm::uvec3& version) { s_Info.Version = version; }
 		static void SetPauseWhenMinimized(bool bPause) { s_Info.bPauseWhenMinimized = bPause; }
+		static void SetAutoThumbnail(bool bAuto) { s_Info.bAutoThumbnail = bAuto; }
 		static void SetUIScaleSettings(const UIScaleSettings& settings) { s_Info.UIScale = settings; }
 		static void SetSplashScreenSettings(const GameSplashScreenSettings& settings) { s_Info.SplashScreen = settings; }
 
@@ -141,6 +144,9 @@ namespace Eagle
 		static Path GetSavedPath() { return GetProjectPath() / "Saved"; }
 		static Path GetSourcePath() { return GetProjectPath() / "Source"; }
 		static Path GetPhysicsDebugInfoPath() { return Project::GetSavedPath() / "PhysXDebugInfo"; }
+		static Path GetScreenshotsPath() { return Project::GetSavedPath() / "Screenshots"; }
+		static Path GetThumbnailPath() { return GetProjectPath() / GetThumbnailRelativePath(); }
+		static Path GetThumbnailRelativePath() { return "Saved/Thumbnail.png"; }
 
 		static Path GetShaderPackRelativePath() { return "Data/ShaderPack.egspack"; }
 

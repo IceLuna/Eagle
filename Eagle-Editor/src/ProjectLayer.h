@@ -16,9 +16,11 @@ namespace Eagle
 		void OnImGuiRender() override;
 
 	private:
+		void OpenProject(const Path& path);
+		void BrowseProject();
 		void OpenEditor();
-		UI::ButtonType DrawCreateProjectPopup(const std::string_view title, const std::string_view hint);
-		void DrawCreateOpenButtons();
+		UI::ButtonType DrawCreateProjectPopup(const std::string_view title);
+		void DrawSidebar();
 		void DrawRecentProjects();
 
 		void AddRecentProject(const Path& path);
@@ -31,7 +33,8 @@ namespace Eagle
 		Ref<Texture2D> m_CreateProjectIcon;
 		Ref<Texture2D> m_UserProjectIcon;
 		std::vector<Path> m_RecentProjects; // Absolute path to recently opened projects
-		Path m_SelectedPath;
+		std::unordered_map<std::string, Ref<Texture2D>> m_Thumbnails; // Path to a recent project -> its thumbnail
+		std::string m_Search;
 
 		std::string m_NewProjectName;
 		Path m_NewProjectPath;

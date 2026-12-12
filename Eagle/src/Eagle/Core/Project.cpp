@@ -1137,6 +1137,7 @@ namespace Eagle
 		if (info.GameStartupScene)
 			out << YAML::Key << "Game Startup Scene" << YAML::Value << info.GameStartupScene->GetGUID();
 		out << YAML::Key << "PauseWhenMinimized" << YAML::Value << info.bPauseWhenMinimized;
+		out << YAML::Key << "AutoThumbnail" << YAML::Value << info.bAutoThumbnail;
 		SaveSplashScreenSettings(out, info.SplashScreen);
 
 		SaveCollisionGroups(out, info);
@@ -1598,6 +1599,8 @@ namespace Eagle
 		}
 		if (auto node = data["PauseWhenMinimized"])
 			(*outInfo).bPauseWhenMinimized = node.as<bool>();
+		if (auto node = data["AutoThumbnail"])
+			(*outInfo).bAutoThumbnail = node.as<bool>();
 		LoadSplashScreenSettings(data["Splash Screen"], (*outInfo).SplashScreen);
 		LoadCollisionGroups(data["CollisionGroups"], *outInfo);
 		LoadUIScaleSettings(data["UIScale"], *outInfo);

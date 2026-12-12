@@ -2632,10 +2632,8 @@ namespace Eagle::UI
 			if (!image)
 				return;
 
-			constexpr uint32_t mip = 0;
-			ImageView imageView{ mip };
 			VkSampler vkSampler = (VkSampler)texture->GetSampler()->GetHandle();
-			VkImageView vkImageView = (VkImageView)image->GetImageViewHandle(imageView);
+			VkImageView vkImageView = (VkImageView)image->GetImageViewHandle();
 
 			const auto textureID = ImGui_ImplVulkan_AddTexture(vkSampler, vkImageView, s_VulkanImageLayout, image->GetRevision());
 			ImGui::GetWindowDrawList()->AddImage(textureID, min, max, uv0, uv1, col);

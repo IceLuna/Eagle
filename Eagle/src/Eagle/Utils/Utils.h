@@ -160,6 +160,9 @@ namespace Eagle::Utils
 
 	ScopedDataBuffer ToPNG(DataBuffer imageData, glm::uvec2 size, uint32_t numChannels);
 
+	// The local date and time, usable in file names. For example, "2026-12-11_19-08-42"
+	std::string GetTimestamp();
+
 	template<typename Enum>
 	const char* GetEnumName(Enum value)
 	{

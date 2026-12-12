@@ -76,6 +76,8 @@ namespace Eagle
 		void OnNavAreasChanged();
 		void PreviewSplashScreen();
 
+		bool SaveProjectThumbnail();
+
 		// Oh boy... I guess it's better than passing around `EditorLayer`
 		static EditorLayer* Get();
 
@@ -87,7 +89,12 @@ namespace Eagle
 		void LoadAppAssembly();
 		void ReloadScriptsIfNecessary();
 		void HandleResize();
+		void ResizeViewportScenes(glm::uvec2 size);
 		void ToggleWindowFullscreenState();
+
+		void UpdateHighResScreenshot();
+		void SaveHighResScreenshot();
+		void DrawScreenshotPopup();
 
 		void HandleAssetDragDrop();
 		void SpawnEntityAtDepth(Entity entity, glm::vec2 uv, float depth);
@@ -128,6 +135,7 @@ namespace Eagle
 
 		// Closes the editor
 		void OpenProjectSelector();
+		void CloseProject();
 
 		void Submit(const std::function<void()>& func);
 
@@ -187,6 +195,9 @@ namespace Eagle
 		SnapSettings m_SnapSettings;
 		glm::vec2 m_CurrentViewportSize = {1.f, 1.f};
 		glm::vec2 m_NewViewportSize = {1.f, 1.f};
+		uint32_t m_ScreenshotScale = 1;
+		uint32_t m_ScreenshotWarmupFrames = 2;
+		uint32_t m_ScreenshotFramesLeft = 0;
 		glm::vec2 m_ViewportBounds[2] = {glm::vec2(), glm::vec2()};
 		Window& m_Window;
 		Timestep m_Ts;

@@ -54,6 +54,9 @@ namespace Eagle
 		const char* ViewModeName = nullptr;
 		std::function<void()> ViewModeMenu;
 
+		// The content of the screenshot popup
+		std::function<void()> ScreenshotMenu;
+
 		// Draws the toolbar within the current window (the viewport's window).
 		// Returns true if the mouse is over the toolbar, or one of its popups is open
 		bool Draw(const char* id, const ImVec2& viewportMin, const ImVec2& viewportMax) const;

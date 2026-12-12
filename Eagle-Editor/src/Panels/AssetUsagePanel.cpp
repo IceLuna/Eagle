@@ -13,7 +13,6 @@
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
-#include <ctime>
 #include <numeric>
 
 namespace Eagle
@@ -35,20 +34,6 @@ namespace Eagle
 
 			char buffer[32];
 			snprintf(buffer, sizeof(buffer), unit == 0 ? "%.0f %s" : "%.1f %s", value, units[unit]);
-			return buffer;
-		}
-
-		std::string GetTimestamp()
-		{
-			const std::time_t now = std::time(nullptr);
-			std::tm localTime{};
-#ifdef EG_PLATFORM_WINDOWS
-			localtime_s(&localTime, &now);
-#else
-			localtime_r(&now, &localTime);
-#endif
-			char buffer[32];
-			std::strftime(buffer, sizeof(buffer), "%Y-%m-%d_%H-%M-%S", &localTime);
 			return buffer;
 		}
 
@@ -666,7 +651,7 @@ namespace Eagle
 
 	void AssetUsagePanel::RemoveSelectedAssets()
 	{
-		const Path destinationFolder = Project::GetSavedPath() / "RemovedAssets" / GetTimestamp();
+		const Path destinationFolder = Project::GetSavedPath() / "RemovedAssets" / Utils::GetTimestamp();
 		const Ref<AssetScene> openedScene = EditorLayer::Get() ? EditorLayer::Get()->GetOpenedSceneAsset() : nullptr;
 		const Ref<AssetScene> startupScene = Project::GetProjectInfo().GameStartupScene;
 

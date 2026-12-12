@@ -15,6 +15,7 @@
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Core/AsyncTask.h"
 #include "Eagle/Core/AsyncSceneLoader.h"
+#include "Eagle/Renderer/Screenshot.h"
 #include "ImOGuizmo.h"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -57,6 +58,11 @@ namespace Eagle
 		"The assets that this asset references are included too";
 
 	static std::mutex s_DeferredCallsMutex;
+
+	static const glm::uvec2 s_ProjectThumbnailSize = glm::uvec2(320u, 180u);
+	static constexpr uint32_t s_MaxScreenshotWarmupFrames = 8u;
+	static constexpr uint32_t s_MaxScreenshotScale = 4u;
+	static constexpr uint32_t s_MaxScreenshotSize = 8192u;
 	
 	static EditorLayer* s_EditorLayer = nullptr;
 
@@ -315,9 +321,10 @@ namespace Eagle
 
 		// We shouldn't render if window is unfocused, and the user requested not to do it in that case.
 		const bool bShouldRenderBasedOnFocus = !bRenderOnlyWhenFocused || IsAnyEditorWindowFocused();
-		const bool bRender = m_bViewportVisible && bShouldRenderBasedOnFocus && !Application::Get().IsMinimized();
+		const bool bRender = (m_bViewportVisible && bShouldRenderBasedOnFocus && !Application::Get().IsMinimized()) || m_ScreenshotFramesLeft > 0;
 		ReloadScriptsIfNecessary();
 		HandleResize();
+		UpdateHighResScreenshot();
 		UpdateSelectionVisuals();
 		UpdateTextUIBounds();
 		m_CurrentScene->OnUpdate(ts, bRender, bUpdateAnimationsInEditor);
@@ -652,14 +659,130 @@ namespace Eagle
 
 	void EditorLayer::HandleResize()
 	{
-		if (m_NewViewportSize != m_CurrentViewportSize)
+		// While a high resolution screenshot is rendered, the resize waits for it
+		if (m_NewViewportSize != m_CurrentViewportSize && m_ScreenshotFramesLeft == 0)
 		{
 			EG_CORE_TRACE("Viewport was resized: {}x{}", m_NewViewportSize.x, m_NewViewportSize.y);
 			m_CurrentViewportSize = m_NewViewportSize;
-			m_EditorScene->OnViewportResize((uint32_t)m_CurrentViewportSize.x, (uint32_t)m_CurrentViewportSize.y);
-			if (m_SimulationScene)
-				m_SimulationScene->OnViewportResize((uint32_t)m_CurrentViewportSize.x, (uint32_t)m_CurrentViewportSize.y);
+			ResizeViewportScenes(glm::uvec2(m_CurrentViewportSize));
 		}
+	}
+
+	void EditorLayer::ResizeViewportScenes(glm::uvec2 size)
+	{
+		m_EditorScene->OnViewportResize(size.x, size.y);
+		if (m_SimulationScene)
+			m_SimulationScene->OnViewportResize(size.x, size.y);
+	}
+
+	void EditorLayer::UpdateHighResScreenshot()
+	{
+		if (m_ScreenshotFramesLeft == 0)
+			return;
+
+		const glm::uvec2 viewportSize = glm::uvec2(m_CurrentViewportSize);
+		if (m_ScreenshotFramesLeft == m_ScreenshotWarmupFrames + 1u)
+			ResizeViewportScenes(viewportSize * m_ScreenshotScale);
+
+		if (--m_ScreenshotFramesLeft > 0)
+			return;
+
+		SaveHighResScreenshot();
+		ResizeViewportScenes(viewportSize);
+	}
+
+	void EditorLayer::SaveHighResScreenshot()
+	{
+		const Ref<Image>& image = m_CurrentScene->GetSceneRenderer()->GetOutput();
+		auto pixels = MakeRef<ScopedDataBuffer>(Screenshot::Read(image));
+		if (!*pixels)
+		{
+			m_ImGuiLayer->AddMessage("Failed to take a screenshot. See logs for more details");
+			return;
+		}
+
+		const std::string baseName = Project::GetProjectInfo().Name + "_" + Utils::GetTimestamp();
+		Path path = Project::GetScreenshotsPath() / (baseName + ".png");
+		std::error_code error;
+		for (uint32_t i = 2; std::filesystem::exists(path, error); ++i)
+			path = Project::GetScreenshotsPath() / (baseName + "_" + std::to_string(i) + ".png");
+
+		const glm::uvec2 size = glm::uvec2(image->GetSize());
+		AsyncTaskDesc desc;
+		desc.Name = "Saving a screenshot";
+		desc.bCancelable = false;
+		AsyncTaskManager::Submit(desc, [pixels, size, path](AsyncTaskContext&)
+			{
+				return Screenshot::SavePNG(path, pixels->GetDataBuffer(), size) ? AsyncTaskResult::Succeeded : AsyncTaskResult::Failed;
+			},
+			[path](AsyncTaskResult result)
+			{
+				if (result == AsyncTaskResult::Succeeded)
+				{
+					EG_CORE_INFO("Saved a screenshot: {}", path);
+					EditorNotifications::Show("Saved " + Utils::AsString(path.filename()), "Open Containing Folder", [path]() { Utils::ShowInExplorer(path); });
+				}
+				else
+					Application::Get().GetImGuiLayer()->AddMessage("Failed to save a screenshot. See logs for more details");
+			}
+		);
+	}
+
+	void EditorLayer::DrawScreenshotPopup()
+	{
+		const glm::uvec2 viewportSize = glm::max(glm::uvec2(m_CurrentViewportSize), glm::uvec2(1u));
+		const uint32_t maxScale = glm::clamp(s_MaxScreenshotSize / glm::max(viewportSize.x, viewportSize.y), 1u, s_MaxScreenshotScale);
+		m_ScreenshotScale = glm::min(m_ScreenshotScale, maxScale);
+
+		ImGui::TextDisabled("High resolution screenshot");
+		ImGui::Separator();
+
+		// Can't be changed while a screenshot is rendered
+		const bool bCapturing = m_ScreenshotFramesLeft > 0;
+		if (bCapturing)
+			UI::PushItemDisabled();
+
+		int scale = int(m_ScreenshotScale);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.f);
+		if (ImGui::SliderInt("Size multiplier", &scale, 1, int(maxScale), "%dx", ImGuiSliderFlags_AlwaysClamp))
+			m_ScreenshotScale = uint32_t(scale);
+		const glm::uvec2 size = viewportSize * m_ScreenshotScale;
+		ImGui::TextDisabled("%u x %u", size.x, size.y);
+
+		int warmupFrames = int(m_ScreenshotWarmupFrames);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.f);
+		if (ImGui::SliderInt("Warmup frames", &warmupFrames, 1, int(s_MaxScreenshotWarmupFrames), "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_ScreenshotWarmupFrames = uint32_t(warmupFrames);
+		ImGui::SameLine();
+		UI::HelpMarker("Number of frames rendered at the high resolution before making a screenshot. More frames let temporal effects (such as TAA) settle");
+
+		if (ImGui::Button("Capture"))
+		{
+			m_ScreenshotFramesLeft = m_ScreenshotWarmupFrames + 1u; // The last frame saves the previous one
+			ImGui::CloseCurrentPopup();
+		}
+		if (bCapturing)
+			UI::PopItemDisabled();
+
+		ImGui::SameLine();
+		if (ImGui::Button("Open Folder"))
+		{
+			std::error_code error;
+			std::filesystem::create_directories(Project::GetScreenshotsPath(), error);
+			Utils::OpenInExplorer(Project::GetScreenshotsPath());
+		}
+		ImGui::TextDisabled("Saved into Saved/Screenshots");
+	}
+
+	bool EditorLayer::SaveProjectThumbnail()
+	{
+		const Ref<Image>& image = m_CurrentScene->GetSceneRenderer()->GetOutput();
+		const ScopedDataBuffer pixels = Screenshot::Read(image);
+		if (!pixels)
+			return false;
+
+		ScopedDataBuffer thumbnail = Screenshot::Downscale(pixels.GetDataBuffer(), glm::uvec2(image->GetSize()), s_ProjectThumbnailSize);
+		return Screenshot::SavePNG(Project::GetThumbnailPath(), thumbnail.GetDataBuffer(), s_ProjectThumbnailSize);
 	}
 
 	void EditorLayer::ToggleWindowFullscreenState()
@@ -2647,6 +2770,7 @@ namespace Eagle
 				toolbar.ShowMenu = [this]() { DrawShowFlagsMenuItems(); };
 				toolbar.ViewModeName = GetVisualizingBufferTypeName(m_VisualizingGBufferType);
 				toolbar.ViewModeMenu = [this]() { DrawViewModeMenuItems(); };
+				toolbar.ScreenshotMenu = [this]() { DrawScreenshotPopup(); };
 				const bool bToolbarHovered = toolbar.Draw("##ViewportToolbar", ImVec2(m_ViewportBounds[0].x, m_ViewportBounds[0].y), ImVec2(m_ViewportBounds[1].x, m_ViewportBounds[1].y));
 				if (Input::IsMouseVisible())
 					m_bViewportToolbarHovered = bToolbarHovered;
@@ -2803,11 +2927,7 @@ namespace Eagle
 		}
 		else if (m_DirtyAssetsReason == DirtyAssetsReason::ProjectClose)
 		{
-			if (m_CloseEngineRequested)
-				Application::Get().SetShouldClose(true);
-			else
-				OpenProjectSelector();
-
+			CloseProject();
 			m_CloseEngineRequested = false;
 		}
 
@@ -2861,6 +2981,18 @@ namespace Eagle
 		});
 
 		Project::Close();
+	}
+
+	void EditorLayer::CloseProject()
+	{
+		// It's skipped if the viewport wasn't rendered, so that a good thumbnail isn't replaced by an empty image
+		if (Project::GetProjectInfo().bAutoThumbnail && m_bViewportVisible)
+			SaveProjectThumbnail();
+
+		if (m_CloseEngineRequested)
+			Application::Get().SetShouldClose(true);
+		else
+			OpenProjectSelector();
 	}
 
 	void EditorLayer::Submit(const std::function<void()>& func)
@@ -2992,10 +3124,7 @@ namespace Eagle
 				m_SimulationScene.reset();
 			}
 			m_DirtyAssets.clear();
-			if (m_CloseEngineRequested)
-				Application::Get().SetShouldClose(true);
-			else
-				OpenProjectSelector();
+			CloseProject();
 		}
 	}
 

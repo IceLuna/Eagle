@@ -4,6 +4,7 @@
 #include "Eagle/Asset/Asset.h"
 
 #include <codecvt>
+#include <ctime>
 #include <locale>
 #include <stb_image.h>
 #include <stb_image_write.h>
@@ -264,6 +265,20 @@ namespace Eagle
 		ScopedDataBuffer encoded;
 		stbi_write_png_to_func(ToPNGCallback, &encoded, size.x, size.y, numChannels, imageData.Data, stride);
 		return encoded;
+	}
+
+	std::string Utils::GetTimestamp()
+	{
+		const std::time_t now = std::time(nullptr);
+		std::tm localTime{};
+#ifdef EG_PLATFORM_WINDOWS
+		localtime_s(&localTime, &now);
+#else
+		localtime_r(&now, &localTime);
+#endif
+		char buffer[32];
+		std::strftime(buffer, sizeof(buffer), "%Y-%m-%d_%H-%M-%S", &localTime);
+		return buffer;
 	}
 
 	std::string Utils::ToDisplayName(std::string_view key)

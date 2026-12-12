@@ -13,7 +13,7 @@ namespace Eagle
 		enum class ToolbarIcon
 		{
 			Select, Translate, Rotate, Scale, World, Local, PivotActive, PivotCenter, AroundPivot, IndividualOrigins,
-			SnapTranslation, SnapRotation, SnapScale, Camera, Show, ViewMode
+			SnapTranslation, SnapRotation, SnapScale, Camera, Show, ViewMode, Screenshot
 		};
 
 		struct ToolbarStyle
@@ -310,6 +310,14 @@ namespace Eagle
 					drawList->AddCircle(c, radius, color, 0, thickness);
 					drawList->PathArcTo(c, radius, -IM_PI * 0.5f, IM_PI * 0.5f, 16);
 					drawList->PathFillConvex(color);
+					break;
+				}
+				case ToolbarIcon::Screenshot:
+				{
+					// A photo camera
+					drawList->AddRectFilled(ImVec2(c.x - r * 0.4f, c.y - r * 0.78f), ImVec2(c.x + r * 0.4f, c.y - r * 0.42f), color, r * 0.1f);
+					drawList->AddRect(ImVec2(c.x - r * 0.95f, c.y - r * 0.5f), ImVec2(c.x + r * 0.95f, c.y + r * 0.75f), color, r * 0.2f, 0, thickness);
+					drawList->AddCircle(ImVec2(c.x, c.y + r * 0.12f), r * 0.36f, color, 0, thickness);
 					break;
 				}
 			}
@@ -689,6 +697,16 @@ namespace Eagle
 			item.Tooltip = "Camera speed";
 			item.PopupID = "##CameraPopup";
 			item.PopupContent = [camera]() { DrawCameraPopup(*camera); };
+			item.bAlignPopupRight = true;
+		}
+		if (ScreenshotMenu)
+		{
+			ToolbarItem& item = rightGroups.emplace_back().Items.emplace_back();
+			item.ID = "##Screenshot";
+			item.Icon = ToolbarIcon::Screenshot;
+			item.Tooltip = "High resolution screenshot";
+			item.PopupID = "##ScreenshotPopup";
+			item.PopupContent = ScreenshotMenu;
 			item.bAlignPopupRight = true;
 		}
 

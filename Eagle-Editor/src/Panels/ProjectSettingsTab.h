@@ -4,12 +4,14 @@
 
 namespace Eagle
 {
+	class Texture2D;
+
 	class ProjectSettingsTab : public MajorTab
 	{
 	public:
 		enum class Section
 		{
-			General, CollisionGroups, NavAgents, NavAreas, UIScale, SplashScreen
+			General, Thumbnail, CollisionGroups, NavAgents, NavAreas, UIScale, SplashScreen
 		};
 
 		ProjectSettingsTab() = default;
@@ -32,6 +34,7 @@ namespace Eagle
 
 		// They return whether a setting was changed
 		bool DrawGeneralSection();
+		bool DrawThumbnailSection();
 		bool DrawCollisionGroupsSection();
 		bool DrawNavAgentsSection();
 		bool DrawNavAreasSection();
@@ -43,6 +46,8 @@ namespace Eagle
 		Section m_SelectedSection = Section::General;
 		std::unordered_map<uint32_t, std::string> m_PendingAgentTypeNames; // Agent type ID -> the name being typed
 		std::unordered_map<uint32_t, std::string> m_PendingAreaNames; // Area ID -> the name being typed
+		Ref<Texture2D> m_Thumbnail;
+		bool m_bThumbnailLoaded = false;
 		bool m_bCloseRequested = false;
 	};
 }

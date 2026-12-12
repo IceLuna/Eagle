@@ -29,6 +29,7 @@ namespace Eagle
 		constexpr SectionInfo s_Sections[] =
 		{
 			{ ProjectSettingsTab::Section::General, "General", "The scene the game starts with, the version of the game, and whether it runs while its window is minimized" },
+			{ ProjectSettingsTab::Section::Thumbnail, "Thumbnail", "The image of the project in the project browser. It's saved in Saved/Thumbnail.png" },
 			{ ProjectSettingsTab::Section::CollisionGroups, "Collision Groups",
 				"Groups of physics objects. Colliders, character controllers and ragdolls belong to groups, and choose which groups they interact with.\n"
 				"Deleting a group removes it from everything that uses it" },
@@ -382,6 +383,7 @@ namespace Eagle
 			switch (m_SelectedSection)
 			{
 				case Section::General:         bChanged = DrawGeneralSection();         break;
+				case Section::Thumbnail:       bChanged = DrawThumbnailSection();       break;
 				case Section::CollisionGroups: bChanged = DrawCollisionGroupsSection(); break;
 				case Section::NavAgents:       bChanged = DrawNavAgentsSection();       break;
 				case Section::NavAreas:        bChanged = DrawNavAreasSection();        break;
@@ -429,6 +431,62 @@ namespace Eagle
 			bChanged = true;
 		}
 		EndSettingsGrid();
+
+		return bChanged;
+	}
+
+	bool ProjectSettingsTab::DrawThumbnailSection()
+	{
+		bool bAutoThumbnail = Project::GetProjectInfo().bAutoThumbnail;
+		bool bChanged = false;
+
+		BeginSettingsGrid("ProjectSettingsThumbnail");
+		SettingsRow();
+		if (UI::Property("Update automatically", bAutoThumbnail, "If set, the thumbnail is captured from the viewport whenever the project is closed"))
+		{
+			Project::SetAutoThumbnail(bAutoThumbnail);
+			bChanged = true;
+		}
+		EndSettingsGrid();
+		ImGui::Separator();
+
+		if (!m_bThumbnailLoaded)
+		{
+			std::error_code error;
+			const Path path = Project::GetThumbnailPath();
+			m_Thumbnail = std::filesystem::is_regular_file(path, error) ? Texture2D::Create(path, "Thumbnails/") : nullptr;
+			m_bThumbnailLoaded = true;
+		}
+
+		const ImVec2 size(ImGui::GetFontSize() * 16.f, ImGui::GetFontSize() * 9.f);
+		if (m_Thumbnail)
+		{
+			UI::Image(m_Thumbnail, size);
+		}
+		else
+		{
+			ImGui::Dummy(size);
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			ImGui::GetWindowDrawList()->AddRect(min, max, ImGui::GetColorU32(ImGuiCol_Border), ImGui::GetStyle().FrameRounding);
+			const char* text = "No thumbnail yet";
+			const ImVec2 textSize = ImGui::CalcTextSize(text);
+			ImGui::GetWindowDrawList()->AddText(ImVec2((min.x + max.x - textSize.x) * 0.5f, (min.y + max.y - textSize.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
+		}
+
+		if (ImGui::Button("Capture from Viewport"))
+		{
+			if (EditorLayer::Get()->SaveProjectThumbnail())
+			{
+				// Kept until it's captured again
+				Project::SetAutoThumbnail(false);
+				bChanged = true;
+			}
+			else
+				Application::Get().GetImGuiLayer()->AddMessage("Failed to capture the thumbnail. See logs for more details");
+			m_bThumbnailLoaded = false;
+		}
+		ImGui::SetItemTooltip("Captures the viewport as it is now, and turns off the automatic updates");
 
 		return bChanged;
 	}
