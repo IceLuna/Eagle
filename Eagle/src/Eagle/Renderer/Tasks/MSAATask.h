@@ -60,6 +60,7 @@ namespace Eagle
 
 		Ref<Image> m_MSAADepth;
 		Ref<Image> m_MSAANormals;
+		Ref<Image> m_ResolveInput;
 
 		MSAASamples m_Samples;
 	};

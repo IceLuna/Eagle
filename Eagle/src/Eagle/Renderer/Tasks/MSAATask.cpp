@@ -40,6 +40,11 @@ namespace Eagle
 
 		CreateMSAATextures();
 		InitPipelines();
+
+		ImageSpecifications resolveInputSpecs = m_Renderer.GetOutputImageSpecs();
+		resolveInputSpecs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst;
+		resolveInputSpecs.Layout = ImageLayoutType::Unknown;
+		m_ResolveInput = Image::Create(resolveInputSpecs, "Anti-Aliasing/MSAA/Resolve Input");
 	}
 	
 	void MSAATask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
@@ -84,6 +89,10 @@ namespace Eagle
 			pushData.NearPlane = m_Renderer.GetZNear();
 			pushData.FarPlane = m_Renderer.GetZFar();
 
+			if (m_ResolveInput->GetSize() != output->GetSize())
+				m_ResolveInput->Resize(output->GetSize());
+			cmd->CopyImage(output, m_ResolveInput, m_ResolveInput->GetLayout(), ImageReadAccess::PixelShaderRead);
+
 			const ImageLayout outputLayout = output->GetLayout();
 			const ImageLayout depthLayout = depth->GetLayout();
 			const ImageLayout normalsLayout = normals->GetLayout();
@@ -95,7 +104,7 @@ namespace Eagle
 			cmd->TransitionLayout(m_MSAANormals, ImageLayoutType::RenderTarget, ImageReadAccess::PixelShaderRead);
 
 			m_ApplyMSAAPipeline->SetImage(output, 0, 0);
-			m_ApplyMSAAPipeline->SetImageSampler(output, Sampler::BilinearSamplerClamp, 0, 1);
+			m_ApplyMSAAPipeline->SetImageSampler(m_ResolveInput, Sampler::BilinearSamplerClamp, 0, 1);
 			m_ApplyMSAAPipeline->SetImageSampler(m_MSAADepth, Sampler::PointSampler, 0, 2);
 			m_ApplyMSAAPipeline->SetImageSampler(m_MSAANormals, Sampler::PointSampler, 0, 3);
 			m_ApplyMSAAPipeline->SetImageSampler(depth, Sampler::PointSampler, 0, 4);
