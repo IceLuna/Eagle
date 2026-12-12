@@ -74,6 +74,9 @@ namespace Eagle
 
 		void GetSearchingContent(const std::string& search, std::vector<ContentEntry>& outEntries);
 
+		void DrawAssetTypeFilter();
+		bool PassesAssetTypeFilter(AssetType type) const { return m_AssetTypeFilter == 0u || (m_AssetTypeFilter & (1ull << uint64_t(type))); }
+
 		void DrawItemPopupMenu(const Path& path, const std::string& pathString, bool bDirectory);
 		void DrawContentBrowserPopupMenu();
 
@@ -161,6 +164,8 @@ namespace Eagle
 		bool m_ShowSaveScenePopup = false;
 
 		std::string m_Search;
+		uint64_t m_AssetTypeFilter = 0u; // Bitmask
+		bool m_bSearchSubfolders = true;
 		std::string m_PopupInput;
 		bool m_bShowInputName = false;
 		bool m_ShowDeleteConfirmation = false;

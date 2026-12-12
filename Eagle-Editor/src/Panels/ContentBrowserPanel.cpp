@@ -38,6 +38,9 @@ namespace Eagle
 	static ContentBrowserPanel* s_Instance = nullptr;
 
 	static const char* s_ImportTooltip = "Import a texture, mesh, animation, audio, or font";
+	static const char* s_AssetTypeFilterLabel = "Filter";
+	static const char* s_AssetTypeFilterPopupID = "##asset_type_filter";
+	static_assert(magic_enum::enum_count<AssetType>() <= 64, "`ContentBrowserPanel::m_AssetTypeFilter` can't fit all asset types");
 	static bool IsReloadableAsset(AssetType type)
 	{
 		switch (type)
@@ -230,12 +233,19 @@ namespace Eagle
 		ImGui::Begin(GetWindowName(), nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		ImGui::PushID("Content Browser");
 
-		// Save some space for the refresh button
+		// Save some space for the filter and refresh buttons
 		const float padding = 2.0;
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float buttonSize = ImGui::GetFrameHeight();
-		ImGui::SetNextItemWidth(width - buttonSize - padding);
+		const float filterButtonWidth = ImGui::CalcTextSize(s_AssetTypeFilterLabel).x + ImGui::GetStyle().FramePadding.x * 2.f;
+		ImGui::SetNextItemWidth(width - filterButtonWidth - buttonSize - padding * 2.f);
 		const bool bSearchInputChanged = UI::InputTextWithHint("##search", m_Search, "Search...");
+
+		// Filter button
+		{
+			ImGui::SameLine(0, padding);
+			DrawAssetTypeFilter();
+		}
 
 		// Refresh button
 		{
@@ -346,7 +356,7 @@ namespace Eagle
 		// so that the directory is never rescanned just because time passed
 		UpdateDirectoryWatcher();
 
-		if (!m_Search.empty())
+		if (!m_Search.empty() || m_AssetTypeFilter)
 		{
 			if (bSearchInputChanged || m_RefreshBrowser)
 			{
@@ -1136,20 +1146,67 @@ namespace Eagle
 	{
 		const Path& projectPath = Project::GetProjectPath();
 		ContentEntry entry;
-		for (auto& dirEntry : std::filesystem::recursive_directory_iterator(m_CurrentDirectory))
+		for (auto it = std::filesystem::recursive_directory_iterator(m_CurrentDirectory); it != std::filesystem::recursive_directory_iterator(); ++it)
 		{
+			const auto& dirEntry = *it;
 			if (dirEntry.is_directory())
+			{
+				if (!m_bSearchSubfolders)
+					it.disable_recursion_pending();
 				continue;
+			}
 
 			const Path path = dirEntry.path();
 			const std::string filename = Utils::AsString(path.stem());
 
-			std::size_t pos = Utils::FindSubstringI(filename, search);
-			if (pos != std::string::npos)
+			// Search can be empty if only filtering by asset type
+			if (search.empty() || Utils::FindSubstringI(filename, search) != std::string::npos)
 			{
-				if (MakeFileEntry(std::filesystem::relative(path, projectPath), entry)) // Non-assets are ignored
+				if (MakeFileEntry(std::filesystem::relative(path, projectPath), entry) && PassesAssetTypeFilter(entry.Type)) // Non-assets are ignored
 					outEntries.push_back(entry);
 			}
+		}
+	}
+
+	void ContentBrowserPanel::DrawAssetTypeFilter()
+	{
+		const bool bFilterActive = m_AssetTypeFilter != 0u;
+		if (bFilterActive)
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+
+		if (ImGui::Button(s_AssetTypeFilterLabel))
+			ImGui::OpenPopup(s_AssetTypeFilterPopupID);
+
+		if (bFilterActive)
+			ImGui::PopStyleColor();
+		UI::Tooltip("Filter by asset type. If any type is selected, assets of the selected types are searched in the current folder (and its subfolders, if 'Include Subfolders' is checked)");
+
+		if (ImGui::BeginPopup(s_AssetTypeFilterPopupID))
+		{
+			if (ImGui::MenuItem("Clear", nullptr, false, bFilterActive))
+			{
+				m_AssetTypeFilter = 0u;
+				m_RefreshBrowser = true;
+			}
+			if (ImGui::Checkbox("Include Subfolders", &m_bSearchSubfolders))
+				m_RefreshBrowser = true;
+			UI::Tooltip("If checked, the search and the asset type filter also look in the subfolders of the current folder");
+			ImGui::Separator();
+
+			for (AssetType type : magic_enum::enum_values<AssetType>())
+			{
+				if (type == AssetType::None)
+					continue;
+
+				const uint64_t typeBit = 1ull << uint64_t(type);
+				bool bChecked = (m_AssetTypeFilter & typeBit) != 0u;
+				if (ImGui::Checkbox(UI::GetEnumDisplayName(type).c_str(), &bChecked))
+				{
+					m_AssetTypeFilter ^= typeBit;
+					m_RefreshBrowser = true;
+				}
+			}
+			ImGui::EndPopup();
 		}
 	}
 
@@ -1399,6 +1456,7 @@ namespace Eagle
 	void ContentBrowserPanel::NavigateToFile(const Path& path)
 	{
 		m_Search.clear();
+		m_AssetTypeFilter = 0u;
 		SetSelected(path, true);
 		m_CurrentDirectory = path.parent_path();
 		m_CurrentDirectoryRelative = std::filesystem::relative(m_CurrentDirectory, m_ProjectPath);
