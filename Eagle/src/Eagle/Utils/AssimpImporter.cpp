@@ -330,10 +330,13 @@ namespace Eagle
 		// now wak through each of the mesh's faces (a face is a mesh its triangle) and retrieve the corresponding vertex indices.
 		for (unsigned int i = 0; i < mesh->mNumFaces; i++)
 		{
-			aiFace face = mesh->mFaces[i];
-			// retrieve all indices of the face and store them in the indices vector
-			for (unsigned int j = 0; j < face.mNumIndices; j++)
-				indices.push_back(face.mIndices[j]);
+			const aiFace& face = mesh->mFaces[i];
+			if (face.mNumIndices != 3)
+				continue;
+
+			indices.push_back(face.mIndices[0]);
+			indices.push_back(face.mIndices[1]);
+			indices.push_back(face.mIndices[2]);
 		}
 
 		AABB aabb;
@@ -433,10 +436,13 @@ namespace Eagle
 		// now wak through each of the mesh's faces (a face is a mesh its triangle) and retrieve the corresponding vertex indices.
 		for (unsigned int i = 0; i < mesh->mNumFaces; i++)
 		{
-			aiFace face = mesh->mFaces[i];
-			// retrieve all indices of the face and store them in the indices vector
-			for (unsigned int j = 0; j < face.mNumIndices; j++)
-				indices.push_back(face.mIndices[j]);
+			const aiFace& face = mesh->mFaces[i];
+			if (face.mNumIndices != 3)
+				continue;
+
+			indices.push_back(face.mIndices[0]);
+			indices.push_back(face.mIndices[1]);
+			indices.push_back(face.mIndices[2]);
 		}
 
 		// Bones
@@ -492,7 +498,7 @@ namespace Eagle
 							{
 								if (vertexWeight32 < minWeight)
 								{
-									leastInfluentialBoneIndex = 1;
+									leastInfluentialBoneIndex = i;
 									minWeight = vertexWeight32;
 								}
 							}
@@ -837,7 +843,8 @@ namespace Eagle
 	// test file), meshes silently end up with the wrong material from roughly the first duplicate onward.
 	constexpr static uint32_t s_ImportMeshFlags = aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace
 		| aiProcess_OptimizeGraph | aiProcess_ImproveCacheLocality | aiProcess_JoinIdenticalVertices | aiProcess_GlobalScale | aiProcess_GenBoundingBoxes | aiProcess_FlipUVs
-		| aiProcess_RemoveRedundantMaterials;
+		| aiProcess_RemoveRedundantMaterials | aiProcess_SortByPType;
+	constexpr static int s_RemovedPrimitiveTypes = aiPrimitiveType_POINT | aiPrimitiveType_LINE;
 	constexpr static uint32_t s_ImportAnimFlags = aiProcess_OptimizeGraph | aiProcess_ImproveCacheLocality | aiProcess_JoinIdenticalVertices | aiProcess_GlobalScale;
 	// Keep this in sync with the material-affecting flags in s_ImportMeshFlags above - see the comment there.
 	constexpr static uint32_t s_ImportMaterialsFlags = aiProcess_OptimizeGraph | aiProcess_RemoveRedundantMaterials;
@@ -847,6 +854,7 @@ namespace Eagle
 		Assimp::Importer importer;
 		importer.SetPropertyFloat(AI_CONFIG_GLOBAL_SCALE_FACTOR_KEY, 1.0f);
 		importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
+		importer.SetPropertyInteger(AI_CONFIG_PP_SBP_REMOVE, s_RemovedPrimitiveTypes);
 		importer.SetIOHandler(new Utf8IOSystem());
 
 		const aiScene* scene = importer.ReadFile(AsString(path).c_str(), s_ImportMeshFlags);
@@ -931,6 +939,7 @@ namespace Eagle
 		Assimp::Importer importer;
 		importer.SetPropertyFloat(AI_CONFIG_GLOBAL_SCALE_FACTOR_KEY, 1.0f);
 		importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
+		importer.SetPropertyInteger(AI_CONFIG_PP_SBP_REMOVE, s_RemovedPrimitiveTypes);
 		importer.SetIOHandler(new Utf8IOSystem());
 
 		const aiScene* scene = importer.ReadFile(AsString(path).c_str(), s_ImportMeshFlags);
