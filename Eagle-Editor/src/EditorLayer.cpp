@@ -59,7 +59,7 @@ namespace Eagle
 
 	static std::mutex s_DeferredCallsMutex;
 
-	static const glm::uvec2 s_ProjectThumbnailSize = glm::uvec2(320u, 180u);
+	static const glm::uvec2 s_ProjectThumbnailSize = glm::uvec2(480u, 270u);
 	static constexpr uint32_t s_MaxScreenshotWarmupFrames = 8u;
 	static constexpr uint32_t s_MaxScreenshotScale = 4u;
 	static constexpr uint32_t s_MaxScreenshotSize = 8192u;

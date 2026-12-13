@@ -34,7 +34,7 @@ namespace Eagle
 			return {};
 		}
 
-		const ImageFormat imageFormat = ImageFormat::B8G8R8A8_UNorm;
+		const ImageFormat imageFormat = ImageFormat::R8G8B8A8_UNorm;
 		Ref<Texture2D> result;
 
 		switch (RenderManager::GetAPI())

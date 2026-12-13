@@ -416,16 +416,24 @@ namespace Eagle
 		ImGui::Spacing();
 		ImGui::BeginChild("Recent projects list");
 
-		// Rows of a thumbnail, the name, and the folder
+		// A grid of cards: a thumbnail, the name, and the folder. The cards stretch to fill the width
+		const float spacing = fontSize * 0.75f;
 		const float padding = fontSize * 0.5f;
-		const ImVec2 thumbnailSize(fontSize * 3.f * 16.f / 9.f, fontSize * 3.f);
-		const float rowHeight = thumbnailSize.y + padding * 2.f;
+		const float gridWidth = ImMax(1.f, ImGui::GetContentRegionAvail().x - style.ScrollbarSize); // The space for the scrollbar is kept, so that it appearing doesn't change the layout
+		const int columns = ImMax(1, int((gridWidth + spacing) / (fontSize * 13.f + spacing)));
+		const float cardWidth = (gridWidth - spacing * float(columns - 1)) / float(columns);
+		const ImVec2 thumbnailSize(cardWidth - padding * 2.f, (cardWidth - padding * 2.f) * 9.f / 16.f);
+		UI::PushFontBold();
+		const float nameHeight = ImGui::GetTextLineHeight();
+		UI::PopFont();
+		const float cardHeight = padding + thumbnailSize.y + padding + nameHeight + style.ItemSpacing.y + ImGui::GetTextLineHeight() + padding;
 		const float removeWidth = ImGui::CalcTextSize("Remove").x + style.FramePadding.x * 2.f;
 
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImVec2 gridMin = ImGui::GetCursorScreenPos();
 		int64_t pathToRemoveIndex = -1;
 		Path pathToOpen;
-		bool bAnyDrawn = false;
+		int drawnCount = 0;
 		for (size_t i = m_RecentProjects.size(); i-- > 0;) // Newest first
 		{
 			const Path& path = m_RecentProjects[i];
@@ -434,17 +442,21 @@ namespace Eagle
 			if (!m_Search.empty() && Utils::FindSubstringI(name, m_Search) == std::string::npos && Utils::FindSubstringI(folder, m_Search) == std::string::npos)
 				continue;
 
-			bAnyDrawn = true;
 			const bool bExists = std::filesystem::exists(path);
 			const std::string fullPath = Utils::AsString(path);
 			ImGui::PushID(fullPath.c_str());
 
-			const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-			const ImVec2 rowMax(rowMin.x + ImGui::GetContentRegionAvail().x, rowMin.y + rowHeight);
+			const int column = drawnCount % columns;
+			const int row = drawnCount / columns;
+			++drawnCount;
+			const ImVec2 cardMin(gridMin.x + float(column) * (cardWidth + spacing), gridMin.y + float(row) * (cardHeight + spacing));
+			const ImVec2 cardMax(cardMin.x + cardWidth, cardMin.y + cardHeight);
+			ImGui::SetCursorScreenPos(cardMin);
 			ImGui::SetNextItemAllowOverlap();
-			if (ImGui::InvisibleButton("##Project", ImVec2(rowMax.x - rowMin.x, rowHeight)) && bExists)
+			if (ImGui::InvisibleButton("##Project", ImVec2(cardWidth, cardHeight)) && bExists)
 				pathToOpen = path;
-			const ImGuiCol rowColor = (ImGui::IsItemActive() && bExists) ? ImGuiCol_HeaderActive : ImGui::IsItemHovered() ? ImGuiCol_HeaderHovered : ImGuiCol_Header;
+			const bool bHovered = ImGui::IsItemHovered();
+			const ImGuiCol cardColor = (ImGui::IsItemActive() && bExists) ? ImGuiCol_HeaderActive : bHovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header;
 			ImGui::SetItemTooltip("%s", bExists ? fullPath.c_str() : "The project wasn't found");
 
 			if (ImGui::BeginPopupContextItem("##Context"))
@@ -459,13 +471,15 @@ namespace Eagle
 				ImGui::EndPopup();
 			}
 
-			drawList->AddRectFilled(rowMin, rowMax, ImGui::GetColorU32(rowColor), style.FrameRounding);
+			drawList->AddRectFilled(cardMin, cardMax, ImGui::GetColorU32(cardColor), style.FrameRounding);
+			if (bHovered && bExists)
+				drawList->AddRect(cardMin, cardMax, ImGui::GetColorU32(s_AccentColorHovered), style.FrameRounding, 0, 1.5f);
 
 			if (!bExists)
 				ImGui::PushStyleVar(ImGuiStyleVar_Alpha, style.DisabledAlpha);
 
 			// The thumbnail, or the default icon if the project doesn't have one
-			const ImVec2 thumbnailMin(rowMin.x + padding, rowMin.y + padding);
+			const ImVec2 thumbnailMin(cardMin.x + padding, cardMin.y + padding);
 			const ImVec2 thumbnailMax(thumbnailMin.x + thumbnailSize.x, thumbnailMin.y + thumbnailSize.y);
 			const ImU32 tint = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f));
 			auto thumbnail = m_Thumbnails.find(fullPath);
@@ -477,37 +491,52 @@ namespace Eagle
 			else
 			{
 				drawList->AddRectFilled(thumbnailMin, thumbnailMax, ImGui::GetColorU32(ImGuiCol_WindowBg), style.FrameRounding);
-				const float iconSize = thumbnailSize.y * 0.8f;
+				const float iconSize = thumbnailSize.y * 0.6f;
 				const ImVec2 iconMin((thumbnailMin.x + thumbnailMax.x - iconSize) * 0.5f, (thumbnailMin.y + thumbnailMax.y - iconSize) * 0.5f);
 				UI::AddImage(m_UserProjectIcon, iconMin, ImVec2(iconMin.x + iconSize, iconMin.y + iconSize), ImVec2(0, 0), ImVec2(1, 1), tint);
 			}
 
 			// The name and the folder
-			const float textMinX = thumbnailMax.x + padding * 2.f;
-			const float textMaxX = rowMax.x - padding - (bExists ? 0.f : removeWidth + padding);
+			const float textMinX = cardMin.x + padding;
+			const float textMaxX = cardMax.x - padding;
+			const float nameY = thumbnailMax.y + padding;
 			UI::PushFontBold();
-			const float nameHeight = ImGui::GetTextLineHeight();
-			const float textY = rowMin.y + (rowHeight - nameHeight - style.ItemSpacing.y - ImGui::GetTextLineHeight()) * 0.5f;
-			ImGui::RenderTextClipped(ImVec2(textMinX, textY), ImVec2(textMaxX, textY + nameHeight), name.c_str(), nullptr, nullptr);
+			ImGui::RenderTextClipped(ImVec2(textMinX, nameY), ImVec2(textMaxX, nameY + nameHeight), name.c_str(), nullptr, nullptr);
 			UI::PopFont();
 
-			const std::string folderText = bExists ? folder : "Not found: " + folder;
-			const float folderY = textY + nameHeight + style.ItemSpacing.y;
+			const float folderY = nameY + nameHeight + style.ItemSpacing.y;
+			const float folderMaxX = bExists ? textMaxX : textMaxX - removeWidth - padding;
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-			ImGui::RenderTextClipped(ImVec2(textMinX, folderY), ImVec2(textMaxX, folderY + ImGui::GetTextLineHeight()), folderText.c_str(), nullptr, nullptr);
+			ImGui::RenderTextClipped(ImVec2(textMinX, folderY), ImVec2(folderMaxX, folderY + ImGui::GetTextLineHeight()), folder.c_str(), nullptr, nullptr);
 			ImGui::PopStyleColor();
 
 			if (!bExists)
 			{
 				ImGui::PopStyleVar();
 
-				ImGui::SameLine();
-				ImGui::SetCursorScreenPos(ImVec2(rowMax.x - padding - removeWidth, rowMin.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
-				if (ImGui::Button("Remove"))
+				// A badge on the thumbnail
+				const char* badgeText = "Not found";
+				const ImVec2 badgeTextSize = ImGui::CalcTextSize(badgeText);
+				const ImVec2 badgeMin(thumbnailMin.x + padding * 0.5f, thumbnailMin.y + padding * 0.5f);
+				const ImVec2 badgeMax(badgeMin.x + badgeTextSize.x + padding, badgeMin.y + badgeTextSize.y + padding * 0.5f);
+				drawList->AddRectFilled(badgeMin, badgeMax, ImGui::GetColorU32(ImVec4(0.65f, 0.15f, 0.15f, 0.95f)), style.FrameRounding);
+				drawList->AddText(ImVec2(badgeMin.x + padding * 0.5f, badgeMin.y + padding * 0.25f), ImGui::GetColorU32(ImGuiCol_Text), badgeText);
+
+				ImGui::SetCursorScreenPos(ImVec2(textMaxX - removeWidth, folderY));
+				if (ImGui::SmallButton("Remove"))
 					pathToRemoveIndex = int64_t(i);
 			}
 
 			ImGui::PopID();
+		}
+
+		const bool bAnyDrawn = drawnCount > 0;
+		if (bAnyDrawn)
+		{
+			// The grid's size, for scrolling
+			const int rows = (drawnCount + columns - 1) / columns;
+			ImGui::SetCursorScreenPos(gridMin);
+			ImGui::Dummy(ImVec2(gridWidth, float(rows) * (cardHeight + spacing) - spacing));
 		}
 
 		if (!bAnyDrawn)
