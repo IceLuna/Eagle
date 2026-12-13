@@ -177,7 +177,8 @@ namespace Eagle
 		return true;
 	}
 
-	void BoneWeightToUnorm16(SkeletalVertex& vertex)
+	// Returns false if the vertex isn't influenced by any bone. Its weights are set to zero in that case
+	static bool BoneWeightToUnorm16(SkeletalVertex& vertex)
 	{
 		float fp32Weights[EG_MAX_BONES_PER_VERTEX];
 		float totalWeight = 0.f;
@@ -185,6 +186,14 @@ namespace Eagle
 		{
 			fp32Weights[i] = Utils::ToFloat32(vertex.Weights[i]);
 			totalWeight += fp32Weights[i];
+		}
+
+		if (totalWeight <= 0.f)
+		{
+			for (uint32_t i = 0; i < EG_MAX_BONES_PER_VERTEX; ++i)
+				vertex.Weights[i] = 0;
+
+			return false;
 		}
 
 		const float scale = UINT16_MAX / totalWeight;
@@ -202,6 +211,74 @@ namespace Eagle
 
 		for (uint32_t i = 0; i < EG_MAX_BONES_PER_VERTEX; ++i)
 			vertex.Weights[i] = uint16_t(unormWeights[i]);
+
+		return true;
+	}
+
+	static bool IsUnweighted(const SkeletalVertex& vertex)
+	{
+		for (uint32_t i = 0; i < EG_MAX_BONES_PER_VERTEX; ++i)
+		{
+			if (vertex.Weights[i] != 0)
+				return false;
+		}
+
+		return true;
+	}
+
+	// Vertices that aren't influenced by any bone would collapse to the origin during skinning (and get NaN normals),
+	// since the skinning matrix is the weighted sum of bone transforms. So they're bound fully to the root bone instead,
+	// which makes them move rigidly with the skeleton.
+	// The root bone is the topmost bone of the hierarchy that has a skinning transform, so it's only known once the skeleton is finalized.
+	// `mesh` is recreated if any of its vertices had to be fixed, since vertices can't be modified in place
+	static void BindUnweightedVerticesToRootBone(Ref<SkeletalMesh>& mesh, const std::string& meshName)
+	{
+		const auto& vertices = mesh->GetVertices();
+		const size_t unweightedCount = std::count_if(vertices.begin(), vertices.end(), IsUnweighted);
+		if (unweightedCount == 0)
+			return;
+
+		const SkeletalMeshInfo& skeletal = mesh->GetSkeletalMeshInfo();
+		const SkeletalMeshInfo::FlatBoneNode* rootBone = nullptr;
+		for (const auto& bone : skeletal.GetFlattenedBones()) // Parent-before-child order
+		{
+			if (bone.bHasBoneInfo)
+			{
+				rootBone = &bone;
+				break;
+			}
+		}
+
+		uint32_t rootBoneID = 0;
+		std::string rootBoneName = "<unknown>";
+		if (rootBone)
+		{
+			rootBoneID = rootBone->BoneID;
+			rootBoneName = rootBone->Node->GetName();
+		}
+
+		EG_CORE_WARN("Skeletal Mesh '{}' has {} vertices that aren't influenced by any bone. They were bound to the root bone '{}'. Consider fixing the weights in the source file",
+			meshName, unweightedCount, rootBoneName);
+
+		std::vector<SkeletalVertex> fixedVertices = vertices;
+		for (auto& vertex : fixedVertices)
+		{
+			if (IsUnweighted(vertex))
+			{
+				vertex.Weights[0] = UINT16_MAX;
+				vertex.BoneID[0] = uint16_t(rootBoneID);
+				for (uint32_t i = 1; i < EG_MAX_BONES_PER_VERTEX; ++i)
+					vertex.BoneID[i] = 0;
+			}
+		}
+
+		const uint32_t materialSlots = mesh->GetMaterialSlotsCount();
+		std::vector<std::vector<Index>> indicesPerMaterial;
+		indicesPerMaterial.reserve(materialSlots);
+		for (uint32_t i = 0; i < materialSlots; ++i)
+			indicesPerMaterial.push_back(mesh->GetIndices(i));
+
+		mesh = SkeletalMesh::Create(fixedVertices, indicesPerMaterial, skeletal, mesh->GetAABB());
 	}
 
 	// This function can be used to rotate the mesh into engines coord system.
@@ -995,7 +1072,6 @@ namespace Eagle
 		}
 
 		skeletalInfo.SetRootBone(std::move(rootBone));
-		importedMeshes[0].Mesh->RegenerateRagdollData(importedMeshes[0].Mesh->GetRagdollSettings());
 
 		// Propagate the same finalized skeleton to every other mesh (relevant only when bCombineMeshes == false).
 		for (size_t i = 1; i < importedMeshes.size(); ++i)
@@ -1003,7 +1079,13 @@ namespace Eagle
 			auto& otherInfo = importedMeshes[i].Mesh->GetSkeletalMeshInfo();
 			otherInfo.SetBonesInfoMap(BonesMap(skeletalInfo.GetBoneInfoMap()));
 			otherInfo.SetRootBone(skeletalInfo.GetRootBone());
-			importedMeshes[i].Mesh->RegenerateRagdollData(importedMeshes[i].Mesh->GetRagdollSettings());
+		}
+
+		// Note: this can recreate the meshes, so `skeletalInfo` must not be used after this point
+		for (auto& mesh : importedMeshes)
+		{
+			BindUnweightedVerticesToRootBone(mesh.Mesh, mesh.Name);
+			mesh.Mesh->RegenerateRagdollData(mesh.Mesh->GetRagdollSettings());
 		}
 
 		// Unlike static meshes, skeletal meshes aren't deduplicated when instanced
