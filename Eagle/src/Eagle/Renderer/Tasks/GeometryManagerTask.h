@@ -18,6 +18,9 @@ namespace Eagle
 		uint32_t FirstIndex = 0;
 	};
 
+	// Indices of a material in each LOD of a mesh
+	using MeshLODsIndicesData = std::array<MeshIndicesData, MeshLOD::MaxCount>;
+
 	template <typename MeshType>
 	struct MeshKey
 	{
@@ -26,7 +29,7 @@ namespace Eagle
 		// Metadata to be reused when building a draw lists
 		mutable uint32_t VerticesCount = 0u;
 		mutable uint32_t VerticesOffset = 0u;
-		mutable std::vector<MeshIndicesData> PerMaterialIndices;
+		mutable std::vector<MeshLODsIndicesData> PerMaterialIndices;
 
 		bool operator==(const MeshKey<MeshType>& other) const
 		{
@@ -233,10 +236,12 @@ namespace Eagle
 		uint32_t VerticesCount = 0;
 		uint32_t InstanceCount = 0;
 
+		uint32_t LODsCount = 1;
+		std::array<float, MeshLOD::MaxCount> LODErrors{};
+
 		struct MaterialData
 		{
-			uint32_t FirstIndex = 0;
-			uint32_t IndexCount = 0;
+			MeshLODsIndicesData Indices{};
 			uint32_t FirstInstance = 0;
 			uint32_t InstanceCount = 0;
 		};
@@ -248,7 +253,8 @@ namespace Eagle
 		std::vector<MeshDrawData> DrawData;
 		
 		// Indicates how many draw calls it would require to draw this mesh and all of it's instances
-		// Used to allocate enough memory for indirect draw calls
+		// Used to allocate enough memory for indirect draw calls.
+		// Each LOD of a material is a separate draw call
 		uint32_t DrawCallsCount = 0;
 
 		void Clear()

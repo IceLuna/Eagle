@@ -246,16 +246,17 @@ namespace Eagle
 			return decomposited;
 		}
 	
-		template <typename MeshType, typename ParticleVertex>
-		static void RebuildMeshData(const Ref<CommandBuffer>& cmd, ankerl::unordered_dense::map<Ref<MeshType>, ParticleSystemTask::MeshEmitterData>& meshDataMapping,
+		template <typename MeshAssetType, typename ParticleVertex>
+		static void RebuildMeshData(const Ref<CommandBuffer>& cmd, ankerl::unordered_dense::map<Ref<MeshAssetType>, ParticleSystemTask::MeshEmitterData>& meshDataMapping,
 			std::vector<ParticleVertex>& vertices, std::vector<Index>& indices, Ref<Buffer>& vertexBuffer, Ref<Buffer>& indexBuffer)
 		{
 			vertices.clear();
 			indices.clear();
 
 			// Go through all emitter meshes and collect mesh data
-			for (auto& [mesh, data] : meshDataMapping)
+			for (auto& [meshAsset, data] : meshDataMapping)
 			{
+				const auto& mesh = meshAsset->GetMesh();
 				const auto& meshVertices = mesh->GetVertices();
 
 				data.VertexOffset = (uint32_t)vertices.size();
@@ -1381,7 +1382,7 @@ namespace Eagle
 		const bool bStaticMesh = meshType == AssetType::StaticMesh;
 		if (bStaticMesh)
 		{
-			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset);
 			auto it = m_StaticMeshDataMapping.find(mesh);
 			if (it != m_StaticMeshDataMapping.end())
 			{
@@ -1395,7 +1396,7 @@ namespace Eagle
 		}
 		else
 		{
-			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset);
 			auto it = m_SkeletalMeshDataMapping.find(mesh);
 			if (it != m_SkeletalMeshDataMapping.end())
 			{
@@ -1418,7 +1419,7 @@ namespace Eagle
 		const bool bStaticMesh = meshType == AssetType::StaticMesh;
 		if (bStaticMesh)
 		{
-			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset);
 			auto it = m_StaticMeshDataMapping.find(mesh);
 			if (it != m_StaticMeshDataMapping.end())
 			{
@@ -1432,7 +1433,7 @@ namespace Eagle
 		}
 		else
 		{
-			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset);
 			auto it = m_SkeletalMeshDataMapping.find(mesh);
 			if (it != m_SkeletalMeshDataMapping.end())
 			{
@@ -1455,14 +1456,14 @@ namespace Eagle
 		const bool bStaticMesh = meshType == AssetType::StaticMesh;
 		if (bStaticMesh)
 		{
-			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetStaticMesh>(emitter.MeshAsset);
 			auto it = m_StaticMeshDataMapping.find(mesh);
 			EG_CORE_ASSERT(it != m_StaticMeshDataMapping.end());
 			return it->second;
 		}
 		else
 		{
-			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset)->GetMesh();
+			auto mesh = Cast<AssetSkeletalMesh>(emitter.MeshAsset);
 			auto it = m_SkeletalMeshDataMapping.find(mesh);
 			EG_CORE_ASSERT(it != m_SkeletalMeshDataMapping.end());
 			return it->second;

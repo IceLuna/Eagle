@@ -2,6 +2,7 @@
 
 #include "Asset.h"
 #include "Eagle/Renderer/RendererUtils.h"
+#include "Eagle/Utils/MeshProcessing.h"
 
 namespace Eagle
 {
@@ -26,6 +27,8 @@ namespace Eagle
 
 	struct AssetImportMeshSettings
 	{
+		MeshProcessingSettings Processing;
+
 		bool bImportMaterials = true;
 		bool bImportAnimations = true;
 

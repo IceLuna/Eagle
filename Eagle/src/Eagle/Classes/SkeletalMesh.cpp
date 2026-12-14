@@ -110,14 +110,15 @@ namespace Eagle
         }
 	}
 
-    SkeletalMesh::SkeletalMesh(const std::vector<SkeletalVertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const SkeletalMeshInfo& skeletal, const AABB& aabb,
+    SkeletalMesh::SkeletalMesh(const std::vector<SkeletalVertex>& vertices, std::vector<MeshLOD>&& lods, const SkeletalMeshInfo& skeletal, const AABB& aabb,
         const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
-        CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup)
+        CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup, const MeshProcessingSettings& processingSettings)
         : m_Vertices(vertices)
-        , m_IndicesPerMaterial(indicesPerMaterial)
+        , m_LODs(std::move(lods))
+        , m_ProcessingSettings(processingSettings)
         , m_Skeletal(skeletal)
         , m_AABB(aabb)
-        , m_MaterialSlots((uint32_t)m_IndicesPerMaterial.size())
+        , m_MaterialSlots(m_LODs.empty() ? 0u : (uint32_t)m_LODs[0].IndicesPerMaterial.size())
         , m_Materials(m_MaterialSlots)
         , m_MaterialsCallbacks(m_MaterialSlots)
         , m_RagdollSettings(ragdollSettings)
@@ -125,14 +126,16 @@ namespace Eagle
         , m_CollisionGroup(collisionGroup)
         , m_InteractingCollisionGroup(interactingCollisionGroup)
     {
+        EG_CORE_ASSERT(MeshLOD::AreValid(m_LODs));
         m_RagdollRoot = Utils::MergeBones(m_RagdollSettings.MinBoneSize, m_Skeletal.GetBoneInfoMap(), m_Skeletal.GetRootBone());
         Utils::PrepareAABB(m_RagdollRoot);
         Utils::SetUserSettings(m_RagdollRoot, ragdollPerBoneSettings);
     }
 
-    SkeletalMesh::SkeletalMesh(const SkeletalMesh& other)
-        : m_Vertices(other.m_Vertices)
-        , m_IndicesPerMaterial(other.m_IndicesPerMaterial)
+    SkeletalMesh::SkeletalMesh(const SkeletalMesh& other, std::vector<SkeletalVertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+        : m_Vertices(std::move(vertices))
+        , m_LODs(std::move(lods))
+        , m_ProcessingSettings(processingSettings)
         , m_Skeletal(other.m_Skeletal)
         , m_AABB(other.m_AABB)
         , m_MaterialSlots(other.m_MaterialSlots)
@@ -144,10 +147,16 @@ namespace Eagle
         , m_CollisionGroup(other.m_CollisionGroup)
         , m_InteractingCollisionGroup(other.m_InteractingCollisionGroup)
     {
+        EG_CORE_ASSERT(MeshLOD::AreValid(m_LODs) && m_LODs[0].IndicesPerMaterial.size() == m_MaterialSlots);
         for (uint32_t i = 0; i < m_MaterialSlots; ++i)
         {
             SetMaterialAsset(i, other.m_Materials[i]);
         }
+    }
+
+    SkeletalMesh::SkeletalMesh(const SkeletalMesh& other)
+        : SkeletalMesh(other, std::vector<SkeletalVertex>(other.m_Vertices), std::vector<MeshLOD>(other.m_LODs), other.m_ProcessingSettings)
+    {
     }
 
     SkeletalMesh::~SkeletalMesh()
@@ -302,16 +311,28 @@ namespace Eagle
         const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
         CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup)
 	{
+		return Create(vertices, std::vector<MeshLOD>{ MeshLOD{ indicesPerMaterial } }, skeletal, aabb, ragdollPerBoneSettings, ragdollSettings, collisionDetection, collisionGroup, interactingCollisionGroup,
+			MeshProcessingSettings::None());
+	}
+
+    Ref<SkeletalMesh> SkeletalMesh::Create(const std::vector<SkeletalVertex>& vertices, std::vector<MeshLOD>&& lods, const SkeletalMeshInfo& skeletal, const AABB& aabb,
+        const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
+        CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup,
+        const MeshProcessingSettings& processingSettings)
+	{
 		class LocalSkeletalMesh : public SkeletalMesh
 		{
 		public:
-			LocalSkeletalMesh(const std::vector<SkeletalVertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const SkeletalMeshInfo& skeletal, const AABB& aabb,
+			LocalSkeletalMesh(const std::vector<SkeletalVertex>& vertices, std::vector<MeshLOD>&& lods, const SkeletalMeshInfo& skeletal, const AABB& aabb,
                 const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
-                CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup)
-				: SkeletalMesh(vertices, indicesPerMaterial, skeletal, aabb, ragdollPerBoneSettings, ragdollSettings, collisionDetection, collisionGroup, interactingCollisionGroup) {}
+                CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup,
+                const MeshProcessingSettings& processingSettings)
+				: SkeletalMesh(vertices, std::move(lods), skeletal, aabb, ragdollPerBoneSettings, ragdollSettings, collisionDetection, collisionGroup, interactingCollisionGroup,
+                    processingSettings) {}
 		};
 
-		return MakeRef<LocalSkeletalMesh>(vertices, indicesPerMaterial, skeletal, aabb, ragdollPerBoneSettings, ragdollSettings, collisionDetection, collisionGroup, interactingCollisionGroup);
+		return MakeRef<LocalSkeletalMesh>(vertices, std::move(lods), skeletal, aabb, ragdollPerBoneSettings, ragdollSettings, collisionDetection, collisionGroup, interactingCollisionGroup,
+            processingSettings);
 	}
 
 	Ref<SkeletalMesh> SkeletalMesh::Create(const Ref<SkeletalMesh>& other)
@@ -324,6 +345,18 @@ namespace Eagle
 		};
 
 		return MakeRef<LocalSkeletalMesh>(*other.get());
+	}
+
+	Ref<SkeletalMesh> SkeletalMesh::Create(const Ref<SkeletalMesh>& other, std::vector<SkeletalVertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+	{
+		class LocalSkeletalMesh : public SkeletalMesh
+		{
+		public:
+			LocalSkeletalMesh(const SkeletalMesh& other, std::vector<SkeletalVertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+				: SkeletalMesh(other, std::move(vertices), std::move(lods), processingSettings) {}
+		};
+
+		return MakeRef<LocalSkeletalMesh>(*other.get(), std::move(vertices), std::move(lods), processingSettings);
 	}
 
     static bool FindNode_Internal(BoneNode& node, uint64_t nameHash, BoneNode** outNode)

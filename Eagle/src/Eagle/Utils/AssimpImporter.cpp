@@ -918,8 +918,9 @@ namespace Eagle
 	// that other scene's material list if both loads reduce/reorder materials identically. If they diverge
 	// (as they did when only the materials pass had this flag: 148 materials here vs 128 there for one real
 	// test file), meshes silently end up with the wrong material from roughly the first duplicate onward.
+	// Triangles & vertices aren't reordered here (no aiProcess_ImproveCacheLocality). Imported meshes are optimized by `MeshProcessing` instead.
 	constexpr static uint32_t s_ImportMeshFlags = aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace
-		| aiProcess_OptimizeGraph | aiProcess_ImproveCacheLocality | aiProcess_JoinIdenticalVertices | aiProcess_GlobalScale | aiProcess_GenBoundingBoxes | aiProcess_FlipUVs
+		| aiProcess_OptimizeGraph | aiProcess_JoinIdenticalVertices | aiProcess_GlobalScale | aiProcess_GenBoundingBoxes | aiProcess_FlipUVs
 		| aiProcess_RemoveRedundantMaterials | aiProcess_SortByPType;
 	constexpr static int s_RemovedPrimitiveTypes = aiPrimitiveType_POINT | aiPrimitiveType_LINE;
 	constexpr static uint32_t s_ImportAnimFlags = aiProcess_OptimizeGraph | aiProcess_ImproveCacheLocality | aiProcess_JoinIdenticalVertices | aiProcess_GlobalScale;

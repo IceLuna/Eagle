@@ -3,6 +3,7 @@
 #include "Eagle/Core/GUID.h"
 #include "Eagle/Renderer/RendererUtils.h"
 #include "Eagle/Math/AABB.h"
+#include "Eagle/Utils/MeshProcessing.h"
 
 #include <vector>
 #include <glm/glm.hpp>
@@ -45,37 +46,48 @@ namespace Eagle
 	protected:
 		StaticMesh() = default;
 
-		StaticMesh(const std::vector<Vertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const AABB& aabb)
+		StaticMesh(const std::vector<Vertex>& vertices, std::vector<MeshLOD>&& lods, const AABB& aabb, const MeshProcessingSettings& processingSettings)
 			: m_Vertices(vertices)
-			, m_IndicesPerMaterial(indicesPerMaterial)
+			, m_LODs(std::move(lods))
+			, m_ProcessingSettings(processingSettings)
 			, m_AABB(aabb)
-			, m_MaterialSlots((uint32_t)m_IndicesPerMaterial.size())
+			, m_MaterialSlots(m_LODs.empty() ? 0u : (uint32_t)m_LODs[0].IndicesPerMaterial.size())
 			, m_Materials(m_MaterialSlots)
 			, m_MaterialsCallbacks(m_MaterialSlots)
 		{
+			EG_CORE_ASSERT(MeshLOD::AreValid(m_LODs));
 		}
 
-		StaticMesh(const StaticMesh& other)
-			: m_Vertices(other.m_Vertices)
-			, m_IndicesPerMaterial(other.m_IndicesPerMaterial)
+		// Copies `other`, but with the given geometry
+		StaticMesh(const StaticMesh& other, std::vector<Vertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+			: m_Vertices(std::move(vertices))
+			, m_LODs(std::move(lods))
+			, m_ProcessingSettings(processingSettings)
 			, m_AABB(other.m_AABB)
 			, m_MaterialSlots(other.m_MaterialSlots)
 			, m_Materials(m_MaterialSlots)
 			, m_MaterialsCallbacks(m_MaterialSlots)
 		{
+			EG_CORE_ASSERT(m_IndicesPerMaterial.size() == m_MaterialSlots);
 			for (uint32_t i = 0; i < m_MaterialSlots; ++i)
 			{
 				SetMaterialAsset(i, other.m_Materials[i]);
 			}
 		}
 
+		StaticMesh(const StaticMesh& other) 
+			: StaticMesh(other, std::vector<Vertex>(other.m_Vertices), std::vector<MeshLOD>(other.m_LODs), other.m_ProcessingSettings)
+		{
+		}
+
 		StaticMesh(StaticMesh&& other) = delete;
 		~StaticMesh();
 
 	public:
-		const Index* GetIndicesData(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex].data(); }
-		const std::vector<Index>& GetIndices(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex]; }
-		size_t GetIndicesCount(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex].size(); }
+		// Indices of LOD0
+		const Index* GetIndicesData(uint32_t materialIndex) const { return GetIndices(materialIndex).data(); }
+		const std::vector<Index>& GetIndices(uint32_t materialIndex) const { return m_LODs[0].IndicesPerMaterial[materialIndex]; }
+		size_t GetIndicesCount(uint32_t materialIndex) const { return GetIndices(materialIndex).size(); }
 		size_t GetIndicesOffset(uint32_t materialIndex) const
 		{
 			size_t offset = 0;
@@ -83,24 +95,23 @@ namespace Eagle
 				offset += GetIndicesCount(i);
 			return offset;
 		}
-		size_t GetTotalIndicesCount() const
-		{
-			size_t result = 0;
-			for (const auto& indices : m_IndicesPerMaterial)
-				result += indices.size();
-
-			return result;
-		}
+		size_t GetTotalIndicesCount() const { return m_LODs[0].GetIndicesCount(); }
 
 		const Vertex* GetVerticesData() const { return m_Vertices.data(); }
 		const std::vector<Vertex>& GetVertices() const { return m_Vertices; }
 		size_t GetVerticesCount() const { return m_Vertices.size(); }
 
+		// Note: they reference the same vertices
+		const std::vector<MeshLOD>& GetLODs() const { return m_LODs; }
+		uint32_t GetLODsCount() const { return (uint32_t)m_LODs.size(); }
+
+		const MeshProcessingSettings& GetProcessingSettings() const { return m_ProcessingSettings; }
+
 		void SetAABB(const AABB& aabb) { m_AABB = aabb; }
 		const AABB& GetAABB() const { return m_AABB; }
 
 		// True if vertex & index buffers contain data
-		bool IsValid() const { return m_Vertices.size() && m_IndicesPerMaterial.size(); }
+		bool IsValid() const { return m_Vertices.size() && m_LODs.size() && m_LODs[0].IndicesPerMaterial.size(); }
 
 		uint32_t GetMaterialSlotsCount() const { return m_MaterialSlots; }
 
@@ -112,7 +123,11 @@ namespace Eagle
 
 	public:
 		static Ref<StaticMesh> Create(const std::vector<Vertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const AABB& aabb);
+		static Ref<StaticMesh> Create(const std::vector<Vertex>& vertices, std::vector<MeshLOD>&& lods, const AABB& aabb, const MeshProcessingSettings& processingSettings);
 		static Ref<StaticMesh> Create(const Ref<StaticMesh>& other);
+
+		// Copies `other`, but with the given geometry
+		static Ref<StaticMesh> Create(const Ref<StaticMesh>& other, std::vector<Vertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings);
 
 	private:
 		void OnMaterialPropertyModified();
@@ -120,7 +135,8 @@ namespace Eagle
 	private:
 		std::mutex m_Mutex;
 		std::vector<Vertex> m_Vertices;
-		std::vector<std::vector<Index>> m_IndicesPerMaterial; // Indices per material. So, indices that correspond to `material slot = 0` is `m_IndicesPerMaterial[0]`
+		std::vector<MeshLOD> m_LODs;
+		MeshProcessingSettings m_ProcessingSettings;
 		AABB m_AABB;
 		uint32_t m_MaterialSlots;
 		std::vector<Ref<AssetMaterial>> m_Materials;

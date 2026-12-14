@@ -351,6 +351,12 @@ namespace Eagle
 
 		// Needs to be called every frame
 		void SetDebugFrustumCulling(const glm::vec3& cameraPos, const glm::mat4& view, const Camera& camera, float aspectRatio);
+
+		// Forces all meshes to use the specified LOD (if a mesh has fewer LODs, its last one is used).
+		// -1 - LODs are selected based on their size on the screen (default)
+		void SetForcedLOD(int32_t lod);
+		int32_t GetForcedLOD() const { return m_ForcedLOD; }
+		int32_t GetForcedLOD_RT() const { return m_ForcedLOD_RT; }
 		const CullingFrustumData& GetCullingFrustumData() const { return m_CullingData; }
 
 		// Prev frame data
@@ -427,6 +433,8 @@ namespace Eagle
 		// If set, these values will be used for frustum culling for debug/visualization purposes
 		CullingFrustumData m_DebugCullingData;
 		bool m_bUseDebugCullingFrustum = false;
+		int32_t m_ForcedLOD = -1;
+		int32_t m_ForcedLOD_RT = -1;
 
 		GBuffer m_GBuffer;
 		Ref<Image> m_FinalImage;

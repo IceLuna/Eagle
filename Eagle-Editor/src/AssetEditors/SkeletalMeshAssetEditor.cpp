@@ -438,6 +438,11 @@ namespace Eagle
 				history.Record(std::move(name), MakeScope<ValueCommand<RagdollGenerationSettings>>(std::move(before), std::move(after),
 					[editor](const RagdollGenerationSettings& settings) { editor->m_RagdollSettings = settings; }));
 			})
+		, m_ProcessingEditor(asset, m_UndoHistory, [this]()
+			{
+				GetCurrentScene()->SetSkeletalMeshesDirty(true);
+				OnUndoApplied(); // The new mesh has its own bones & ragdoll, so what the editor references is resolved again
+			})
 	{
 		const auto& mesh = m_Asset->GetMesh();
 		m_RagdollSettings = mesh->GetRagdollSettings();
@@ -539,6 +544,8 @@ namespace Eagle
 
 			UI::PopTreeNode();
 		}
+
+		bChanged |= m_ProcessingEditor.Draw(scene);
 
 		ImGui::Separator();
 		if (UI::PushTreeNode("Preview Settings"))
@@ -657,6 +664,7 @@ namespace Eagle
 
 		m_EditTracker.EndFrame();
 		m_RagdollSettingsTracker.EndFrame();
+		m_ProcessingEditor.EndFrame();
 	}
 
 	void SkeletalMeshAssetEditor::OnViewportEnd()

@@ -471,6 +471,7 @@ namespace Eagle
 		Settings GetSettings() const;
 		void SetSettings(const Settings& settings);
 
+		void SetMesh(const Ref<StaticMesh>& mesh);
 		const Ref<StaticMesh>& GetMesh() const { return m_Mesh; }
 
 		AssetStaticMesh& operator=(Asset&& other) noexcept override;
@@ -500,6 +501,7 @@ namespace Eagle
 		Settings GetSettings() const;
 		void SetSettings(const Settings& settings);
 
+		void SetMesh(const Ref<SkeletalMesh>& mesh);
 		const Ref<SkeletalMesh>& GetMesh() const { return m_Mesh; }
 
 		AssetSkeletalMesh& operator=(Asset&& other) noexcept override;

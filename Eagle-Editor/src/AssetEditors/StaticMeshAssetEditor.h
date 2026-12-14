@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetEditor.h"
+#include "MeshProcessingEditor.h"
 #include "../Undo/AssetUndo.h"
 #include "Eagle/Math/Transform.h"
 
@@ -25,5 +26,6 @@ namespace Eagle
 		Ref<AssetStaticMesh> m_Asset;
 		StaticMeshComponent* m_Component = nullptr; // Not owning
 		AssetEditTracker<AssetStaticMesh, AssetStaticMesh::Settings> m_EditTracker;
+		MeshProcessingEditor<AssetStaticMesh> m_ProcessingEditor;
 	};
 }

@@ -105,7 +105,7 @@ void main()
 #else
     drawCall.VertexOffset = int(g_Meshes[materialData.MeshIndex].VertexOffset);
 #endif
-    drawCall.FirstInstance = instancesOffset + slotsPerInstance * materialData.FirstInstance;
+    drawCall.FirstInstance = instancesOffset + slotsPerInstance * materialData.FirstCulledInstance;
 
     uint insertIdx = 0;
     EG_SUBGROUP_ATOMIC_INCREMENT(g_DrawCallsCounters[viewIndex], true, insertIdx)

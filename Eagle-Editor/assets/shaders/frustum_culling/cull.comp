@@ -97,14 +97,55 @@ layout(push_constant) uniform PushData
     mat4 g_View;
     CullingFrustum g_Frustum;
 #endif
+    vec3 g_LODCameraPosition;
+    float g_LODScale; // Converts an error at a distance of 1 into pixels (already divided by the allowed number of pixels)
     uint g_NumItems;
     uint g_GroupOffset;
     uint g_MaxDrawCalls;
+    uint g_bLODPerspective;
+    int g_ForcedLOD;
 #ifdef EG_SHADOW_CULLING
     uint g_InstancesPerView;
     uint g_ViewOffset;
 #endif
 };
+
+uint SelectLOD(uint lod0Entry, uint lodsCount, mat4 model, vec3 aabbMin, vec3 aabbMax)
+{
+    if (lodsCount <= 1u)
+    {
+        return 0u;
+    }
+    if (g_ForcedLOD >= 0)
+    {
+        return min(uint(g_ForcedLOD), lodsCount - 1u);
+    }
+
+    // Errors are in the units of the mesh, so they're scaled by the largest scale of the instance
+    const float maxScale = sqrt(max(max(dot(model[0].xyz, model[0].xyz), dot(model[1].xyz, model[1].xyz)), dot(model[2].xyz, model[2].xyz)));
+
+    float distance = 1.f;
+    if (g_bLODPerspective != 0u)
+    {
+        // The distance to the closest point of the bounding sphere. It's 0 if the camera is inside it, so LOD0 is used
+        const vec3 center = (model * vec4(0.5f * (aabbMin + aabbMax), 1.f)).xyz;
+        const float radius = 0.5f * length(aabbMax - aabbMin) * maxScale;
+        distance = max(length(center - g_LODCameraPosition) - radius, 0.f);
+    }
+
+    // Errors of the LODs increase, so the first one that's too big stops the search
+    uint lod = 0u;
+    for (uint i = 1u; i < lodsCount; ++i)
+    {
+        const float error = g_MaterialsData[lod0Entry + i].LODError * maxScale;
+        if ((error * g_LODScale) > distance)
+        {
+            break;
+        }
+        lod = i;
+    }
+    return lod;
+}
 
 uint ReserveInstanceSlots(uint counterIndex, uint count)
 {
@@ -143,10 +184,8 @@ void main()
         g_DrawCallsCounters[viewIndex] = 0;
     }
 
-    const uint materialIndex = g_ItemMaterials[item];
+    const uint materialIndex = g_ItemMaterials[item]; // LOD0
     const MaterialData materialData = g_MaterialsData[materialIndex];
-    const uint firstSlot = instancesOffset + slotsPerInstance * materialData.FirstInstance;
-    const uint counterIndex = countersOffset + materialIndex;
 
     const uint i = item - materialData.FirstItem; // Index of the instance in its material
     const uint instanceIndex = materialData.FirstInstance + i;
@@ -154,6 +193,7 @@ void main()
     const uint transformIndex = GetTransformIndex(instance);
     const mat4 model = g_Transforms[transformIndex];
 
+    const MeshData mesh = g_Meshes[materialData.MeshIndex];
 #ifdef EG_SKELETAL
     const SkeletalPushData pushData = g_InputSkeletalPushData[materialIndex];
     instance.VertexOffset = pushData.VerticesOffset + pushData.VertexCount * i;
@@ -162,10 +202,19 @@ void main()
     const vec3 aabbMin = aabb.Min;
     const vec3 aabbMax = aabb.Max;
 #else
-    const MeshData mesh = g_Meshes[materialData.MeshIndex];
     const vec3 aabbMin = mesh.MinAABB;
     const vec3 aabbMax = mesh.MaxAABB;
 #endif
+
+    // All LODs share the vertices of LOD0, they only differ by indices. So, only the draw call (the entry) depends on the LOD
+    const uint lodEntry = materialIndex + SelectLOD(materialIndex, mesh.LODsCount, model, aabbMin, aabbMax);
+    const MaterialData lodData = g_MaterialsData[lodEntry];
+    if (lodData.IndexCount == 0u)
+    {
+        return;
+    }
+    const uint firstSlot = instancesOffset + slotsPerInstance * lodData.FirstCulledInstance;
+    const uint counterIndex = countersOffset + lodEntry;
 
 #ifdef EG_SHADOW_CULLING
     if (bPointLight)

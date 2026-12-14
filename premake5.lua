@@ -45,6 +45,7 @@ IncludeDir["RecastNavigation"] = "Eagle/vendor/recastnavigation"
 IncludeDir["compressonator"] = "Eagle/vendor/compressonator/include"
 IncludeDir["FFX_SSSR"] = "Eagle/vendor/ffx_sssr/include"
 IncludeDir["unordered_dense"] = "Eagle/vendor/unordered_dense"
+IncludeDir["meshoptimizer"] = "Eagle/vendor/meshoptimizer/src"
 
 -- Lib dirs
 LibDir = {}
@@ -117,6 +118,7 @@ group "Dependecies"
 	include "Eagle/vendor/yaml-cpp"
 	include "Eagle/vendor/msdf-atlas-gen"
 	include "Eagle/vendor/spdlog.lua"
+	include "Eagle/vendor/meshoptimizer"
 	group "Dependecies/RecastNavigation"
 		include "Eagle/vendor/recastnavigation"
 	group "Dependecies"
@@ -221,6 +223,7 @@ local function EagleProject(name)
 			"%{IncludeDir.compressonator}",
 			"%{IncludeDir.FFX_SSSR}",
 			"%{IncludeDir.unordered_dense}",
+			"%{IncludeDir.meshoptimizer}",
 		}
 
 		defines
@@ -259,6 +262,7 @@ local function EagleProject(name)
 			"yaml-cpp",
 			"MSDF-Atlas",
 			"assimp-vc143-mt.lib",
+			"meshoptimizer",
 			"%{LibFiles.Vulkan}",
 
 			-- Recast navigation
@@ -430,6 +434,7 @@ project "Eagle-Editor"
 		"%{IncludeDir.RecastNavigation}/Recast/DebugUtils",
 		"%{IncludeDir.RecastNavigation}/DebugUtils/Include",
 		"%{IncludeDir.unordered_dense}",
+		"%{IncludeDir.meshoptimizer}",
 	}
 
 	links
@@ -595,6 +600,7 @@ project "Eagle-Game"
 		"%{IncludeDir.RecastNavigation}/Recast/DebugUtils",
 		"%{IncludeDir.RecastNavigation}/DebugUtils/Include",
 		"%{IncludeDir.unordered_dense}",
+		"%{IncludeDir.meshoptimizer}",
 	}
 
 	links

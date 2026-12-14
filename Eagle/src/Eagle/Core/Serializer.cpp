@@ -101,6 +101,7 @@ namespace Eagle
 		out << YAML::Key << "AO" << YAML::Value << Utils::GetEnumName(settings.AO);
 		out << YAML::Key << "AA" << YAML::Value << Utils::GetEnumName(settings.AA);
 		out << YAML::Key << "GeometricSpecularAA" << YAML::Value << settings.bGeometricSpecularAA;
+		out << YAML::Key << "LODDistanceScale" << YAML::Value << settings.LODDistanceScale;
 		out << YAML::Key << "Gamma" << YAML::Value << settings.Gamma;
 		out << YAML::Key << "Exposure" << YAML::Value << settings.Exposure;
 		out << YAML::Key << "TonemappingMethod" << YAML::Value << Utils::GetEnumName(settings.Tonemapping);
@@ -308,6 +309,8 @@ namespace Eagle
 			settings.AA = Utils::GetEnumFromName<AAMethod>(node.as<std::string>());
 		if (auto node = data["GeometricSpecularAA"])
 			settings.bGeometricSpecularAA = node.as<bool>();
+		if (auto node = data["LODDistanceScale"])
+			settings.LODDistanceScale = node.as<float>();
 		if (auto gammaNode = data["Gamma"])
 			settings.Gamma = gammaNode.as<float>();
 		if (auto exposureNode = data["Exposure"])

@@ -200,7 +200,7 @@ namespace Eagle
 			{
 				insertionIndices.Global = (int32_t)allDatas->DrawData.size();
 				allDatas->DrawData.emplace_back(meshData).PerMaterialData.push_back(matData);
-				allDatas->DrawCallsCount += 1;
+				allDatas->DrawCallsCount += meshData.LODsCount;
 			}
 			else
 			{
@@ -208,7 +208,7 @@ namespace Eagle
 				if (bNewMaterialSlot)
 				{
 					drawData.PerMaterialData.push_back(matData);
-					allDatas->DrawCallsCount += 1;
+					allDatas->DrawCallsCount += drawData.LODsCount;
 				}
 				else
 				{
@@ -224,7 +224,7 @@ namespace Eagle
 		{
 			struct InstanceKey
 			{
-				MeshIndicesData Indices;
+				MeshLODsIndicesData Indices;
 				uint32_t VertexOffset = 0;
 				uint32_t VerticesCount = 0;
 				uint32_t InstanceCount = 0;
@@ -316,10 +316,14 @@ namespace Eagle
 				drawData.SkinnedVertexOffset = instanceKey.SkinnedVertexOffset;
 				drawData.MeshAABB = instanceKey.Mesh->GetAABB();
 
+				const auto& lods = instanceKey.Mesh->GetLODs();
+				drawData.LODsCount = instanceKey.Mesh->GetLODsCount();
+				for (size_t lod = 0; lod < lods.size(); ++lod)
+					drawData.LODErrors[lod] = lods[lod].Error;
+
 				MeshDrawData::MaterialData matData{};
+				matData.Indices = instanceKey.Indices;
 				matData.InstanceCount = instanceCount;
-				matData.FirstIndex = instanceKey.Indices.FirstIndex;
-				matData.IndexCount = instanceKey.Indices.IndicesCount;
 				matData.FirstInstance = currentOffset;
 
 				insertionIndices = Utils::AddDrawData(*drawList, drawData, instanceKey.BlendMode, matData, bNewMatSlot, instanceKey.bDoubleSided, insertionIndices);
@@ -352,7 +356,8 @@ namespace Eagle
 				meshKey.VerticesOffset = vertexOffset;
 
 				currentVertexSize += verticesCount * sizeof(VertexType);
-				currentIndexSize += mesh->GetTotalIndicesCount() * sizeof(Index);
+				for (const MeshLOD& lod : mesh->GetLODs())
+					currentIndexSize += lod.GetIndicesCount() * sizeof(Index);
 				meshesCount += instances.size() * materialsCount;
 				vertexOffset += verticesCount;
 			}
@@ -394,17 +399,23 @@ namespace Eagle
 				else
 					buffers.Vertices.insert(buffers.Vertices.end(), meshVertices.begin(), meshVertices.end());
 
-				meshKey.PerMaterialIndices.resize(materialsCount);
-				for (uint32_t i = 0; i < materialsCount; ++i)
+				// All LODs reference the same vertices, they only differ by indices
+				const auto& lods = mesh->GetLODs();
+				EG_CORE_ASSERT(lods.size() <= MeshLOD::MaxCount);
+				meshKey.PerMaterialIndices.assign(materialsCount, MeshLODsIndicesData{});
+				for (size_t lod = 0; lod < lods.size(); ++lod)
 				{
-					const auto& meshIndices = mesh->GetIndices(i);
-					const uint32_t indicesCount = (uint32_t)meshIndices.size();
-					buffers.Indices.insert(buffers.Indices.end(), meshIndices.begin(), meshIndices.end());
+					for (uint32_t i = 0; i < materialsCount; ++i)
+					{
+						const auto& lodIndices = lods[lod].IndicesPerMaterial[i];
+						const uint32_t indicesCount = (uint32_t)lodIndices.size();
+						buffers.Indices.insert(buffers.Indices.end(), lodIndices.begin(), lodIndices.end());
 
-					auto& indicesData = meshKey.PerMaterialIndices[i];
-					indicesData.IndicesCount = indicesCount;
-					indicesData.FirstIndex = firstIndex;
-					firstIndex += indicesCount;
+						auto& indicesData = meshKey.PerMaterialIndices[i][lod];
+						indicesData.IndicesCount = indicesCount;
+						indicesData.FirstIndex = firstIndex;
+						firstIndex += indicesCount;
+					}
 				}
 			}
 

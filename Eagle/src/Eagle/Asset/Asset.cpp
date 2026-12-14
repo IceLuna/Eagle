@@ -762,6 +762,22 @@ namespace Eagle
 		}
 	}
 
+	void AssetStaticMesh::SetMesh(const Ref<StaticMesh>& mesh)
+	{
+		EG_CORE_ASSERT(mesh);
+		if (!mesh || mesh == m_Mesh)
+			return;
+
+		m_Mesh->RemoveOnMaterialPropertyModifiedCallback(m_GUID);
+		m_Mesh = mesh;
+		AddOnMaterialPropertyModifiedCallback();
+
+		// The cooked collision of the previous mesh might not be valid if mesh data has changed
+		PhysXCookingFactory::DeleteCached(Cast<AssetBaseMesh>(shared_from_this()));
+		if (auto& scene = Scene::GetCurrentScene())
+			scene->SetStaticMeshesDirty(true);
+	}
+
 	void AssetStaticMesh::AddOnMaterialPropertyModifiedCallback()
 	{
 		m_Mesh->AddOnMaterialPropertyModifiedCallback(m_GUID, [this]()
@@ -803,6 +819,22 @@ namespace Eagle
 	void AssetSkeletalMesh::SetSettings(const Settings& settings)
 	{
 		m_Mesh->SetSettings(settings);
+	}
+
+	void AssetSkeletalMesh::SetMesh(const Ref<SkeletalMesh>& mesh)
+	{
+		EG_CORE_ASSERT(mesh);
+		if (!mesh || mesh == m_Mesh)
+			return;
+
+		m_Mesh->RemoveOnMaterialPropertyModifiedCallback(m_GUID);
+		m_Mesh = mesh;
+		AddOnMaterialPropertyModifiedCallback();
+
+		// The cooked collision of the previous mesh might not be valid if mesh data has changed
+		PhysXCookingFactory::DeleteCached(Cast<AssetBaseMesh>(shared_from_this()));
+		if (auto& scene = Scene::GetCurrentScene())
+			scene->SetSkeletalMeshesDirty(true);
 	}
 
 	void AssetSkeletalMesh::AddOnMaterialPropertyModifiedCallback()

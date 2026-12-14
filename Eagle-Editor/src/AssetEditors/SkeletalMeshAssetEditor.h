@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetEditor.h"
+#include "MeshProcessingEditor.h"
 #include "../Undo/AssetUndo.h"
 
 #include "Eagle/Core/Entity.h"
@@ -73,6 +74,7 @@ namespace Eagle
 		Ref<AssetSkeletalMesh> m_Asset;
 		AssetEditTracker<AssetSkeletalMesh, AssetSkeletalMesh::Settings> m_EditTracker;
 		EditTracker<SkeletalMeshAssetEditor*, RagdollGenerationSettings> m_RagdollSettingsTracker;
+		MeshProcessingEditor<AssetSkeletalMesh> m_ProcessingEditor;
 		Ref<AssetAnimation> m_PreviewAnimation;
 
 		std::string m_SelectedBoneName;

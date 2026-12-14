@@ -10,6 +10,8 @@ namespace Eagle
 	class Image;
 	class Buffer;
 	class ParticleSystemComponent;
+	class AssetStaticMesh;
+	class AssetSkeletalMesh;
 
 	class ParticleSystemTask : public RendererTask
 	{
@@ -207,10 +209,10 @@ namespace Eagle
 		std::vector<Index> m_StaticMeshIndices;
 		Ref<Buffer> m_StaticMeshVertexBuffer;
 		Ref<Buffer> m_StaticMeshIndexBuffer;
-		ankerl::unordered_dense::map<Ref<StaticMesh>, MeshEmitterData> m_StaticMeshDataMapping; // To avoid duplicating meshes in the memory
+		ankerl::unordered_dense::map<Ref<AssetStaticMesh>, MeshEmitterData> m_StaticMeshDataMapping; // To avoid duplicating meshes in the memory
 		bool bRebuildStaticMeshData = false;
 
-		ankerl::unordered_dense::map<Ref<SkeletalMesh>, MeshEmitterData> m_SkeletalMeshDataMapping; // To avoid duplicating meshes in the memory
+		ankerl::unordered_dense::map<Ref<AssetSkeletalMesh>, MeshEmitterData> m_SkeletalMeshDataMapping; // To avoid duplicating meshes in the memory
 		ankerl::unordered_dense::set<GUID> m_ChangedSystemsTemp; // To avoid every frame allocations
 		std::vector<ParticleSkeletalMeshVertex> m_SkeletalMeshVertices;
 		std::vector<Index> m_SkeletalMeshIndices;

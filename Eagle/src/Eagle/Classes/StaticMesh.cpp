@@ -46,14 +46,19 @@ namespace Eagle
 
 	Ref<StaticMesh> StaticMesh::Create(const std::vector<Vertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const AABB& aabb)
 	{
+		return Create(vertices, std::vector<MeshLOD>{ MeshLOD{ indicesPerMaterial } }, aabb, MeshProcessingSettings::None());
+	}
+
+	Ref<StaticMesh> StaticMesh::Create(const std::vector<Vertex>& vertices, std::vector<MeshLOD>&& lods, const AABB& aabb, const MeshProcessingSettings& processingSettings)
+	{
 		class LocalStaticMesh : public StaticMesh
 		{
 		public:
-			LocalStaticMesh(const std::vector<Vertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const AABB& aabb)
-				: StaticMesh(vertices, indicesPerMaterial, aabb) {}
+			LocalStaticMesh(const std::vector<Vertex>& vertices, std::vector<MeshLOD>&& lods, const AABB& aabb, const MeshProcessingSettings& processingSettings)
+				: StaticMesh(vertices, std::move(lods), aabb, processingSettings) {}
 		};
 
-		return MakeRef<LocalStaticMesh>(vertices, indicesPerMaterial, aabb);
+		return MakeRef<LocalStaticMesh>(vertices, std::move(lods), aabb, processingSettings);
 	}
 
 	Ref<StaticMesh> StaticMesh::Create(const Ref<StaticMesh>& other)
@@ -66,6 +71,18 @@ namespace Eagle
 		};
 
 		return MakeRef<LocalStaticMesh>(*other.get());
+	}
+
+	Ref<StaticMesh> StaticMesh::Create(const Ref<StaticMesh>& other, std::vector<Vertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+	{
+		class LocalStaticMesh : public StaticMesh
+		{
+		public:
+			LocalStaticMesh(const Ref<StaticMesh>& other, std::vector<Vertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings)
+				: StaticMesh(*other.get(), std::move(vertices), std::move(lods), processingSettings) { }
+		};
+
+		return MakeRef<LocalStaticMesh>(other, std::move(vertices), std::move(lods), processingSettings);
 	}
 	
 	void StaticMesh::OnMaterialPropertyModified()

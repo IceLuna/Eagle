@@ -464,6 +464,25 @@ namespace Eagle
 		sceneRenderer->SetOptions(options);
 	}
 
+	float Script::Eagle_Renderer_GetLODDistanceScale()
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		const auto& options = sceneRenderer->GetOptions();
+
+		return options.LODDistanceScale;
+	}
+
+	void Script::Eagle_Renderer_SetLODDistanceScale(float value)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+
+		options.LODDistanceScale = glm::max(value, 0.f);
+		sceneRenderer->SetOptions(options);
+	}
+
 	AmbientOcclusion Script::Eagle_Renderer_GetAO()
 	{
 		const auto& scene = Scene::GetCurrentScene();

@@ -35,6 +35,8 @@ namespace Eagle
 	static const char* s_SkyboxEnableHelpMsg = "Affects Sky and IBL";
 	static const char* s_TransparencyLayersHelpMsg = "More layers - better quality. But be careful when increasing this value since it requires a lot of memory. "
 		"Memory consumption: `width * height * layers * 12` bytes";
+	static const char* s_LODDistanceScaleHelpMsg = "Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster). "
+		"0 - the less detailed LODs are always used. Doesn't affect `Force LOD`";
 	static const char* s_PhysicsDebugTypeHelpMsg = "When `Live` is selected, the data will be sent directly to PhysX Visual Debugger at runtime. Otherwise, it'll be saved to a file which can be opened later. "
 		"The file is saved into `Saved` folder inside your project";
 	static const char* s_VisualizeTilesHelpMsg = "Visualize which pixels are affected by lights. No color or green indicates low number of lights (low shading complexity). The more red, the higher the number (higher shading complexity)";
@@ -1319,6 +1321,10 @@ namespace Eagle
 			if (UI::Property("Visualize Light Tiles", options.bVisualizeLightTiles, s_VisualizeTilesHelpMsg))
 				sceneRenderer->SetOptions(options);
 
+			int forcedLOD = sceneRenderer->GetForcedLOD();
+			if (UI::PropertySlider("Force LOD", forcedLOD, -1, int(MeshLOD::MaxCount) - 1, "Forces meshes to be rendered using this LOD (or their last one, if they have less LODs). -1 - LODs are selected based on their size on the screen"))
+				sceneRenderer->SetForcedLOD(forcedLOD);
+
 			ImGui::EndMenu();
 		}
 
@@ -1725,6 +1731,13 @@ namespace Eagle
 		{
 			bSettingsChanged = true;
 			EG_CORE_TRACE("Changed Geometric Specular Anti-aliasing to: {}", options.bGeometricSpecularAA);
+		}
+
+		if (UI::PropertyDrag("LOD Distance Scale", options.LODDistanceScale, 0.05f, 0.f, 0.f, s_LODDistanceScaleHelpMsg))
+		{
+			options.LODDistanceScale = glm::max(options.LODDistanceScale, 0.f);
+			bSettingsChanged = true;
+			EG_CORE_TRACE("Changed LOD Distance Scale to: {}", options.LODDistanceScale);
 		}
 
 		UI::EndPropertyGrid();

@@ -11,6 +11,7 @@ namespace Eagle
 	StaticMeshAssetEditor::StaticMeshAssetEditor(const Ref<AssetStaticMesh>& asset)
 		: AssetEditor(true), m_Asset(asset)
 		, m_EditTracker(&DescribeState)
+		, m_ProcessingEditor(asset, m_UndoHistory, [this]() { GetCurrentScene()->SetStaticMeshesDirty(true); })
 	{
 		const auto& scene = GetCurrentScene();
 
@@ -79,6 +80,8 @@ namespace Eagle
 			UI::PopTreeNode();
 		}
 
+		bChanged |= m_ProcessingEditor.Draw(GetCurrentScene());
+
 		ImGui::Separator();
 		if (UI::PushTreeNode("Metadata"))
 		{
@@ -114,6 +117,7 @@ namespace Eagle
 
 		ImGui::End();
 		m_EditTracker.EndFrame();
+		m_ProcessingEditor.EndFrame();
 
 		DrawViewport(false);
 	}

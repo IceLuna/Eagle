@@ -750,6 +750,8 @@ namespace Eagle::Script
 	void Eagle_Renderer_SetAAMethod(AAMethod value);
 	bool Eagle_Renderer_IsGeometricSpecularAAEnabled();
 	void Eagle_Renderer_SetGeometicSpecularAAEnabled(bool bEnabled);
+	float Eagle_Renderer_GetLODDistanceScale();
+	void Eagle_Renderer_SetLODDistanceScale(float value);
 	void Eagle_Renderer_GetSkySettings(glm::vec3* sunPos, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus);
 	void Eagle_Renderer_SetSkySettings(const glm::vec3* sunPos, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds);
 	void Eagle_Renderer_SetUseSkyAsBackground(bool value);

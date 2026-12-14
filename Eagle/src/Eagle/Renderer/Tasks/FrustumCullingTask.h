@@ -32,10 +32,11 @@ namespace Eagle
 		glm::vec3 MinAABB = glm::vec3(0);
 		uint32_t VertexOffset = 0;
 		glm::vec3 MaxAABB = glm::vec3(0);
-		uint32_t Padding0;
+		uint32_t LODsCount = 1;
 	};
 
 	// Matches `MaterialData` in `frustum_culling/utils.h`
+	// Each LOD of a material has its own entry. The entries of the LODs of a material are next to each other, starting with LOD0
 	struct CullingMaterialData
 	{
 		uint32_t FirstIndex = 0;
@@ -43,6 +44,8 @@ namespace Eagle
 		uint32_t FirstInstance = 0;
 		uint32_t MeshIndex = 0; // Index of its mesh in `MeshDatas`
 		uint32_t FirstItem = 0;
+		uint32_t FirstCulledInstance = 0; // Where the visible instances that use this LOD are written to
+		float LODError = 0.f;
 	};
 
 	struct SkeletalPushData
@@ -86,6 +89,9 @@ namespace Eagle
 		} SingleSided, DoubleSided;
 
 		Ref<Buffer> InstanceBuffer;
+
+		// Each LOD of a material has its own region of instances
+		uint32_t NumCulledInstances = 0;
 
 		// Instances of shadow casters culled for each view. Draw calls of `ShadowResult` already point at their view's region.
 		// Note: for point lights, an instance is stored once per cube face it's visible in, and its object ID is replaced with the face index

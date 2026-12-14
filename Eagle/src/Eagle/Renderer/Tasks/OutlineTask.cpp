@@ -74,8 +74,8 @@ namespace Eagle
 							continue;
 
 						auto& draw = out.emplace_back();
-						draw.IndexCount = matData.IndexCount;
-						draw.FirstIndex = matData.FirstIndex;
+						draw.IndexCount = matData.Indices[0].IndicesCount; // LOD0
+						draw.FirstIndex = matData.Indices[0].FirstIndex;
 						draw.VertexOffset = bSkeletal ? (mesh.SkinnedVertexOffset + mesh.VerticesCount * i) : mesh.VertexOffset;
 						draw.InstanceIndex = instanceIndex;
 						draw.StyleID = styleID;

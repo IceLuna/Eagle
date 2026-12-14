@@ -9,7 +9,7 @@ struct MeshData
 	vec3 MinAABB;
 	uint VertexOffset;
 	vec3 MaxAABB;
-	uint Padding0;
+	uint LODsCount;
 };
 
 // Matches `CullingMaterialData` in `FrustumCullingTask.h`
@@ -20,6 +20,8 @@ struct MaterialData
 	uint FirstInstance;
 	uint MeshIndex;
 	uint FirstItem; // Instances of all materials are numbered one after another (items). Index of the first instance of this material in that numbering
+	uint FirstCulledInstance; // Where the visible instances that use this LOD are written to
+	float LODError; // The deviation of this LOD from LOD0 in the units of the mesh
 };
 
 #endif

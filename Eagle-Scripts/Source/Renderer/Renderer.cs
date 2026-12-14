@@ -969,6 +969,14 @@ namespace Eagle
             get { return IsGeometricSpecularAAEnabled_Native(); }
         }
 
+        // Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster).
+        // 0 - the less detailed LODs are always used
+        public static float LODDistanceScale
+        {
+            set { SetLODDistanceScale_Native(value); }
+            get { return GetLODDistanceScale_Native(); }
+        }
+
         public static bool bVSync
         {
             set { SetVSyncEnabled_Native(value); }
@@ -1155,6 +1163,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetGeometricSpecularAAEnabled_Native(bool value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern float GetLODDistanceScale_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetLODDistanceScale_Native(float value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern AmbientOcclusion GetAO_Native();

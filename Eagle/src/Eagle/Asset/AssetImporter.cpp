@@ -811,6 +811,15 @@ namespace Eagle
 				meshOutputFilename = Utils::GetUniqueAssetFilepath(saveTo, baseName);
 			}
 
+			SetImportDetail("Optimizing " + Utils::AsString(meshOutputFilename.filename()));
+			if (Ref<StaticMesh> processedMesh = MeshProcessing::Process(importedMeshData.Mesh, settings.MeshSettings.Processing))
+				importedMeshData.Mesh = std::move(processedMesh);
+			else
+				EG_CORE_WARN("Failed to optimize a mesh. It's imported without optimizations: {}", meshOutputFilename);
+
+			if (AsyncTaskContext::IsCurrentCancelRequested())
+				return {};
+
 			SetImportDetail("Writing " + Utils::AsString(meshOutputFilename.filename()));
 			auto data = Serializer::SerializeAssetStaticMeshFromMesh(importedMeshData.Mesh, GUID{}, pathToRaw,
 				settings.MeshSettings.bCombineMeshes, importedMeshData.Name, uint32_t(i), settings.MeshSettings.bResetLocation);
@@ -876,6 +885,15 @@ namespace Eagle
 					: Utils::AsString(outputFilename.stem()) + "_" + std::to_string(i);
 				meshOutputFilename = Utils::GetUniqueAssetFilepath(saveTo, baseName);
 			}
+
+			SetImportDetail("Optimizing " + Utils::AsString(meshOutputFilename.filename()));
+			if (Ref<SkeletalMesh> processedMesh = MeshProcessing::Process(importedMeshData.Mesh, settings.MeshSettings.Processing))
+				importedMeshData.Mesh = std::move(processedMesh);
+			else
+				EG_CORE_WARN("Failed to optimize a mesh. It's imported without optimizations: {}", meshOutputFilename);
+
+			if (AsyncTaskContext::IsCurrentCancelRequested())
+				return {};
 
 			SetImportDetail("Writing " + Utils::AsString(meshOutputFilename.filename()));
 			auto data = Serializer::SerializeAssetSkeletalMeshFromMesh(importedMeshData.Mesh, GUID{}, pathToRaw,

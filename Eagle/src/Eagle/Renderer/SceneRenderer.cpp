@@ -751,6 +751,15 @@ namespace Eagle
 		});
 	}
 
+	void SceneRenderer::SetForcedLOD(int32_t lod)
+	{
+		m_ForcedLOD = glm::max(lod, -1);
+		RenderManager::Submit([renderer = shared_from_this(), lod = m_ForcedLOD](const Ref<CommandBuffer>&)
+		{
+			renderer->m_ForcedLOD_RT = lod;
+		});
+	}
+
 	void SceneRenderer::InitWithOptions()
 	{
 		auto& options = m_Options_RT;

@@ -12,6 +12,7 @@
 #include "Eagle/Renderer/VidWrappers/Texture.h"
 #include "Eagle/Script/ScriptEngine.h"
 #include "Eagle/Utils/AssimpImporter.h"
+#include "Eagle/Utils/MeshProcessing.h"
 #include "Eagle/Utils/SerializerUtils.h"
 
 #include <stb_image.h>
@@ -579,6 +580,155 @@ namespace Eagle
 		return asset;
 	}
 
+	// @verticesCount. Used to validate decoded indices
+	template<typename T>
+	static bool ReadMeshData(const DataBuffer& data, const YAML::Node& countNode, size_t size, size_t offset, bool bEncoded, size_t verticesCount, std::vector<T>* outData)
+	{
+		outData->clear();
+		if (!countNode)
+			return false;
+
+		const size_t count = countNode.as<size_t>();
+		if (count == 0)
+			return true;
+
+		if (!bEncoded)
+			return Utils::ReadCompressedBinary(data, size, offset, outData) && outData->size() == count;
+
+		ScopedDataBuffer encoded;
+		if (!Utils::ReadCompressedBinary(data, size, offset, &encoded))
+			return false;
+
+		if constexpr (std::is_same_v<T, Index>)
+		{
+			return MeshProcessing::DecodeIndices(encoded.GetDataBuffer(), count, verticesCount, outData);
+		}
+		else
+		{
+			outData->resize(count);
+			if (!MeshProcessing::DecodeVertices(encoded.GetDataBuffer(), outData->data(), count, sizeof(T)))
+			{
+				outData->clear();
+				return false;
+			}
+			return true;
+		}
+	}
+
+	template<typename VertexType>
+	static bool DeserializeMeshGeometry(const DataBuffer& data, const YAML::Node& dataNode, const Path& pathToAsset,
+		std::vector<VertexType>* outVertices, std::vector<MeshLOD>* outLODs)
+	{
+		if (!dataNode)
+		{
+			EG_CORE_ERROR("Failed to deserialize a mesh. Its geometry is missing: {}", pathToAsset);
+			return false;
+		}
+
+		const auto encodedNode = dataNode["Encoded"];
+		const bool bEncoded = encodedNode ? encodedNode.as<bool>() : false;
+
+		// Vertices
+		{
+			const size_t verticesSize = dataNode["VerticesSize"].as<size_t>();
+			const size_t verticesOffset = dataNode["VerticesOffset"].as<size_t>();
+			if (!ReadMeshData(data, dataNode["VerticesCount"], verticesSize, verticesOffset, bEncoded, 0, outVertices))
+			{
+				EG_CORE_ERROR("Failed to deserialize a mesh. Vertex data is corrupted: {}", pathToAsset);
+				return false;
+			}
+		}
+
+		auto readIndicesPerMaterial = [&](const YAML::Node& indicesPerMaterialNode, std::vector<std::vector<Index>>* outIndices)
+		{
+			for (const auto& node : indicesPerMaterialNode)
+			{
+				const size_t indicesSize = node["IndicesSize"].as<size_t>();
+				const size_t indicesOffset = node["IndicesOffset"].as<size_t>();
+
+				auto& indices = outIndices->emplace_back();
+				if (!ReadMeshData(data, node["IndicesCount"], indicesSize, indicesOffset, bEncoded, outVertices->size(), &indices))
+				{
+					EG_CORE_ERROR("Failed to deserialize a mesh. Index data is corrupted: {}", pathToAsset);
+					return false;
+				}
+			}
+			return true;
+		};
+
+		const auto lodsNode = dataNode["LODs"];
+		const size_t lodsCount = lodsNode ? lodsNode.size() : 0;
+		if (lodsCount == 0 || lodsCount > MeshLOD::MaxCount)
+		{
+			EG_CORE_ERROR("Failed to deserialize a mesh. Invalid number of LODs ({}). It must be from 1 to {}: {}", lodsCount, MeshLOD::MaxCount, pathToAsset);
+			return false;
+		}
+
+		outLODs->reserve(lodsCount);
+		for (const auto& lodNode : lodsNode)
+		{
+			MeshLOD& lod = outLODs->emplace_back();
+			lod.Error = lodNode["Error"].as<float>();
+			if (!readIndicesPerMaterial(lodNode["IndicesPerMaterial"], &lod.IndicesPerMaterial))
+				return false;
+		}
+
+		if (!MeshLOD::AreValid(*outLODs))
+		{
+			EG_CORE_ERROR("Failed to deserialize a mesh. Its LODs have different numbers of material slots: {}", pathToAsset);
+			return false;
+		}
+
+		return true;
+	}
+
+	static bool DeserializeMeshProcessingSettings(const YAML::Node& baseNode, const Path& pathToAsset, MeshProcessingSettings* outSettings)
+	{
+		auto processingNode = baseNode["Processing"];
+		if (!processingNode)
+		{
+			EG_CORE_ERROR("Failed to deserialize a mesh. Its processing settings are missing: {}", pathToAsset);
+			return false;
+		}
+
+		MeshProcessingSettings settings;
+		if (auto node = processingNode["FilterTriangles"])
+			settings.bFilterTriangles = node.as<bool>();
+		if (auto node = processingNode["OptimizeVertexCache"])
+			settings.bOptimizeVertexCache = node.as<bool>();
+		if (auto node = processingNode["OptimizeOverdraw"])
+			settings.bOptimizeOverdraw = node.as<bool>();
+		if (auto node = processingNode["OverdrawThreshold"])
+			settings.OverdrawThreshold = node.as<float>();
+		if (auto node = processingNode["OptimizeVertexFetch"])
+			settings.bOptimizeVertexFetch = node.as<bool>();
+		if (auto node = processingNode["LODCount"])
+			settings.LODCount = node.as<uint32_t>();
+		if (auto node = processingNode["LODTriangleRatio"])
+			settings.LODTriangleRatio = node.as<float>();
+		if (auto node = processingNode["LODMaxError"])
+			settings.LODMaxError = node.as<float>();
+		if (auto node = processingNode["LODNormalWeight"])
+			settings.LODNormalWeight = node.as<float>();
+		if (auto node = processingNode["LODLockBorders"])
+			settings.bLODLockBorders = node.as<bool>();
+		if (auto node = processingNode["LODPrune"])
+			settings.bLODPrune = node.as<bool>();
+
+		*outSettings = settings.GetValidated();
+		return true;
+	}
+
+	template<typename MeshType>
+	static Ref<MeshType> ProcessReloadedMesh(const Ref<MeshType>& mesh, const MeshProcessingSettings& settings, const Path& pathToRaw)
+	{
+		if (Ref<MeshType> processed = MeshProcessing::Process(mesh, settings))
+			return processed;
+
+		EG_CORE_WARN("Failed to process a reloaded mesh. It's used without processing: {}", pathToRaw);
+		return mesh;
+	}
+
 	Ref<AssetStaticMesh> Serializer::DeserializeAssetStaticMesh(const DataBuffer& data, const Path& pathToAsset, bool bReloadRaw)
 	{
 		YAML::Node baseNode;
@@ -622,6 +772,10 @@ namespace Eagle
 		if (auto node = baseNode["ResetLocation"])
 			bResetLocation = node.as<bool>();
 
+		MeshProcessingSettings processingSettings;
+		if (!DeserializeMeshProcessingSettings(baseNode, pathToAsset, &processingSettings))
+			return {};
+
 		if (bReloadRaw)
 		{
 			std::vector<Utils::StaticMeshImportData> importedMeshes = Utils::ImportStaticMesh(pathToRaw, bCombinedMesh, bResetLocation);
@@ -659,7 +813,7 @@ namespace Eagle
 				}
 			}
 
-			Ref<AssetStaticMesh> asset = MakeRef<LocalAssetMesh>(pathToAsset, pathToRaw, guid, bAlwaysIncludeInGameBuilds, match->Mesh);
+			Ref<AssetStaticMesh> asset = MakeRef<LocalAssetMesh>(pathToAsset, pathToRaw, guid, bAlwaysIncludeInGameBuilds, ProcessReloadedMesh(match->Mesh, processingSettings, pathToRaw));
 			asset->SetSourceMeshData(bCombinedMesh, sourceMeshName, sourceMeshIndex, bResetLocation);
 			return asset;
 		}
@@ -674,40 +828,11 @@ namespace Eagle
 		auto materialsNode = baseNode["Materials"];
 
 		std::vector<Vertex> vertices;
-		std::vector<std::vector<Index>> indicesPerMaterial;
+		std::vector<MeshLOD> lods;
+		if (!DeserializeMeshGeometry(data, baseNode["Data"], pathToAsset, &vertices, &lods))
+			return {};
 
-		if (auto baseDataNode = baseNode["Data"])
-		{
-			// Vertices
-			{
-				const size_t verticesSize = baseDataNode["VerticesSize"].as<size_t>();
-				const size_t verticesOffset = baseDataNode["VerticesOffset"].as<size_t>();
-				if (!Utils::ReadCompressedBinary(data, verticesSize, verticesOffset, &vertices))
-				{
-					EG_CORE_ERROR("Failed to deserialize a mesh. Vertex data is corrupted: {}", pathToAsset);
-					return {};
-				}
-			}
-
-			// Indices
-			{
-				auto indicesPerMaterialNode = baseDataNode["IndicesPerMaterial"];
-				for (const auto& node : indicesPerMaterialNode)
-				{
-					const size_t indicesSize = node["IndicesSize"].as<size_t>();
-					const size_t indicesOffset = node["IndicesOffset"].as<size_t>();
-
-					auto& indices = indicesPerMaterial.emplace_back();
-					if (!Utils::ReadCompressedBinary(data, indicesSize, indicesOffset, &indices))
-					{
-						EG_CORE_ERROR("Failed to deserialize a mesh. Index data is corrupted: {}", pathToAsset);
-						return {};
-					}
-				}
-			}
-		}
-
-		Ref<StaticMesh> staticMesh = StaticMesh::Create(vertices, indicesPerMaterial, aabb);
+		Ref<StaticMesh> staticMesh = StaticMesh::Create(vertices, std::move(lods), aabb, processingSettings);
 		if (materialsNode)
 			for (const auto& matNode : materialsNode)
 				staticMesh->SetMaterialAsset(matNode["Index"].as<uint32_t>(), GetAsset<AssetMaterial>(matNode["Material"]));
@@ -760,6 +885,10 @@ namespace Eagle
 		if (auto node = baseNode["ResetLocation"])
 			bResetLocation = node.as<bool>();
 
+		MeshProcessingSettings processingSettings;
+		if (!DeserializeMeshProcessingSettings(baseNode, pathToAsset, &processingSettings))
+			return {};
+
 		if (bReloadRaw)
 		{
 			std::vector<Utils::SkeletalMeshImportData> importedMeshes = Utils::ImportSkeletalMesh(pathToRaw, bCombinedMesh, bResetLocation);
@@ -794,7 +923,7 @@ namespace Eagle
 				}
 			}
 
-			Ref<AssetSkeletalMesh> asset = MakeRef<LocalAssetMesh>(pathToAsset, pathToRaw, guid, bAlwaysIncludeInGameBuilds, match->Mesh);
+			Ref<AssetSkeletalMesh> asset = MakeRef<LocalAssetMesh>(pathToAsset, pathToRaw, guid, bAlwaysIncludeInGameBuilds, ProcessReloadedMesh(match->Mesh, processingSettings, pathToRaw));
 			asset->SetSourceMeshData(bCombinedMesh, sourceMeshName, sourceMeshIndex, bResetLocation);
 			return asset;
 		}
@@ -879,41 +1008,12 @@ namespace Eagle
 		}
 
 		std::vector<SkeletalVertex> vertices;
-		std::vector<std::vector<Index>> indicesPerMaterial;
+		std::vector<MeshLOD> lods;
+		if (!DeserializeMeshGeometry(data, baseNode["Data"], pathToAsset, &vertices, &lods))
+			return {};
 
-		if (auto baseDataNode = baseNode["Data"])
-		{
-			// Vertices
-			{
-				const size_t verticesSize = baseDataNode["VerticesSize"].as<size_t>();
-				const size_t verticesOffset = baseDataNode["VerticesOffset"].as<size_t>();
-				if (!Utils::ReadCompressedBinary(data, verticesSize, verticesOffset, &vertices))
-				{
-					EG_CORE_ERROR("Failed to deserialize a mesh. Vertex data is corrupted: {}", pathToAsset);
-					return {};
-				}
-			}
-
-			// Indices
-			{
-				auto indicesPerMaterialNode = baseDataNode["IndicesPerMaterial"];
-				for (const auto& node : indicesPerMaterialNode)
-				{
-					const size_t indicesSize = node["IndicesSize"].as<size_t>();
-					const size_t indicesOffset = node["IndicesOffset"].as<size_t>();
-
-					auto& indices = indicesPerMaterial.emplace_back();
-					if (!Utils::ReadCompressedBinary(data, indicesSize, indicesOffset, &indices))
-					{
-						EG_CORE_ERROR("Failed to deserialize a mesh. Index data is corrupted: {}", pathToAsset);
-						return {};
-					}
-				}
-			}
-		}
-
-		Ref<SkeletalMesh> skeletalMesh = SkeletalMesh::Create(vertices, indicesPerMaterial, skeletalInfo, aabb, ragdollPerBoneData,
-			ragdollSettings, collisionDetectionType, collisionGroup, interactingCollisionGroup);
+		Ref<SkeletalMesh> skeletalMesh = SkeletalMesh::Create(vertices, std::move(lods), skeletalInfo, aabb, ragdollPerBoneData,
+			ragdollSettings, collisionDetectionType, collisionGroup, interactingCollisionGroup, processingSettings);
 		if (auto materialsNode = baseNode["Materials"])
 		{
 			for (const auto& matNode : materialsNode)

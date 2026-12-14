@@ -1267,6 +1267,9 @@ namespace Eagle
         float GridCellSize = 0.1f; // Editor Only. World-space size of the smallest grid cell
         uint32_t TransparencyLayers = 2u;
         bool bGeometricSpecularAA = true;
+        // Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster).
+        // 0 - the less detailed LODs are always used
+        float LODDistanceScale = 1.f;
 
         SceneRendererInternalState InternalState; // Internal
 
@@ -1306,6 +1309,7 @@ namespace Eagle
                 GridCellSize == other.GridCellSize &&
                 TransparencyLayers == other.TransparencyLayers &&
                 bGeometricSpecularAA == other.bGeometricSpecularAA &&
+                LODDistanceScale == other.LODDistanceScale &&
                 BloomSettings == other.BloomSettings;
         }
 

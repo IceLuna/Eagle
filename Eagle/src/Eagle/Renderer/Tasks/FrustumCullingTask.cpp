@@ -37,17 +37,39 @@ ShadowCullingView ShadowCullingView::FromPointLight(const glm::vec3& position, f
 
 namespace Eagle
 {
+	// How many pixels an LOD's error can be on the screen
+	static constexpr float s_LODPixelThreshold = 1.f;
+
+	struct LODSelectionData
+	{
+		glm::vec3 CameraPosition = glm::vec3(0);
+		float Scale = 0.f;
+		uint32_t bPerspective = 1;
+		int32_t ForcedLOD = -1;
+	};
+
+	static LODSelectionData GetLODSelectionData(const SceneRenderer& renderer)
+	{
+		// The projected size of an error `e` at a distance `d`: e * 0.5 * viewportHeight * |proj[1][1]| / d. Orthographic projection doesn't depend on `d`
+		LODSelectionData data{};
+		data.CameraPosition = renderer.GetViewPosition();
+		data.Scale = 0.5f * float(renderer.GetViewportSize().y) * glm::abs(renderer.GetProjectionMatrix()[1][1]) * renderer.GetOptions_RT().LODDistanceScale / s_LODPixelThreshold;
+		data.bPerspective = renderer.IsPerspectiveCamera() ? 1u : 0u;
+		data.ForcedLOD = renderer.GetForcedLOD_RT();
+		return data;
+	}
+
 	struct CullContext
 	{
 		const Ref<CommandBuffer>& Cmd;
 		const Ref<PipelineCompute>& Pipeline;
 		const Ref<PipelineCompute>& BuildDrawCallsPipeline;
 		const CullingFrustumData& Frustum; // Camera frustum. Not used when culling shadow casters
+		LODSelectionData LOD;
 		RenderStats& Stats;
 
 		const Ref<Buffer>& Transforms;
 		const Ref<Buffer>& SourceInstances;
-		uint32_t NumSourceInstances;
 		const Ref<Buffer>& SkinnedAABBs; // Only used for skeletal meshes
 		const MeshesDrawLists& DrawLists;
 		bool bSkeletal;
@@ -77,21 +99,38 @@ namespace Eagle
 	{
 		glm::mat4 View = glm::mat4(1);
 		CullingFrustum Frustum;
+		glm::vec3 LODCameraPosition = glm::vec3(0);
+		float LODScale = 0.f;
 		uint32_t NumItems = 0;
 		uint32_t GroupOffset = 0;
 		uint32_t MaxDrawCalls = 0;
+		uint32_t bLODPerspective = 1;
+		int32_t ForcedLOD = -1;
 	};
 	static_assert(sizeof(CameraCullingPushData) <= 128);
 
 	struct ShadowCullingPushData
 	{
+		glm::vec3 LODCameraPosition = glm::vec3(0);
+		float LODScale = 0.f;
 		uint32_t NumItems = 0;
 		uint32_t GroupOffset = 0;
 		uint32_t MaxDrawCalls = 0;
+		uint32_t bLODPerspective = 1;
+		int32_t ForcedLOD = -1;
 		uint32_t InstancesPerView = 0;
 		uint32_t ViewOffset = 0;
 	};
 	static_assert(sizeof(ShadowCullingPushData) <= 128);
+
+	template<typename PushDataType>
+	static void SetLODSelectionData(PushDataType& pushData, const LODSelectionData& lod)
+	{
+		pushData.LODCameraPosition = lod.CameraPosition;
+		pushData.LODScale = lod.Scale;
+		pushData.bLODPerspective = lod.bPerspective;
+		pushData.ForcedLOD = lod.ForcedLOD;
+	}
 
 	struct BuildDrawCallsPushData
 	{
@@ -124,7 +163,8 @@ namespace Eagle
 
 	// @meshes. Meshes that should be used to gather the input data from. The data will be stored on the GPU in the buffers of `data`.
 	// @data. Where to store the gather data
-	static void Prepare(const Ref<CommandBuffer>& cmd, const MeshDrawDataInfo& meshes, bool bSkeletalMeshes, FrustumCulledMeshes::PerSideData::Data& data)
+	// @numCulledInstances. Used to allocate the regions of culled instances. Incremented by the size of the allocated regions
+	static void Prepare(const Ref<CommandBuffer>& cmd, const MeshDrawDataInfo& meshes, bool bSkeletalMeshes, FrustumCulledMeshes::PerSideData::Data& data, uint32_t* numCulledInstances)
 	{
 		data.MeshDatas.clear();
 		data.MeshMaterialData.clear();
@@ -145,19 +185,30 @@ namespace Eagle
 				const uint32_t instanceCount = matRenderData.InstanceCount;
 				if (instanceCount > 0)
 				{
-					CullingMaterialData& material = data.MeshMaterialData.emplace_back();
-					material.FirstIndex = matRenderData.FirstIndex;
-					material.IndexCount = matRenderData.IndexCount;
-					material.FirstInstance = matRenderData.FirstInstance;
-					material.MeshIndex = meshIndex;
-					material.FirstItem = (uint32_t)data.ItemMaterials.size();
-					data.ItemMaterials.insert(data.ItemMaterials.end(), instanceCount, (uint32_t)data.MeshMaterialData.size() - 1u);
-
-					if (bSkeletalMeshes)
+					// Items reference the entry of LOD0. The culling shader selects the LOD
+					const uint32_t lod0Entry = (uint32_t)data.MeshMaterialData.size();
+					const uint32_t firstItem = (uint32_t)data.ItemMaterials.size();
+					for (uint32_t lod = 0; lod < mesh.LODsCount; ++lod)
 					{
-						pushData.InstanceOffset = matRenderData.FirstInstance;
-						data.SkeletalPushDatas.emplace_back(pushData);
+						const MeshIndicesData& indices = matRenderData.Indices[lod];
+
+						CullingMaterialData& material = data.MeshMaterialData.emplace_back();
+						material.FirstIndex = indices.FirstIndex;
+						material.IndexCount = indices.IndicesCount;
+						material.FirstInstance = matRenderData.FirstInstance;
+						material.MeshIndex = meshIndex;
+						material.FirstItem = firstItem;
+						material.FirstCulledInstance = *numCulledInstances;
+						material.LODError = mesh.LODErrors[lod];
+						*numCulledInstances += instanceCount;
+
+						if (bSkeletalMeshes)
+						{
+							pushData.InstanceOffset = matRenderData.FirstInstance;
+							data.SkeletalPushDatas.emplace_back(pushData);
+						}
 					}
+					data.ItemMaterials.insert(data.ItemMaterials.end(), instanceCount, lod0Entry);
 				}
 			}
 
@@ -168,6 +219,7 @@ namespace Eagle
 				meshData.VertexOffset = mesh.VertexOffset;
 				meshData.MinAABB = mesh.MeshAABB.Min;
 				meshData.MaxAABB = mesh.MeshAABB.Max;
+				meshData.LODsCount = mesh.LODsCount;
 			}
 		}
 
@@ -189,10 +241,10 @@ namespace Eagle
 			.Pipeline = pipeline,
 			.BuildDrawCallsPipeline = buildDrawCallsPipeline,
 			.Frustum = renderer.GetCullingFrustumData(),
+			.LOD = GetLODSelectionData(renderer),
 			.Stats = renderer.GetStats(),
 			.Transforms = renderer.GetMeshTransformsBuffer(),
 			.SourceInstances = meshes.InstanceBuffer,
-			.NumSourceInstances = (uint32_t)meshes.InstanceVertices.size(),
 			.SkinnedAABBs = s_NullBuffer,
 			.DrawLists = renderer.GetStaticMeshesDrawData(),
 			.bSkeletal = false,
@@ -210,10 +262,10 @@ namespace Eagle
 			.Pipeline = pipeline,
 			.BuildDrawCallsPipeline = buildDrawCallsPipeline,
 			.Frustum = renderer.GetCullingFrustumData(),
+			.LOD = GetLODSelectionData(renderer),
 			.Stats = renderer.GetStats(),
 			.Transforms = renderer.GetSkeletalMeshTransformsBuffer(),
 			.SourceInstances = meshes.InstanceBuffer,
-			.NumSourceInstances = (uint32_t)meshes.InstanceVertices.size(),
 			.SkinnedAABBs = renderer.GetSkinnedAABBs(),
 			.DrawLists = renderer.GetSkeletalMeshesDrawData(),
 			.bSkeletal = true,
@@ -377,13 +429,6 @@ namespace Eagle
 		const auto& drawData = ctx.DrawLists;
 		FrustumCulledMeshes* output = &ctx.Output;
 
-		HandleInstanceBufferAllocation(output->InstanceBuffer, origInstanceBuffer->GetSize());
-
-		const BufferLayout origIvbLayout = origInstanceBuffer->GetLayout();
-		const BufferLayout ivbLayout = output->InstanceBuffer->GetLayout();
-		cmd->TransitionLayout(origInstanceBuffer, origIvbLayout, BufferLayoutType::StorageBuffer);
-		cmd->TransitionLayout(output->InstanceBuffer, ivbLayout, BufferLayoutType::StorageBuffer);
-
 		const std::pair<const MeshesDrawLists::SideDrawLists*, FrustumCulledMeshes::PerSideData*> sides[] = {
 			{ &drawData.SingleSided, &output->SingleSided },
 			{ &drawData.DoubleSided, &output->DoubleSided },
@@ -392,9 +437,11 @@ namespace Eagle
 		CameraCullingPushData pushData{};
 		pushData.View = ctx.Frustum.View;
 		pushData.Frustum = ctx.Frustum.Frustum;
+		SetLODSelectionData(pushData, ctx.LOD);
 
 		std::array<CullList, s_MaxCullLists> lists;
 		uint32_t numLists = 0;
+		uint32_t numCulledInstances = 0;
 		for (auto [src, dst] : sides)
 		{
 			for (auto blendMode : magic_enum::enum_values<MaterialBlendMode>())
@@ -402,11 +449,20 @@ namespace Eagle
 				const auto& meshes = src->Get(blendMode);
 				auto& datas = dst->BlendModes[uint32_t(blendMode)];
 
-				Prepare(cmd, meshes, ctx.bSkeletal, datas);
+				Prepare(cmd, meshes, ctx.bSkeletal, datas, &numCulledInstances);
 				if (datas.GetNumMeshes() > 0)
 					lists[numLists++] = CullList{ .Data = &datas, .Result = &datas.Result, .MaxDrawCalls = meshes.DrawCallsCount };
 			}
 		}
+		output->NumCulledInstances = numCulledInstances;
+
+		const size_t instanceSize = ctx.bSkeletal ? sizeof(SkeletalPerInstanceData) : sizeof(PerInstanceData);
+		HandleInstanceBufferAllocation(output->InstanceBuffer, size_t(glm::max(numCulledInstances, 1u)) * instanceSize);
+
+		const BufferLayout origIvbLayout = origInstanceBuffer->GetLayout();
+		const BufferLayout ivbLayout = output->InstanceBuffer->GetLayout();
+		cmd->TransitionLayout(origInstanceBuffer, origIvbLayout, BufferLayoutType::StorageBuffer);
+		cmd->TransitionLayout(output->InstanceBuffer, ivbLayout, BufferLayoutType::StorageBuffer);
 
 		Cull_Internal(ctx, { lists.data(), numLists }, CullTarget{ .Instances = output->InstanceBuffer }, pushData);
 
@@ -421,8 +477,8 @@ namespace Eagle
 		const auto& cmd = ctx.Cmd;
 		FrustumCulledMeshes& output = ctx.Output;
 
-		// The region of each view has to be able to hold all source instances
-		const uint32_t instancesPerView = ctx.NumSourceInstances;
+		// The region of each view has to be able to hold the regions of all LODs of all materials
+		const uint32_t instancesPerView = output.NumCulledInstances;
 		if (numViews == 0 || instancesPerView == 0)
 			return;
 
@@ -438,6 +494,7 @@ namespace Eagle
 
 		ShadowCullingPushData pushData{};
 		pushData.InstancesPerView = instancesPerView;
+		SetLODSelectionData(pushData, ctx.LOD);
 
 		std::array<CullList, s_MaxCullLists> lists;
 		uint32_t numLists = 0;

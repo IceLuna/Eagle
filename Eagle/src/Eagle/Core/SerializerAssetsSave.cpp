@@ -10,6 +10,7 @@
 #include "Eagle/Renderer/Material.h"
 #include "Eagle/Utils/Compressor.h"
 #include "Eagle/Utils/AssimpImporter.h"
+#include "Eagle/Utils/MeshProcessing.h"
 #include "Eagle/Utils/SerializerUtils.h"
 
 namespace Eagle
@@ -24,6 +25,20 @@ namespace Eagle
 		bool bPosition = true;
 		bool bSize = true;
 		bool bConnections = true;
+	};
+
+	struct MeshGeometrySaveData
+	{
+		struct Info
+		{
+			ScopedDataBuffer Data;
+			size_t Offset = 0;
+			size_t Count = 0;
+		};
+
+		Info Vertices;
+		std::vector<Info> Indices;
+		bool bEncoded = true; // If false, the data is only compressed
 	};
 
 	static void SerializeAIBehaviorNode(YAML::Emitter& out, const AIBehaviorNode& node)
@@ -478,28 +493,133 @@ namespace Eagle
 			asset->GetFormat(), asset->GetLayerSize(), asset->GetPrefilterSize(), asset->IsCompressed(), asset->IsAlwaysIncludedInGameBuilds());
 	}
 
+	template<typename VertexType>
+	static MeshGeometrySaveData CompressMeshGeometry(const std::vector<VertexType>& vertices, const std::vector<const std::vector<Index>*>& indices, size_t* outTotalSize)
+	{
+		MeshGeometrySaveData result;
+		result.Vertices.Count = vertices.size();
+		result.Indices.resize(indices.size());
+
+		ScopedDataBuffer encodedVertices;
+		std::vector<ScopedDataBuffer> encodedIndices(indices.size());
+		if (!vertices.empty())
+		{
+			encodedVertices = MeshProcessing::EncodeVertices(vertices.data(), vertices.size(), sizeof(VertexType));
+			result.bEncoded = encodedVertices.Size() > 0;
+		}
+		for (size_t i = 0; i < indices.size() && result.bEncoded; ++i)
+		{
+			if (!indices[i]->empty())
+			{
+				encodedIndices[i] = MeshProcessing::EncodeIndices(*indices[i], vertices.size());
+				result.bEncoded = encodedIndices[i].Size() > 0;
+			}
+		}
+		if (!result.bEncoded)
+			EG_CORE_WARN("Failed to encode the geometry of a mesh. It's stored without encoding");
+
+		auto compress = [bEncoded = result.bEncoded, outTotalSize](MeshGeometrySaveData::Info& info, const ScopedDataBuffer& encoded, DataBuffer raw)
+		{
+			if (info.Count > 0)
+				info.Data = Compressor::Compress(bEncoded ? encoded.GetDataBuffer() : raw);
+			info.Offset = Utils::AddSize(info.Data, outTotalSize);
+		};
+
+		compress(result.Vertices, encodedVertices, DataBuffer{ (void*)vertices.data(), vertices.size() * sizeof(VertexType) });
+		for (size_t i = 0; i < indices.size(); ++i)
+		{
+			result.Indices[i].Count = indices[i]->size();
+			compress(result.Indices[i], encodedIndices[i], DataBuffer{ (void*)indices[i]->data(), indices[i]->size() * sizeof(Index) });
+		}
+
+		return result;
+	}
+
+	template<typename MeshType>
+	static MeshGeometrySaveData CompressMeshGeometry(const MeshType& mesh, size_t* outTotalSize)
+	{
+		const uint32_t materialSlots = mesh.GetMaterialSlotsCount();
+		std::vector<const std::vector<Index>*> indices;
+		indices.reserve(size_t(materialSlots) * mesh.GetLODsCount());
+		for (const MeshLOD& lod : mesh.GetLODs())
+		{
+			EG_CORE_ASSERT(lod.IndicesPerMaterial.size() == materialSlots);
+			for (const auto& lodIndices : lod.IndicesPerMaterial)
+				indices.push_back(&lodIndices);
+		}
+
+		return CompressMeshGeometry(mesh.GetVertices(), indices, outTotalSize);
+	}
+
+	template<typename MeshType>
+	static void SerializeMeshGeometry(YAML::Emitter& out, const MeshType& mesh, const MeshGeometrySaveData& data)
+	{
+		const uint32_t materialSlots = mesh.GetMaterialSlotsCount();
+		auto emitIndices = [&out, &data, materialSlots](size_t firstBlob)
+		{
+			out << YAML::Key << "IndicesPerMaterial" << YAML::Value << YAML::BeginSeq;
+			for (uint32_t i = 0; i < materialSlots; ++i)
+			{
+				const auto& info = data.Indices[firstBlob + i];
+				out << YAML::BeginMap;
+				out << YAML::Key << "IndicesCount" << YAML::Value << info.Count;
+				out << YAML::Key << "IndicesSize" << YAML::Value << info.Data.Size();
+				out << YAML::Key << "IndicesOffset" << YAML::Value << info.Offset;
+				out << YAML::EndMap;
+			}
+			out << YAML::EndSeq;
+		};
+
+		out << YAML::Key << "Data" << YAML::Value << YAML::BeginMap;
+		out << YAML::Key << "Encoded" << YAML::Value << data.bEncoded;
+		out << YAML::Key << "VerticesCount" << YAML::Value << data.Vertices.Count;
+		out << YAML::Key << "VerticesSize" << YAML::Value << data.Vertices.Data.Size();
+		out << YAML::Key << "VerticesOffset" << YAML::Value << data.Vertices.Offset;
+
+		const auto& lods = mesh.GetLODs();
+		out << YAML::Key << "LODs" << YAML::Value << YAML::BeginSeq;
+		for (size_t lod = 0; lod < lods.size(); ++lod)
+		{
+			out << YAML::BeginMap;
+			out << YAML::Key << "Error" << YAML::Value << lods[lod].Error;
+			emitIndices(lod * materialSlots);
+			out << YAML::EndMap;
+		}
+		out << YAML::EndSeq;
+
+		out << YAML::EndMap;
+	}
+
+	static void WriteMeshGeometry(ScopedDataBuffer& buffer, const MeshGeometrySaveData& data, size_t* outOffset)
+	{
+		Utils::WriteToBuffer(buffer, data.Vertices.Data, outOffset);
+		for (const auto& info : data.Indices)
+			Utils::WriteToBuffer(buffer, info.Data, outOffset);
+	}
+
+	static void SerializeMeshProcessingSettings(YAML::Emitter& out, const MeshProcessingSettings& settings)
+	{
+		out << YAML::Key << "Processing" << YAML::Value << YAML::BeginMap;
+		out << YAML::Key << "FilterTriangles" << YAML::Value << settings.bFilterTriangles;
+		out << YAML::Key << "OptimizeVertexCache" << YAML::Value << settings.bOptimizeVertexCache;
+		out << YAML::Key << "OptimizeOverdraw" << YAML::Value << settings.bOptimizeOverdraw;
+		out << YAML::Key << "OverdrawThreshold" << YAML::Value << settings.OverdrawThreshold;
+		out << YAML::Key << "OptimizeVertexFetch" << YAML::Value << settings.bOptimizeVertexFetch;
+		out << YAML::Key << "LODCount" << YAML::Value << settings.LODCount;
+		out << YAML::Key << "LODTriangleRatio" << YAML::Value << settings.LODTriangleRatio;
+		out << YAML::Key << "LODMaxError" << YAML::Value << settings.LODMaxError;
+		out << YAML::Key << "LODNormalWeight" << YAML::Value << settings.LODNormalWeight;
+		out << YAML::Key << "LODLockBorders" << YAML::Value << settings.bLODLockBorders;
+		out << YAML::Key << "LODPrune" << YAML::Value << settings.bLODPrune;
+		out << YAML::EndMap;
+	}
+
 	ScopedDataBuffer Serializer::SerializeAssetStaticMeshFromMesh(const Ref<StaticMesh>& mesh, const GUID& guid, const Path& pathToRaw,
 		bool bCombinedMesh, const std::string& sourceMeshName, uint32_t sourceMeshIndex, bool bLocationReset, bool bAlwaysIncludeInGameBuilds)
 	{
 		size_t totalSize = sizeof(AssetHeader);
 
-		DataBuffer verticesBuffer{ (void*)mesh->GetVerticesData(), mesh->GetVerticesCount() * sizeof(Vertex) };
-		ScopedDataBuffer compressedVertices(Compressor::Compress(verticesBuffer));
-
-		const uint32_t materialSlots = mesh->GetMaterialSlotsCount();
-		std::vector<ScopedDataBuffer> compressedIndices(materialSlots);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			DataBuffer indicesBuffer{ (void*)mesh->GetIndicesData(i), mesh->GetIndicesCount(i) * sizeof(Index) };
-			compressedIndices[i] = Compressor::Compress(indicesBuffer);
-		}
-
-		const size_t verticesOffset = Utils::AddSize(compressedVertices, &totalSize);
-		std::vector<size_t> indicesOffsets(materialSlots);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			indicesOffsets[i] = Utils::AddSize(compressedIndices[i], &totalSize);
-		}
+		const MeshGeometrySaveData geometryData = CompressMeshGeometry(*mesh, &totalSize);
 
 		YAML::Emitter out;
 		out << YAML::BeginMap;
@@ -555,22 +675,8 @@ namespace Eagle
 			}
 		}
 
-		out << YAML::Key << "Data" << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "VerticesSize" << YAML::Value << compressedVertices.Size();
-		out << YAML::Key << "VerticesOffset" << YAML::Value << verticesOffset;
-
-		// Indices per material
-		out << YAML::Key << "IndicesPerMaterial" << YAML::Value << YAML::BeginSeq;
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			out << YAML::BeginMap;
-			out << YAML::Key << "IndicesSize" << YAML::Value << compressedIndices[i].Size();
-			out << YAML::Key << "IndicesOffset" << YAML::Value << indicesOffsets[i];
-			out << YAML::EndMap;
-		}
-		out << YAML::EndSeq;
-
-		out << YAML::EndMap;
+		SerializeMeshProcessingSettings(out, mesh->GetProcessingSettings());
+		SerializeMeshGeometry(out, *mesh, geometryData);
 		out << YAML::EndMap;
 
 		const AssetHeader header = Utils::CreateAssetHeader(out, uint16_t(AssetType::StaticMesh), 0, &totalSize);
@@ -578,11 +684,7 @@ namespace Eagle
 
 		size_t offset = 0;
 		Utils::WriteToBuffer(buffer, &header, sizeof(header), &offset);
-		Utils::WriteToBuffer(buffer, compressedVertices, &offset);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			Utils::WriteToBuffer(buffer, compressedIndices[i], &offset);
-		}
+		WriteMeshGeometry(buffer, geometryData, &offset);
 		Utils::WriteYaml(buffer, out, &offset);
 
 		return buffer;
@@ -599,24 +701,8 @@ namespace Eagle
 	{
 		size_t totalSize = sizeof(AssetHeader);
 
-		DataBuffer verticesBuffer{ (void*)mesh->GetVerticesData(), mesh->GetVerticesCount() * sizeof(SkeletalVertex) };
-		ScopedDataBuffer compressedVertices(Compressor::Compress(verticesBuffer));
-
+		const MeshGeometrySaveData geometryData = CompressMeshGeometry(*mesh, &totalSize);
 		const uint32_t materialSlots = mesh->GetMaterialSlotsCount();
-		std::vector<ScopedDataBuffer> compressedIndices(materialSlots);
-		std::vector<size_t> origIndicesDataSizes(materialSlots);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			DataBuffer indicesBuffer{ (void*)mesh->GetIndicesData(i), mesh->GetIndicesCount(i) * sizeof(Index) };
-			compressedIndices[i] = Compressor::Compress(indicesBuffer);
-		}
-
-		const size_t verticesOffset = Utils::AddSize(compressedVertices, &totalSize);
-		std::vector<size_t> indicesOffsets(materialSlots);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			indicesOffsets[i] = Utils::AddSize(compressedIndices[i], &totalSize);
-		}
 
 		YAML::Emitter out;
 		out << YAML::BeginMap;
@@ -713,22 +799,8 @@ namespace Eagle
 			out << YAML::EndSeq;
 		}
 
-		out << YAML::Key << "Data" << YAML::Value << YAML::BeginMap;
-		out << YAML::Key << "VerticesSize" << YAML::Value << compressedVertices.Size();
-		out << YAML::Key << "VerticesOffset" << YAML::Value << verticesOffset;
-
-		// Indices per material
-		out << YAML::Key << "IndicesPerMaterial" << YAML::Value << YAML::BeginSeq;
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			out << YAML::BeginMap;
-			out << YAML::Key << "IndicesSize" << YAML::Value << compressedIndices[i].Size();
-			out << YAML::Key << "IndicesOffset" << YAML::Value << indicesOffsets[i];
-			out << YAML::EndMap;
-		}
-		out << YAML::EndSeq;
-
-		out << YAML::EndMap;
+		SerializeMeshProcessingSettings(out, mesh->GetProcessingSettings());
+		SerializeMeshGeometry(out, *mesh, geometryData);
 		out << YAML::EndMap;
 
 		const AssetHeader header = Utils::CreateAssetHeader(out, uint16_t(AssetType::SkeletalMesh), 0, &totalSize);
@@ -736,11 +808,7 @@ namespace Eagle
 
 		size_t offset = 0;
 		Utils::WriteToBuffer(buffer, &header, sizeof(header), &offset);
-		Utils::WriteToBuffer(buffer, compressedVertices, &offset);
-		for (uint32_t i = 0; i < materialSlots; ++i)
-		{
-			Utils::WriteToBuffer(buffer, compressedIndices[i], &offset);
-		}
+		WriteMeshGeometry(buffer, geometryData, &offset);
 		Utils::WriteYaml(buffer, out, &offset);
 
 		return buffer;

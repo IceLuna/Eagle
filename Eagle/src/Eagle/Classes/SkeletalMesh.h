@@ -5,6 +5,7 @@
 #include "Eagle/Math/AABB.h"
 #include "Eagle/Math/Transform.h"
 #include "Eagle/Physics/PhysicsEngine.h"
+#include "Eagle/Utils/MeshProcessing.h"
 
 #include <vector>
 #include <functional>
@@ -352,22 +353,33 @@ namespace Eagle
 	{
 	protected:
 		SkeletalMesh() = default;
-		SkeletalMesh(const std::vector<SkeletalVertex>& vertices, const std::vector<std::vector<Index>>& indicesPerMaterial, const SkeletalMeshInfo& skeletal, const AABB& aabb,
-			const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings = {}, const RagdollGenerationSettings& ragdollSettings = {},
-			CollisionDetectionType collisionDetection = CollisionDetectionType::Discrete, CollisionGroup collisionGroup = s_DefaultCollisionGroup, CollisionGroup interactingCollisionGroup = s_DefaultInteractingCollisionGroup);
+		SkeletalMesh(const std::vector<SkeletalVertex>& vertices, std::vector<MeshLOD>&& lods, const SkeletalMeshInfo& skeletal, const AABB& aabb,
+			const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
+			CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup, const MeshProcessingSettings& processingSettings);
+
 		SkeletalMesh(const SkeletalMesh& other);
+
+		// Copies `other`, but with the given geometry
+		SkeletalMesh(const SkeletalMesh& other, std::vector<SkeletalVertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings);
 
 		SkeletalMesh(SkeletalMesh&& other) = delete;
 		~SkeletalMesh();
 
 	public:
-		const Index* GetIndicesData(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex].data(); }
-		const std::vector<Index>& GetIndices(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex]; }
-		size_t GetIndicesCount(uint32_t materialIndex) const { return m_IndicesPerMaterial[materialIndex].size(); }
+		// Indices of LOD0
+		const Index* GetIndicesData(uint32_t materialIndex) const { return GetIndices(materialIndex).data(); }
+		const std::vector<Index>& GetIndices(uint32_t materialIndex) const { return m_LODs[0].IndicesPerMaterial[materialIndex]; }
+		size_t GetIndicesCount(uint32_t materialIndex) const { return GetIndices(materialIndex).size(); }
 
 		const SkeletalVertex* GetVerticesData() const { return m_Vertices.data(); }
 		const std::vector<SkeletalVertex>& GetVertices() const { return m_Vertices; }
 		size_t GetVerticesCount() const { return m_Vertices.size(); }
+
+		// Note: they reference the same vertices
+		const std::vector<MeshLOD>& GetLODs() const { return m_LODs; }
+		uint32_t GetLODsCount() const { return (uint32_t)m_LODs.size(); }
+
+		const MeshProcessingSettings& GetProcessingSettings() const { return m_ProcessingSettings; }
 		size_t GetIndicesOffset(uint32_t materialIndex) const
 		{
 			size_t offset = 0;
@@ -375,14 +387,7 @@ namespace Eagle
 				offset += GetIndicesCount(i);
 			return offset;
 		}
-		size_t GetTotalIndicesCount() const
-		{
-			size_t result = 0;
-			for (const auto& indices : m_IndicesPerMaterial)
-				result += indices.size();
-
-			return result;
-		}
+		size_t GetTotalIndicesCount() const { return m_LODs[0].GetIndicesCount(); }
 
 		void SetAABB(const AABB& aabb) { m_AABB = aabb; }
 		const AABB& GetAABB() const { return m_AABB; }
@@ -391,7 +396,7 @@ namespace Eagle
 		SkeletalMeshInfo& GetSkeletalMeshInfo() { return m_Skeletal; }
 
 		// True if vertex & index buffers contain data
-		bool IsValid() const { return m_Vertices.size() && m_IndicesPerMaterial.size(); }
+		bool IsValid() const { return m_Vertices.size() && m_LODs.size() && m_LODs[0].IndicesPerMaterial.size(); }
 		
 		uint32_t GetMaterialSlotsCount() const { return m_MaterialSlots; }
 
@@ -427,7 +432,15 @@ namespace Eagle
 		static Ref<SkeletalMesh> Create(const std::vector<SkeletalVertex>& vertices, const std::vector<std::vector<Index>>& m_IndicesPerMaterial, const SkeletalMeshInfo& skeletal, const AABB& aabb,
 			const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings = {}, const RagdollGenerationSettings& ragdollSettings = {},
 			CollisionDetectionType collisionDetection = CollisionDetectionType::Discrete, CollisionGroup collisionGroup = s_DefaultCollisionGroup, CollisionGroup interactingCollisionGroup = s_DefaultInteractingCollisionGroup);
+
+		static Ref<SkeletalMesh> Create(const std::vector<SkeletalVertex>& vertices, std::vector<MeshLOD>&& lods, const SkeletalMeshInfo& skeletal, const AABB& aabb,
+			const std::unordered_map<std::string, SkeletalRagdollBone::UserSettings>& ragdollPerBoneSettings, const RagdollGenerationSettings& ragdollSettings,
+			CollisionDetectionType collisionDetection, CollisionGroup collisionGroup, CollisionGroup interactingCollisionGroup,
+			const MeshProcessingSettings& processingSettings);
 		static Ref<SkeletalMesh> Create(const Ref<SkeletalMesh>& other);
+
+		// Copies `other`, but with the given geometry. The LODs must have the same number of material slots as `other`
+		static Ref<SkeletalMesh> Create(const Ref<SkeletalMesh>& other, std::vector<SkeletalVertex>&& vertices, std::vector<MeshLOD>&& lods, const MeshProcessingSettings& processingSettings);
 
 	private:
 		void OnMaterialPropertyModified();
@@ -435,7 +448,8 @@ namespace Eagle
 	private:
 		std::mutex m_Mutex;
 		std::vector<SkeletalVertex> m_Vertices;
-		std::vector<std::vector<Index>> m_IndicesPerMaterial; // Indices of different materials are split. So, indices that correspond to `material slot = 0` is `m_IndicesPerMaterial[0]
+		std::vector<MeshLOD> m_LODs;
+		MeshProcessingSettings m_ProcessingSettings;
 		SkeletalMeshInfo m_Skeletal;
 		AABB m_AABB;
 		uint32_t m_MaterialSlots;

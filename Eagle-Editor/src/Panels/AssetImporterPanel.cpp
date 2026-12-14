@@ -2,6 +2,7 @@
 #include "AssetImporterPanel.h"
 #include "ContentBrowserPanel.h"
 #include "../EditorResources.h"
+#include "../AssetEditors/MeshProcessingEditor.h"
 
 #include "Eagle/Core/Application.h"
 #include "Eagle/UI/UI.h"
@@ -506,6 +507,23 @@ namespace Eagle
 		}
 
 		UI::EndPropertyGrid();
+
+		const bool bDisableProcessing = (bOverride && ((*bOverride) == false)) || (settings.bOnlyImportAnimations && bSkeletal);
+		if (UI::PushTreeNode("Optimization & LODs", false, true, "Optimizes the geometry of the meshes and generates their LODs. The settings are stored in the assets, and can be changed later in the mesh editors"))
+		{
+			if (bDisableProcessing)
+				UI::PushItemDisabled();
+
+			UI::BeginPropertyGrid("MeshImporterProcessing");
+			MeshProcessingUI::DrawSettings(meshSettings.Processing);
+			UI::EndPropertyGrid();
+			if (ImGui::Button("Defaults"))
+				meshSettings.Processing = MeshProcessingSettings{};
+
+			if (bDisableProcessing)
+				UI::PopItemDisabled();
+			UI::PopTreeNode();
+		}
 	}
 	
 	bool AnimationGraphImporterPanel::OnImGuiRender(const Path& importTo, bool* pOpen)
