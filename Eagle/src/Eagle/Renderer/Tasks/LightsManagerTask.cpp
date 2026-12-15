@@ -174,8 +174,6 @@ namespace Eagle
 
 				thisRef->bHasVolumetricDirectionalLights = bVolumetric;
 				thisRef->bHasDirectionalLight = true;
-				const auto& cascadeProjections = thisRef->m_Renderer.GetCascadeProjections();
-				const auto& cascadeFarPlanes = thisRef->m_Renderer.GetCascadeFarPlanes();
 
 				auto& directionalLight = thisRef->m_DirectionalLight;
 				directionalLight.Direction = forward;
@@ -191,49 +189,7 @@ namespace Eagle
 				if (bCastsScreenSpaceShadows)
 					directionalLight.Flags |= EG_DIR_LIGHT_CASTS_SCREEN_SPACE_SHADOWS_MASK;
 
-				for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
-					directionalLight.CascadePlaneDistances[i] = cascadeFarPlanes[i];
-
-				const auto& csmSizes = thisRef->m_Renderer.GetOptions_RT().ShadowsSettings.DirLightShadowMapSizes;
-				const auto& viewMatrix = thisRef->m_Renderer.GetViewMatrix();
-				for (uint32_t index = 0; index < EG_CASCADES_COUNT; ++index)
-				{
-					const glm::mat4& cascadeProj = cascadeProjections[index];
-					const std::array frustumCorners = GetFrustumCornersWorldSpace(viewMatrix, cascadeProj);
-					glm::vec3 frustumCenter = GetFrustumCenter(frustumCorners);
-
-					float radius = 0.0f;
-					for (uint32_t i = 0; i < 8; i++)
-					{
-						float distance = glm::length(frustumCorners[i] - frustumCenter);
-						radius = glm::max(radius, distance);
-					}
-					radius = std::ceil(radius);
-
-					glm::vec3 maxExtents = glm::vec3(radius);
-					glm::vec3 minExtents = -maxExtents;
-
-					// Casters closer to the light than it still cast shadows since the shadow pipelines use depth clamp
-					glm::vec3 lightDir = directionalLight.Direction;
-					glm::mat4 lightViewMatrix = glm::lookAt(frustumCenter - lightDir * -minExtents.z, frustumCenter, glm::vec3(0.0f, 1.0f, 0.0f));
-					glm::mat4 lightOrthoMatrix = Math::Ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y, 0.0f, maxExtents.z - minExtents.z);
-
-					// Offset to texel space to avoid shimmering (from https://stackoverflow.com/questions/33499053/cascaded-shadow-map-shimmering)
-					glm::mat4 shadowMatrix = lightOrthoMatrix * lightViewMatrix;
-					const float ShadowMapResolution = float(csmSizes[index]);
-					glm::vec4 shadowOrigin = (shadowMatrix * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)) * ShadowMapResolution / 2.0f;
-					glm::vec4 roundedOrigin = glm::round(shadowOrigin);
-					glm::vec4 roundOffset = roundedOrigin - shadowOrigin;
-					roundOffset = roundOffset * 2.0f / ShadowMapResolution;
-					roundOffset.z = 0.0f;
-					roundOffset.w = 0.0f;
-
-					lightOrthoMatrix[3] += roundOffset;
-
-					thisRef->m_DirLightMatrices[index] = lightOrthoMatrix * lightViewMatrix;
-
-					EG_CORE_ASSERT(bVolumetric == directionalLight.IsVolumetric());
-				}
+				EG_CORE_ASSERT(bVolumetric == directionalLight.IsVolumetric());
 			});
 		}
 		else
@@ -255,6 +211,55 @@ namespace Eagle
 
 	void LightsManagerTask::UpdateShadowProjections()
 	{
+		if (bHasDirectionalLight)
+		{
+			const auto& cascadeProjections = m_Renderer.GetCascadeProjections();
+			const auto& cascadeFarPlanes = m_Renderer.GetCascadeFarPlanes();
+			auto& directionalLight = m_DirectionalLight;
+
+			for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
+				directionalLight.CascadePlaneDistances[i] = cascadeFarPlanes[i];
+
+			const auto& csmSizes = m_Renderer.GetOptions_RT().ShadowsSettings.DirLightShadowMapSizes;
+			const auto& viewMatrix = m_Renderer.GetViewMatrix();
+			for (uint32_t index = 0; index < EG_CASCADES_COUNT; ++index)
+			{
+				const glm::mat4& cascadeProj = cascadeProjections[index];
+				const std::array frustumCorners = GetFrustumCornersWorldSpace(viewMatrix, cascadeProj);
+				glm::vec3 frustumCenter = GetFrustumCenter(frustumCorners);
+
+				float radius = 0.0f;
+				for (uint32_t i = 0; i < 8; i++)
+				{
+					float distance = glm::length(frustumCorners[i] - frustumCenter);
+					radius = glm::max(radius, distance);
+				}
+				radius = std::ceil(radius);
+
+				glm::vec3 maxExtents = glm::vec3(radius);
+				glm::vec3 minExtents = -maxExtents;
+
+				// Casters closer to the light than it still cast shadows since the shadow pipelines use depth clamp
+				glm::vec3 lightDir = directionalLight.Direction;
+				glm::mat4 lightViewMatrix = glm::lookAt(frustumCenter - lightDir * -minExtents.z, frustumCenter, glm::vec3(0.0f, 1.0f, 0.0f));
+				glm::mat4 lightOrthoMatrix = Math::Ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y, 0.0f, maxExtents.z - minExtents.z);
+
+				// Offset to texel space to avoid shimmering (from https://stackoverflow.com/questions/33499053/cascaded-shadow-map-shimmering)
+				glm::mat4 shadowMatrix = lightOrthoMatrix * lightViewMatrix;
+				const float ShadowMapResolution = float(csmSizes[index]);
+				glm::vec4 shadowOrigin = (shadowMatrix * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)) * ShadowMapResolution / 2.0f;
+				glm::vec4 roundedOrigin = glm::round(shadowOrigin);
+				glm::vec4 roundOffset = roundedOrigin - shadowOrigin;
+				roundOffset = roundOffset * 2.0f / ShadowMapResolution;
+				roundOffset.z = 0.0f;
+				roundOffset.w = 0.0f;
+
+				lightOrthoMatrix[3] += roundOffset;
+
+				m_DirLightMatrices[index] = lightOrthoMatrix * lightViewMatrix;
+			}
+		}
+
 		const bool b16Bit = m_Renderer.GetOptions_RT().ShadowsSettings.bUse16BitDepth;
 		const bool bFormatChanged = b16Bit != b16BitShadowMaps;
 		b16BitShadowMaps = b16Bit;

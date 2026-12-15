@@ -15,8 +15,8 @@ namespace Eagle
 
 		void OnResize(glm::uvec2 size) override
 		{
-			m_HistoryImage->Resize(glm::uvec3(size, 1));
-			m_Result->Resize(glm::uvec3(size, 1));
+			m_HistoryImage.reset();
+			m_Result.reset();
 		}
 
 	private:

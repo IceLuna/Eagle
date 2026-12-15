@@ -209,7 +209,7 @@ namespace Eagle
 		EG_CPU_TIMING_SCOPED("GTAO. Upscale to native");
 
 		const glm::ivec2 size = m_Renderer.GetViewportSize();
-		auto& input = m_GTAOPassImage[1u - m_PingPong];
+		auto& input = m_GTAOPassImage[m_PingPong];
 		auto& output = m_Denoised;
 
 		cmd->TransitionLayout(input, input->GetLayout(), ImageReadAccess::NonPixelShaderRead);

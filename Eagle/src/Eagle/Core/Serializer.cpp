@@ -128,7 +128,7 @@ namespace Eagle
 		out << YAML::BeginMap;
 		out << YAML::Key << "Samples" << YAML::Value << gtaoSettings.Quality.NumberOfSamples;
 		out << YAML::Key << "StepsPerSample" << YAML::Value << gtaoSettings.Quality.StepsPerSample;
-		out << YAML::Key << "StepsPerSample" << YAML::Value << gtaoSettings.Quality.NumberOfBlurPasses;
+		out << YAML::Key << "BlurPasses" << YAML::Value << gtaoSettings.Quality.NumberOfBlurPasses;
 		out << YAML::Key << "Radius" << YAML::Value << gtaoSettings.Radius;
 		out << YAML::Key << "FalloffRange" << YAML::Value << gtaoSettings.FalloffRange;
 		out << YAML::Key << "bGenerateBentNormals" << YAML::Value << gtaoSettings.bGenerateBentNormals;
@@ -343,11 +343,11 @@ namespace Eagle
 		if (auto gtaoSettingsNode = data["GTAO Settings"])
 		{
 			settings.GTAOSettings.Quality.NumberOfSamples = gtaoSettingsNode["Samples"].as<uint32_t>();
+			settings.GTAOSettings.Radius = gtaoSettingsNode["Radius"].as<float>();
 			if (auto node = gtaoSettingsNode["StepsPerSample"])
 				settings.GTAOSettings.Quality.StepsPerSample = node.as<uint32_t>();
-			if (auto node = gtaoSettingsNode["NumberOfBlurPasses"])
+			if (auto node = gtaoSettingsNode["BlurPasses"])
 				settings.GTAOSettings.Quality.NumberOfBlurPasses = node.as<uint32_t>();
-			settings.GTAOSettings.Radius = gtaoSettingsNode["Radius"].as<float>();
 			if (auto node = gtaoSettingsNode["FalloffRange"])
 				settings.GTAOSettings.FalloffRange = node.as<float>();
 			if (auto node = gtaoSettingsNode["bGenerateBentNormals"])
