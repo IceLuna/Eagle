@@ -123,7 +123,8 @@ namespace Eagle
 				uint32_t ObjectID;
 
 				// Because of skin cache + culling (indirect draw calls), we can't properly pick the correct skinned vertex because the order can change based on culling.
-				// In order to solve this problem, each instance data has to store an offset to its vertices in the skin cache
+				// In order to solve this problem, each instance data has to store an offset to its vertices in the skin cache.
+				// Before culling, it stores the index of the instance in its mesh (an instance of a mesh can be in a different draw than the other instances)
 				uint32_t VertexOffset;
 			};
 		};

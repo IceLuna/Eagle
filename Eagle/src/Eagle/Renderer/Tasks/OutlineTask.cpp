@@ -53,7 +53,7 @@ namespace Eagle
 	}
 
 	template <typename InstanceDataType, typename GetStyleFunc>
-	static void GatherMeshes(const MeshesDrawLists& drawLists, const std::vector<InstanceDataType>& instances, bool bSkeletal, const GetStyleFunc& getStyleID,
+	static void GatherMeshes(const MeshesDrawLists& drawLists, const std::vector<InstanceDataType>& instances, const GetStyleFunc& getStyleID,
 		std::vector<OutlineTask::MeshDraw>& outDraws, std::vector<OutlineTask::MeshDraw>& outMaskedDraws)
 	{
 		auto process = [&](const MeshDrawDataInfo& info, bool bDoubleSided, std::vector<OutlineTask::MeshDraw>& out)
@@ -76,7 +76,9 @@ namespace Eagle
 						auto& draw = out.emplace_back();
 						draw.IndexCount = matData.Indices[0].IndicesCount; // LOD0
 						draw.FirstIndex = matData.Indices[0].FirstIndex;
-						draw.VertexOffset = bSkeletal ? (mesh.SkinnedVertexOffset + mesh.VerticesCount * i) : mesh.VertexOffset;
+						draw.VertexOffset = mesh.VertexOffset;
+						if constexpr (std::is_same_v<InstanceDataType, SkeletalPerInstanceData>)
+							draw.VertexOffset = mesh.SkinnedVertexOffset + mesh.VerticesCount * instances[instanceIndex].VertexOffset; // `VertexOffset` is the index of the instance in its mesh
 						draw.InstanceIndex = instanceIndex;
 						draw.StyleID = styleID;
 						draw.bDoubleSided = bDoubleSided;
@@ -375,13 +377,13 @@ namespace Eagle
 		// Static meshes
 		{
 			const auto& instances = m_Renderer.GetStaticMeshesBuffers().InstanceVertices;
-			GatherMeshes(m_Renderer.GetStaticMeshesDrawData(), instances, false, getStyleID, m_DrawLists.Meshes, m_DrawLists.MaskedMeshes);
+			GatherMeshes(m_Renderer.GetStaticMeshesDrawData(), instances, getStyleID, m_DrawLists.Meshes, m_DrawLists.MaskedMeshes);
 		}
 
 		// Skeletal meshes
 		{
 			const auto& instances = m_Renderer.GetSkeletalMeshesBuffers().InstanceVertices;
-			GatherMeshes(m_Renderer.GetSkeletalMeshesDrawData(), instances, true, getStyleID, m_DrawLists.SkeletalMeshes, m_DrawLists.MaskedSkeletalMeshes);
+			GatherMeshes(m_Renderer.GetSkeletalMeshesDrawData(), instances, getStyleID, m_DrawLists.SkeletalMeshes, m_DrawLists.MaskedSkeletalMeshes);
 		}
 
 		// Sprites

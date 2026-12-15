@@ -196,7 +196,8 @@ void main()
     const MeshData mesh = g_Meshes[materialData.MeshIndex];
 #ifdef EG_SKELETAL
     const SkeletalPushData pushData = g_InputSkeletalPushData[materialIndex];
-    instance.VertexOffset = pushData.VerticesOffset + pushData.VertexCount * i;
+    // Before culling, `VertexOffset` is the index of the instance in its mesh. `i` can't be used for it since the instances of a mesh can be split between materials of different blend modes or sidedness
+    instance.VertexOffset = pushData.VerticesOffset + pushData.VertexCount * instance.VertexOffset;
 
     const AABB aabb = g_AABBs[transformIndex];
     const vec3 aabbMin = aabb.Min;

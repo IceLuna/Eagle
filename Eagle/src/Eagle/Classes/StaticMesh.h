@@ -68,7 +68,6 @@ namespace Eagle
 			, m_Materials(m_MaterialSlots)
 			, m_MaterialsCallbacks(m_MaterialSlots)
 		{
-			EG_CORE_ASSERT(m_IndicesPerMaterial.size() == m_MaterialSlots);
 			for (uint32_t i = 0; i < m_MaterialSlots; ++i)
 			{
 				SetMaterialAsset(i, other.m_Materials[i]);

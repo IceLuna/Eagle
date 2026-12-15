@@ -139,20 +139,18 @@ namespace Eagle
 				{
 					constexpr size_t uploadSize = sizeof(glm::mat4);
 					if (bMotionRequired)
+						cmd->CopyBuffer(gpuBuffer, prevGpuBuffer, 0, 0, gpuBuffer->GetSize());
+
+					// Update current buffer
+					if (!specificIndices.empty())
 					{
-						// Update prev buffer
+						cmd->TransitionLayout(gpuBuffer, gpuBuffer->GetLayout(), BufferLayoutType::CopyDest);
 						for (auto& index : specificIndices)
 						{
 							const size_t offset = index * uploadSize;
-							cmd->CopyBuffer(gpuBuffer, prevGpuBuffer, offset, offset, uploadSize);
+							cmd->WriteTransitionless(gpuBuffer, &transforms[index], uploadSize, offset);
 						}
-					}
-
-					// Update current buffer
-					for (auto& index : specificIndices)
-					{
-						const size_t offset = index * uploadSize;
-						cmd->Write(gpuBuffer, &transforms[index], uploadSize, offset, BufferLayoutType::StorageBuffer, BufferLayoutType::StorageBuffer);
+						cmd->TransitionLayout(gpuBuffer, BufferLayoutType::CopyDest, BufferLayoutType::StorageBuffer);
 					}
 				}
 			}
@@ -270,8 +268,9 @@ namespace Eagle
 				instanceKey.SkinnedVertexOffset = skinnedVerticesOffset;
 				skinnedVerticesOffset += meshKey.VerticesCount * instanceCount;
 
-				for (const auto& instance : instances)
+				for (uint32_t instanceIndex = 0; instanceIndex < instanceCount; ++instanceIndex)
 				{
+					const auto& instance = instances[instanceIndex];
 					for (uint32_t i = 0; i < materialsCount; ++i)
 					{
 						const MaterialBlendMode blendMode = instance.Materials[i] ? instance.Materials[i]->GetBlendMode() : MaterialBlendMode::Opaque;
@@ -282,7 +281,9 @@ namespace Eagle
 						instanceKey.Indices = meshKey.PerMaterialIndices[i];
 
 						auto& instancesData = instancesDatas[instanceKey];
-						instancesData.push_back(instance.SubMeshData[i]);
+						auto& instanceData = instancesData.emplace_back(instance.SubMeshData[i]);
+						if constexpr (std::is_same_v<PerInstanceDataType, SkeletalPerInstanceData>)
+							instanceData.VertexOffset = instanceIndex; // The culling shader turns it into the offset of the instance's vertices in the skin cache
 					}
 				}
 			}
