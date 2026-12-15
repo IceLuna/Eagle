@@ -5,14 +5,14 @@ layout(binding = 1, r11f_g11f_b10f) uniform writeonly image2D g_Outputs[16];
 
 layout(push_constant) uniform PushConstants
 {
-    vec4 g_Threshold; // x -> threshold, yzw -> (threshold - knee, 2.0 * knee, 0.25 * knee)
+    vec4 g_Threshold; // x -> threshold, yzw -> (threshold - knee, 2.0 * knee, 0.25 / knee)
     uvec2 g_Size;
-    vec2 g_TexelSize;
+    vec2 g_InputTexelSize;
     uint g_MipLevel;
     uint g_UseThreshold;
 };
 
-// Curve = (threshold - knee, knee * 2.0, knee * 0.25)
+// Curve = (threshold - knee, knee * 2.0, 0.25 / knee)
 vec4 QuadraticThreshold(vec4 color, float threshold, vec3 curve)
 {
 	// Pixel brightness
@@ -48,6 +48,12 @@ vec4 LoadLds(uint idx)
     return vec4(sm_Color[idx], 1.0);
 }
 
+vec4 GroupAvg(vec4 sum, bool bKaris)
+{
+    const vec4 avg = sum * 0.25f;
+    return bKaris ? KarisAvg(avg) : avg;
+}
+
 layout(local_size_x = GROUP_SIZE, local_size_y = GROUP_SIZE) in;
 
 void main()
@@ -55,12 +61,12 @@ void main()
     const ivec2 pixelCoords = ivec2(gl_GlobalInvocationID);
 
     const vec2 baseIndex = ivec2(gl_WorkGroupID) * GROUP_SIZE - FILTER_RADIUS;
-    const vec2 uv = (baseIndex + 0.5) * g_TexelSize;
+    const vec2 uv = (baseIndex * 2.0 + 1.0) * g_InputTexelSize;
 
     // The first (TILE_PIXEL_COUNT - GROUP_THREAD_COUNT) threads load at most 2 texel values
     for (int i = int(gl_LocalInvocationIndex); i < TILE_PIXEL_COUNT; i += GROUP_THREAD_COUNT)
     {
-        const vec2 uvOffset = vec2(i % TILE_SIZE, i / TILE_SIZE) * g_TexelSize;
+        const vec2 uvOffset = vec2(i % TILE_SIZE, i / TILE_SIZE) * 2.0 * g_InputTexelSize;
         
         const vec4 color = textureLod(g_Input, uv + uvOffset, g_MipLevel);
         StoreLds(i, color);
@@ -93,18 +99,23 @@ void main()
     const vec4 L = LoadLds(smIdx + TILE_SIZE    );
     const vec4 M = LoadLds(smIdx + TILE_SIZE + 1);
 
-    const vec4 D = (A + B + G + F) * 0.25f;
-    const vec4 E = (B + C + H + G) * 0.25f;
-    const vec4 I = (F + G + L + K) * 0.25f;
-    const vec4 J = (G + H + M + L) * 0.25f;
+    // D, E, I, J sit between the tile samples (+-1 input texel), so fetch them directly
+    const vec2 centerUV = vec2(pixelCoords * 2 + 1) * g_InputTexelSize;
+    const vec4 D = textureLod(g_Input, centerUV + vec2(-1, -1) * g_InputTexelSize, g_MipLevel);
+    const vec4 E = textureLod(g_Input, centerUV + vec2( 1, -1) * g_InputTexelSize, g_MipLevel);
+    const vec4 I = textureLod(g_Input, centerUV + vec2(-1,  1) * g_InputTexelSize, g_MipLevel);
+    const vec4 J = textureLod(g_Input, centerUV + vec2( 1,  1) * g_InputTexelSize, g_MipLevel);
 
-    const vec2 div = vec2(0.5f, 0.125f) * 0.25f;
+    const vec2 div = vec2(0.5f, 0.125f);
 
-    vec4 result =  KarisAvg((D + E + I + J) * div.x);
-         result += KarisAvg((A + B + G + F) * div.y);
-         result += KarisAvg((B + C + H + G) * div.y);
-         result += KarisAvg((F + G + L + K) * div.y);
-         result += KarisAvg((G + H + M + L) * div.y);
+    // Karis average on the first downsample only
+    const bool bKaris = (g_MipLevel == 0);
+    vec4 result =  GroupAvg(D + E + I + J, bKaris) * div.x;
+         result += GroupAvg(A + B + G + F, bKaris) * div.y;
+         result += GroupAvg(B + C + H + G, bKaris) * div.y;
+         result += GroupAvg(F + G + L + K, bKaris) * div.y;
+         result += GroupAvg(G + H + M + L, bKaris) * div.y;
+    result /= result.a;
 
     if (g_UseThreshold > 0)
     {

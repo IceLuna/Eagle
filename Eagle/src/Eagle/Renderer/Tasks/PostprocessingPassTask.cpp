@@ -136,10 +136,15 @@ namespace Eagle
 
 		{
 			BufferSpecifications specs{};
-			specs.Usage = BufferUsage::StorageBuffer;
+			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 			specs.Layout = BufferLayoutType::StorageBuffer;
 			specs.Size = s_TileSize * s_TileSize * sizeof(uint32_t);
 			m_Histogram = Buffer::Create(specs, "Post Processing/Histogram");
+
+			RenderManager::Submit([histogram = m_Histogram](const Ref<CommandBuffer>& cmd) mutable
+			{
+				cmd->FillBuffer(histogram, 0);
+			});
 		}
 
 		PipelineComputeState state{};

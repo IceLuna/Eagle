@@ -61,13 +61,15 @@ void main()
 {
     const ivec2 pixelCoords = ivec2(gl_GlobalInvocationID.xy);
 
+    // Differs from g_TexelSize (1 / output size) only when the output size is odd.
+    const vec2 halfInputTexel = 0.5 / vec2(textureSize(g_Input, int(g_MipLevel)));
     const vec2 baseIndex = ivec2(gl_WorkGroupID) * GROUP_SIZE - FILTER_RADIUS;
-    const vec2 uv = (baseIndex + 0.5) * g_TexelSize;
+    const vec2 uv = (baseIndex + 0.5) * halfInputTexel;
 
     // The first (TILE_PIXEL_COUNT - GROUP_THREAD_COUNT) threads load at most 2 texel values
     for (int i = int(gl_LocalInvocationIndex); i < TILE_PIXEL_COUNT; i += GROUP_THREAD_COUNT)
     {
-        const vec2 uvOffset = vec2(i % TILE_SIZE, i / TILE_SIZE) * g_TexelSize;
+        const vec2 uvOffset = vec2(i % TILE_SIZE, i / TILE_SIZE) * halfInputTexel;
         
         vec4 color = textureLod(g_Input, (uv + uvOffset), g_MipLevel);
         StoreLds(i, color);

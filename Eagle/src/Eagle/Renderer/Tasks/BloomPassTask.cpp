@@ -51,13 +51,13 @@ namespace Eagle
 			EG_CPU_TIMING_SCOPED("Bloom Pass Downscale");
 			struct PushConstants
 			{
-				glm::vec4 Threshold; // x -> threshold, yzw -> (threshold - knee, 2.0 * knee, 0.25 * knee)
+				glm::vec4 Threshold; // x -> threshold, yzw -> (threshold - knee, 2.0 * knee, 0.25 / knee)
 				glm::uvec2 Size;
-				glm::vec2 TexelSize;
+				glm::vec2 InputTexelSize;
 				uint32_t  MipLevel;
 				uint32_t  bUseThreshold;
 			} pushData;
-			pushData.Threshold = glm::vec4(bloomSettings.Threshold, bloomSettings.Threshold - bloomSettings.Knee, 2.f * bloomSettings.Knee, 0.25f * bloomSettings.Knee);
+			pushData.Threshold = glm::vec4(bloomSettings.Threshold, bloomSettings.Threshold - bloomSettings.Knee, 2.f * bloomSettings.Knee, 0.25f / glm::max(bloomSettings.Knee, 1e-5f));
 
 			const glm::uvec3 groupSize = m_DownscalePipeline->GetWorkGroupSize();
 
@@ -72,7 +72,7 @@ namespace Eagle
 					break;
 
 				pushData.Size = mipSize;
-				pushData.TexelSize = glm::vec2(1.f / mipSize.x, 1.f / mipSize.y);
+				pushData.InputTexelSize = 1.f / glm::vec2(inputSize >> mip);
 				pushData.MipLevel = mip;
 				pushData.bUseThreshold = uint32_t(mip == 0);
 
@@ -103,7 +103,6 @@ namespace Eagle
 
 			const bool bUseDirt = bloomSettings.Dirt.operator bool();
 
-			pushData.BloomIntensity = bloomSettings.Intensity;
 			pushData.DirtIntensity = bloomSettings.DirtIntensity;
 			pushData.UseDirt = uint32_t(bUseDirt);
 
@@ -126,6 +125,10 @@ namespace Eagle
 				pushData.Size = mipSize;
 				pushData.TexelSize = glm::vec2(1.f / mipSize.x, 1.f / mipSize.y);
 				pushData.MipLevel = mip;
+
+				// Levels add up unweighted. The final composite into mip 0 divides by their count,
+				// so Intensity 1 adds back the light above the threshold once at any resolution
+				pushData.BloomIntensity = (mip == 1) ? bloomSettings.Intensity / float(lastDownscaledMip) : 1.f;
 
 				++stats.Dispatches;
 				cmd->Dispatch(m_UpscalePipeline, numGroups.x, numGroups.y, 1, &pushData);
