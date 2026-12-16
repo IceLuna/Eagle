@@ -83,6 +83,12 @@ namespace Eagle
 			m_SkinnedPositions->Resize((requiredPositionsSize * 3) / 2);
 			bVerticesValid = false;
 		}
+		const uint64_t skeletalMeshesVersion = m_Renderer.GetSkeletalMeshesVersion();
+		if (m_SkeletalMeshesVersion != skeletalMeshesVersion)
+		{
+			m_SkeletalMeshesVersion = skeletalMeshesVersion;
+			bVerticesValid = false;
+		}
 		const size_t requiredAttributesSize = totalVertices * sizeof(VertexAttributes);
 		if (m_SkinnedAttributes->GetSize() < requiredAttributesSize)
 		{

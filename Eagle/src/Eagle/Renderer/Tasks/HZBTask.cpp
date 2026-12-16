@@ -4,27 +4,21 @@
 #include "Eagle/Renderer/SceneRenderer.h"
 #include "Eagle/Renderer/VidWrappers/RenderCommandManager.h"
 #include "Eagle/Renderer/VidWrappers/Image.h"
+#include "Eagle/Renderer/VidWrappers/Sampler.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
 
 namespace Eagle
 {
-	HZBTask::HZBTask(SceneRenderer& renderer)
+	HZBTask::HZBTask(SceneRenderer& renderer, HZBReductionMode mode)
 		: RendererTask(renderer)
+        , m_Reduction(mode)
 	{
         const auto size = m_Renderer.GetViewportSize();
 
-        PipelineComputeState state{};
-        state.ComputeShader = Shader::Create("hzb.comp", ShaderType::Compute);
-        m_Pipeline = PipelineCompute::Create(state);
-
-        m_HZBMipViews.resize(16);
-        std::fill(m_HZBMipViews.begin(), m_HZBMipViews.end(), ImageView{});
-
-        const uint32_t mipsCount = m_Renderer.GetGBuffer().HZB->GetMipsCount();
-        for (uint32_t mip = 0; mip < mipsCount; ++mip)
-            m_HZBMipViews[mip] = ImageView{ mip };
+        InitPipeline();
+        InitMips();
 
         BufferSpecifications bufferSpecs{};
         bufferSpecs.Usage = BufferUsage::TransferDst | BufferUsage::TransferSrc;
@@ -39,7 +33,6 @@ namespace Eagle
 
         const auto& gbuffer = m_Renderer.GetGBuffer();
         const auto& hzb = gbuffer.HZB;
-        const auto& hzbSampler = gbuffer.HZBSampler;
 
         const uint32_t mipCount = hzb->GetMipsCount();
         const glm::uvec2 inputSize = hzb->GetSize();
@@ -71,11 +64,11 @@ namespace Eagle
             cmd->TransitionLayout(hzb, ImageLayoutType::CopyDest, ImageLayoutType::StorageImage);
         }
 
-        m_Pipeline->SetImageSampler(hzb, hzbSampler, 0, 0);
+        m_Pipeline->SetImageSampler(hzb, m_Sampler, 0, 0);
         m_Pipeline->SetImageArray(hzb, m_HZBMipViews, 0, 1);
 
         auto& stats = m_Renderer.GetStats();
-        for (uint32_t mip = 1; mip < mipCount - 1; ++mip)
+        for (uint32_t mip = 1; mip < mipCount; ++mip)
         {
             pushData.PrevMipLevel = mip - 1;
             pushData.PrevSize = mipSize;
@@ -99,11 +92,29 @@ namespace Eagle
 	void HZBTask::OnResize(const glm::uvec2 size)
 	{
         m_TempDepthCopy->Resize(CalculateImageMemorySize(m_Renderer.GetGBuffer().Depth->GetFormat(), size.x, size.y));
+        InitMips();
+	}
+
+	void HZBTask::InitPipeline()
+	{
+        ShaderDefines defines;
+        if (m_Reduction == HZBReductionMode::Max)
+            defines["HZB_MAX"] = "";
+
+        PipelineComputeState state{};
+        state.ComputeShader = Shader::Create("hzb.comp", ShaderType::Compute, defines);
+        m_Pipeline = PipelineCompute::Create(state);
+	}
+
+	void HZBTask::InitMips()
+	{
         m_HZBMipViews.resize(16);
         std::fill(m_HZBMipViews.begin(), m_HZBMipViews.end(), ImageView{});
 
         const uint32_t mipsCount = m_Renderer.GetGBuffer().HZB->GetMipsCount();
         for (uint32_t mip = 0; mip < mipsCount; ++mip)
             m_HZBMipViews[mip] = ImageView{ mip };
+
+        m_Sampler = Sampler::Create(FilterMode::Point, AddressMode::ClampToOpaqueBlack, CompareOperation::Never, 0.f, float(mipsCount - 1), 1.f);
 	}
 }

@@ -139,12 +139,14 @@ namespace Eagle
 		m_PushData.TexelSize = 1.f / glm::vec2(m_PushData.Size);
 
 		cmd->TransitionLayout(m_NeighborhoodMax, ImageLayoutType::Unknown, ImageLayoutType::StorageImage);
+		cmd->Barrier(m_TileMin);
 		cmd->Barrier(m_TileMax);
 
 		const auto& size = m_PushData.PassSize;
-		const glm::uvec3 groupSize = m_TileVerticalPipeline->GetWorkGroupSize();
+		const glm::uvec3 groupSize = m_NeighborhoodPipeline->GetWorkGroupSize();
 		const glm::uvec2 numGroups = CalcNumGroups(size, groupSize);
 		cmd->Dispatch(m_NeighborhoodPipeline, numGroups.x, numGroups.y, 1, &m_PushData);
+		cmd->Barrier(m_NeighborhoodMax);
 
 		cmd->Barrier(m_EarlyExitTiles);
 		cmd->Barrier(m_CheapTiles);

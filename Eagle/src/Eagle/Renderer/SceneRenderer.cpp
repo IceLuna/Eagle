@@ -58,7 +58,10 @@ namespace Eagle
 				task->InitWithOptions(settings);
 		}
 		else if (bEnabled)
+		{
 			task = MakeRef<TaskClass>(std::forward<Args>(args)...);
+			task->InitWithOptions(settings);
+		}
 	}
 
 	SceneRenderer::SceneRenderer(const glm::uvec2 size, const SceneRendererSettings& options)
@@ -129,7 +132,7 @@ namespace Eagle
 		InitOptionalTask<FogPassTask>(m_FogTask, options, options.FogSettings.bEnable, *this);
 		InitOptionalTask<MotionBlurTask>(m_MotionBlurTask, options, options.MotionBlur.bEnable, *this);
 		InitOptionalTask<ScreenSpaceReflectionsTask>(m_ScreenSpaceReflectionsTask, options, options.ScreenSpaceReflections.bEnable, *this);
-		InitOptionalTask<HZBTask>(m_HZBTask, options, m_Options.InternalState.bGenerateHZB, *this);
+		InitOptionalTask<HZBTask>(m_HZBTask, options, m_Options.InternalState.bGenerateHZB, *this, HZBReductionMode::Max);
 
 		InitWithOptions();
 	}
@@ -203,7 +206,7 @@ namespace Eagle
 			{
 				if (!renderer->m_HZBTask)
 				{
-					renderer->m_HZBTask = MakeRef<HZBTask>(*renderer.get());
+					renderer->m_HZBTask = MakeRef<HZBTask>(*renderer.get(), HZBReductionMode::Max);
 				}
 			}
 			else
@@ -803,7 +806,7 @@ namespace Eagle
 		InitOptionalTask<FogPassTask>(m_FogTask, options, options.FogSettings.bEnable, *this);
 		InitOptionalTask<MotionBlurTask>(m_MotionBlurTask, options, options.MotionBlur.bEnable, *this);
 		InitOptionalTask<ScreenSpaceReflectionsTask>(m_ScreenSpaceReflectionsTask, options, options.ScreenSpaceReflections.bEnable, *this);
-		InitOptionalTask<HZBTask>(m_HZBTask, options, options.InternalState.bGenerateHZB, *this);
+		InitOptionalTask<HZBTask>(m_HZBTask, options, options.InternalState.bGenerateHZB, *this, HZBReductionMode::Max);
 	}
 
 	void GBuffer::Init(const glm::uvec3& size)
@@ -888,15 +891,11 @@ namespace Eagle
 				specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 				specs.Layout = ImageLayoutType::StorageImage;
 				HZB = Image::Create(specs, "Culling/HZB");
-
-				const uint32_t mipsCount = HZB->GetMipsCount();
-				HZBSampler = Sampler::Create(FilterMode::Point, AddressMode::ClampToOpaqueBlack, CompareOperation::Never, 0.f, float(mipsCount - 1), 1.f);
 			}
 		}
 		else
 		{
 			HZB.reset();
-			HZBSampler.reset();
 		}
 	}
 	
@@ -912,12 +911,7 @@ namespace Eagle
 		if (Motion)
 			Motion->Resize(size);
 		if (HZB)
-		{
 			HZB->Resize(size);
-
-			const uint32_t mipsCount = HZB->GetMipsCount();
-			HZBSampler = Sampler::Create(FilterMode::Point, AddressMode::Clamp, CompareOperation::Never, 0.f, float(mipsCount - 1), 1.f);
-		}
 	}
 	
 	void GBuffer::Clear(const Ref<CommandBuffer>& cmd)

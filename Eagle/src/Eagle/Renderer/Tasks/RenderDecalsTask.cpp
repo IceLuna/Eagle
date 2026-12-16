@@ -112,7 +112,7 @@ namespace Eagle
 			}
 
 			// Decals without normals come first
-			std::sort(m_Decals.begin(), m_Decals.end(), [this](const DecalData& a, const DecalData& b)
+			std::stable_sort(m_Decals.begin(), m_Decals.end(), [this](const DecalData& a, const DecalData& b)
 			{
 				const auto& material1 = m_Materials.at(a.MaterialIndex);
 				const auto& material2 = m_Materials.at(b.MaterialIndex);

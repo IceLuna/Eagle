@@ -43,6 +43,7 @@ namespace Eagle
 		Ref<Buffer> m_SkinnedAttributes;
 		Ref<Buffer> m_AABBs;
 		Ref<Buffer> m_PrevSkinnedVerticesPosition;
+		uint64_t m_SkeletalMeshesVersion = 0;
 		bool bMotionRequired = false;
 		bool bVerticesValid = false;
 	};

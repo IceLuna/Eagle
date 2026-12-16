@@ -118,7 +118,7 @@ void main()
     vec2 motion = texture(g_Motion, uv).xy;
     for (int a = 0; a < 8; a++)
     {
-        vec2 m = texelFetch(g_Motion, pixelCoords + offset[a], 0).rg;
+        vec2 m = texelFetch(g_Motion, clamp(pixelCoords + offset[a], ivec2(0), g_Size - 1), 0).rg;
         motion = dot(m, m) > dot(motion, motion) ? m : motion;
     }
 

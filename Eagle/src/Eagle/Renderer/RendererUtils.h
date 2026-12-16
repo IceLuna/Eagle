@@ -527,6 +527,13 @@ namespace Eagle
         TAA,
     };
 
+    // How the HZB combines the depths of a mip into the next one. Depth is reversed-Z
+    enum class HZBReductionMode
+    {
+        Min, // Farthest depth
+        Max, // Closest depth
+    };
+
     enum class MSAASamples
     {
         x2 = 2,

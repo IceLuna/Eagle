@@ -394,6 +394,9 @@ namespace Eagle
 		// Can be used by other tasks to know when to rebuild data that depends on the geometry layout
 		uint64_t GetVersion() const { return m_Version; }
 
+		// Incremented every time the set of skeletal meshes changes. Meaning, the skin cache layout might have changed
+		uint64_t GetSkeletalMeshesVersion() const { return m_SkeletalMeshesVersion; }
+
 	private:
 		// ------- Meshes -------
 		void SortMeshes(const Ref<CommandBuffer>& cmd);
@@ -500,6 +503,7 @@ namespace Eagle
 
 		uint64_t m_RenderingModeVersion = 0;
 		uint64_t m_Version = 0;
+		uint64_t m_SkeletalMeshesVersion = 0;
 		bool bMotionRequired = false;
 	};
 	

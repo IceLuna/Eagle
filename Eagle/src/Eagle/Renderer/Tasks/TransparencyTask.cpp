@@ -535,6 +535,7 @@ namespace Eagle
 			return;
 
 		const glm::mat4& viewProj = m_Renderer.GetViewProjection();
+		const void* viewProjPtr = glm::value_ptr(viewProj);
 
 		// Meshes
 		{
@@ -554,7 +555,7 @@ namespace Eagle
 
 				m_MeshesEntityIDPipeline->SetBuffer(transformsBuffer, 0, 0);
 
-				RenderMeshesTask::DrawCulled(cmd, m_MeshesEntityIDPipeline, buffers, m_Renderer.GetCulledStaticMeshes(), MaterialBlendMode::Translucent, stats, glm::value_ptr(viewProj));
+				RenderMeshesTask::DrawCulled(cmd, m_MeshesEntityIDPipeline, buffers, m_Renderer.GetCulledStaticMeshes(), MaterialBlendMode::Translucent, stats, viewProjPtr);
 			}
 		}
 
@@ -598,12 +599,12 @@ namespace Eagle
 				if (!singleSided.Translucent.IsEmpty())
 				{
 					cmd->SetGraphicsCullMode(CullMode::Back);
-					RenderSpritesTask::Draw(cmd, m_SpritesEntityIDPipeline, singleSided.Translucent, nullptr, stats);
+					RenderSpritesTask::Draw(cmd, m_SpritesEntityIDPipeline, singleSided.Translucent, viewProjPtr, stats);
 				}
 				if (!doubleSided.Translucent.IsEmpty())
 				{
 					cmd->SetGraphicsCullMode(CullMode::None);
-					RenderSpritesTask::Draw(cmd, m_SpritesEntityIDPipeline, doubleSided.Translucent, nullptr, stats);
+					RenderSpritesTask::Draw(cmd, m_SpritesEntityIDPipeline, doubleSided.Translucent, viewProjPtr, stats);
 				}
 			}
 		}
@@ -622,18 +623,17 @@ namespace Eagle
 				m_TextEntityIDPipeline->SetBuffer(m_Renderer.GetTextsTransformsBuffer(), 0, 0);
 				m_TextEntityIDPipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
 
-				const auto& viewProj = m_Renderer.GetViewProjection();
 				auto& stats = m_Renderer.GetStats();
 
 				cmd->SetGraphicsCullMode(CullMode::Back);
 				if (!singleSided.Translucent.IsEmpty())
 				{
-					RenderTextLitTask::Draw(cmd, m_TextEntityIDPipeline, singleSided.Translucent, glm::value_ptr(viewProj), stats);
+					RenderTextLitTask::Draw(cmd, m_TextEntityIDPipeline, singleSided.Translucent, viewProjPtr, stats);
 				}
 				cmd->SetGraphicsCullMode(CullMode::None);
 				if (!doubleSided.Translucent.IsEmpty())
 				{
-					RenderTextLitTask::Draw(cmd, m_TextEntityIDPipeline, doubleSided.Translucent, glm::value_ptr(viewProj), stats);
+					RenderTextLitTask::Draw(cmd, m_TextEntityIDPipeline, doubleSided.Translucent, viewProjPtr, stats);
 				}
 			}
 		}
@@ -802,7 +802,7 @@ namespace Eagle
 
 		PipelineGraphicsState state;
 		state.VertexShader = Shader::Create("transparency/sprite_transparency_color.vert", ShaderType::Vertex);
-		state.FragmentShader = m_TransparencyColorShader;
+		state.FragmentShader = m_TransparencySpriteColorShader;
 		state.ColorAttachments.push_back(attachment);
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;

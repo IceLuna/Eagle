@@ -66,7 +66,6 @@ namespace Eagle
 		Ref<Image> Depth;
 		Ref<Image> Motion;
 		Ref<Image> HZB;
-		Ref<Sampler> HZBSampler;
 
 		void Init(const glm::uvec3& size);
 		void InitOptional(const SceneRendererInternalState& optional, const glm::uvec3& size);
@@ -256,6 +255,7 @@ namespace Eagle
 		const Ref<Buffer>& GetTextsPrevTransformBuffer() const { return m_GeometryManagerTask->GetTextsPrevTransformBuffer(); }
 		const std::vector<Ref<Texture2D>>& GetAtlases() const { return m_GeometryManagerTask->GetAtlases(); }
 		uint64_t GetGeometryVersion() const { return m_GeometryManagerTask->GetVersion(); }
+		uint64_t GetSkeletalMeshesVersion() const { return m_GeometryManagerTask->GetSkeletalMeshesVersion(); }
 
 		const std::vector<BillboardVertex>& GetBillboardsVertices() const;
 		const Ref<Buffer>& GetBillboardsVertexBuffer() const;

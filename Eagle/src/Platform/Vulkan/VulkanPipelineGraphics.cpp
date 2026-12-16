@@ -128,14 +128,14 @@ namespace Eagle
 				RenderManager::RegisterShaderDependency(state.VertexShader.get(), thisPipeline);
 		}
 
-		if (m_State.FragmentShader && m_State.FragmentShader != state.FragmentShader)
+		if (m_State.FragmentShader != state.FragmentShader)
 		{
 			RenderManager::RemoveShaderDependency(m_State.FragmentShader.get(), thisPipeline);
 			if (state.FragmentShader)
 				RenderManager::RegisterShaderDependency(state.FragmentShader.get(), thisPipeline);
 		}
 
-		if (m_State.GeometryShader && m_State.GeometryShader != state.GeometryShader)
+		if (m_State.GeometryShader != state.GeometryShader)
 		{
 			RenderManager::RemoveShaderDependency(m_State.GeometryShader.get(), thisPipeline);
 			if (state.GeometryShader)

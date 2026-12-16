@@ -973,6 +973,7 @@ namespace Eagle
 
 	void GeometryManagerTask::UploadSkeletalMeshes(const Ref<CommandBuffer>& cmd)
 	{
+		++m_SkeletalMeshesVersion;
 		if (m_SkeletalMeshes.empty())
 			return;
 
