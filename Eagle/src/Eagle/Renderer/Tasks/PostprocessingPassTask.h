@@ -17,6 +17,9 @@ namespace Eagle
 		void InitWithOptions(const SceneRendererSettings&) override;
 		void OnResize(const glm::uvec2 size) override;
 
+		// [0] - exposure
+		const Ref<Buffer>& GetExposureBuffer() const { return m_Exposure; }
+
 	private:
 		void InitTonemappingPipeline();
 		void InitAutoexposureResources();

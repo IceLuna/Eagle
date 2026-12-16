@@ -4,6 +4,7 @@ layout(push_constant) uniform PushConstants
 {
     ivec2 g_Size;
     vec2 g_TexelSize;
+    uint g_ResetHistory;
 };
 
 const float g_Alpha = 0.1f;
@@ -13,6 +14,11 @@ layout(binding = 0) uniform sampler2D g_PrevColor;
 layout(binding = 1) uniform sampler2D g_Motion;
 layout(binding = 2, r11f_g11f_b10f) uniform readonly image2D g_Color;
 layout(binding = 3, r11f_g11f_b10f) uniform writeonly image2D g_Result;
+layout(binding = 4, rgba16f) uniform writeonly image2D g_HistoryResult;
+layout(binding = 5) readonly buffer Exposure
+{
+    float g_Exposure;
+};
 
 // software.intel.com/en-us/node/503873
 vec3 RGBToYCgCo(vec3 c)
@@ -123,17 +129,25 @@ void main()
     }
 
     // Use motion vector to fetch previous frame color (history)
-    vec3 history = bicubicSampleCatmullRom((uv - motion) * g_Size);
+    vec3 history = g_ResetHistory != 0u ? texColor.rgb : bicubicSampleCatmullRom((uv - motion) * g_Size);
     history = RGBToYCgCo(history);
+
+    // Anti-flickering, based on Brian Karis talk @Siggraph 2014
+    // https://de45xmedrsdbp.cloudfront.net/Resources/files/TemporalAA_small-59732822.pdf
+    // Reduce blend factor when history is near clamping
+    const float distToClamp = min(abs(colorMin.x - history.x), abs(colorMax.x - history.x));
+    const float alpha = clamp(g_Alpha * distToClamp / max(distToClamp + colorMax.x - colorMin.x, 1e-6f), 0.f, 1.f);
 
     history = clamp(history, colorMin, colorMax);
 
     // Anti-flickering, based on Brian Karis talk @Siggraph 2014
     // https://de45xmedrsdbp.cloudfront.net/Resources/files/TemporalAA_small-59732822.pdf
     // Bright HDR samples get less weight, so a single very bright sample (e.g. a specular sparkle) can't dominate
-    // and flicker. The blend factor itself stays at g_Alpha, so the current frame keeps refreshing the history.
-    const float currentWeight = g_Alpha / (1.0 + max(color.x, 0.0));
-    const float historyWeight = (1.0 - g_Alpha) / (1.0 + max(history.x, 0.0));
-    vec3 result = YCgCoToRGB((history * historyWeight + color * currentWeight) / (historyWeight + currentWeight));
+    // and flicker. The blend factor itself stays at alpha, so the current frame keeps refreshing the history.
+    // The luma is exposed, so that the weighting doesn't depend on the brightness of the scene before exposure
+    const float currentWeight = alpha / (1.0 + max(color.x * g_Exposure, 0.0));
+    const float historyWeight = (1.0 - alpha) / (1.0 + max(history.x * g_Exposure, 0.0));
+    vec3 result = max(YCgCoToRGB((history * historyWeight + color * currentWeight) / (historyWeight + currentWeight)), vec3(0.0));
     imageStore(g_Result, pixelCoords, vec4(result, texColor.a));
+    imageStore(g_HistoryResult, pixelCoords, vec4(result, 1.0));
 }

@@ -53,6 +53,7 @@ namespace Eagle
 	class FogPassTask;
 	class ScreenSpaceShadowsTask;
 	class OutlineTask;
+	class PostprocessingPassTask;
 	struct BillboardVertex;
 
 	struct GBuffer
@@ -320,6 +321,7 @@ namespace Eagle
 		// ----------------------------------------------------
 		const Ref<Image>& GetOutput() const { return m_FinalImage; }
 		const Ref<Image>& GetHDROutput() const { return m_HDRRTImage; }
+		const Ref<Buffer>& GetExposureBuffer() const; // [0] - exposure
 
 		const SceneRendererSettings& GetOptions_RT() const { return m_Options_RT; }
 		const SceneRendererSettings& GetOptions() const { return m_Options; }
@@ -405,7 +407,7 @@ namespace Eagle
 		Ref<ShadowPassTask> m_ShadowPassTask;
 		Ref<RendererTask> m_BloomTask;
 		Ref<RendererTask> m_SkyboxPassTask;
-		Ref<RendererTask> m_PostProcessingPassTask;
+		Ref<PostprocessingPassTask> m_PostProcessingPassTask;
 		Ref<SSAOTask> m_SSAOTask;
 		Ref<GTAOTask> m_GTAOTask;
 		Ref<RendererTask> m_GridTask;
@@ -456,6 +458,7 @@ namespace Eagle
 		glm::mat4 m_PrevView = glm::mat4(1.f);
 		glm::mat4 m_PrevProjection = glm::mat4(1.f);
 		glm::mat4 m_PrevViewProjection = glm::mat4(1.f);
+		bool m_bHasPrevCameraMatrices = false;
 
 		std::vector<glm::mat4> m_CameraCascadeProjections = std::vector<glm::mat4>(EG_CASCADES_COUNT);
 		std::vector<float> m_CameraCascadeFarPlanes = std::vector<float>(EG_CASCADES_COUNT);

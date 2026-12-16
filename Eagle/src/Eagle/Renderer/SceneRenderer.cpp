@@ -246,6 +246,16 @@ namespace Eagle
 			renderer->m_CameraMatrices.InvProj = glm::inverse(renderer->m_CameraMatrices.Proj);
 			renderer->m_CameraMatrices.PrevProj = renderer->m_PrevProjection;
 			renderer->m_CameraMatrices.PrevView = renderer->m_PrevView;
+			if (!renderer->m_bHasPrevCameraMatrices)
+			{
+				CameraData& matrices = renderer->m_CameraMatrices;
+				renderer->m_PrevView = matrices.PrevView = matrices.View;
+				renderer->m_PrevProjection = matrices.PrevProj = matrices.Proj;
+				renderer->m_PrevViewProjection = matrices.PrevViewProj = matrices.ViewProj;
+				matrices.PrevProjUnjittered = matrices.ProjUnjittered;
+				matrices.PrevViewProjUnjittered = matrices.ViewProjUnjittered;
+				renderer->m_bHasPrevCameraMatrices = true;
+			}
 			cmd->Write(renderer->m_CameraDataBuffer, &renderer->m_CameraMatrices, sizeof(CameraData), 0, renderer->m_CameraDataBuffer->GetLayout(), BufferReadAccess::Uniform);
 
 			renderer->m_ViewPos = viewPosition;
@@ -427,6 +437,11 @@ namespace Eagle
 			m_PickResults.push_back({ slot.Coords[i], ids[i], slot.SubmittedFrame });
 
 		slot.Readback->Unmap();
+	}
+
+	const Ref<Buffer>& SceneRenderer::GetExposureBuffer() const
+	{
+		return m_PostProcessingPassTask->GetExposureBuffer();
 	}
 
 	bool SceneRenderer::GetObjectIDUnderMouse(int32_t& outObjectID) const
