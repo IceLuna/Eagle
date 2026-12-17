@@ -1,4 +1,5 @@
 #include "mesh_vertex_input_layout.h"
+#include "clip_position.h"
 
 #ifndef EG_DEPTH_ONLY
 #define EG_NO_TEXTURES
@@ -52,7 +53,7 @@ void main()
 {
     const uint transformIndex = GetTransformIndex();
     const mat4 model = g_Transforms[transformIndex];
-    gl_Position = g_ViewProj * model * vec4(a_Position, 1.0);
+    gl_Position = EG_ModelToClip(g_ViewProj, model, vec4(a_Position, 1.0));
 
 #ifndef EG_DEPTH_ONLY
     const uint materialIndex = GetMaterialIndex();

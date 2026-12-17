@@ -32,6 +32,19 @@ namespace Eagle
 		// @systemTimeScales. Pairs of a system ID and its time scale. Only the ones that changed are needed
 		void SetTimeScales(std::vector<std::pair<GUID, float>>&& systemTimeScales);
 
+		struct DrawPushData
+		{
+			glm::mat4 View;
+			glm::mat4 Proj;
+		};
+		static void DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& drawArgs, const DrawPushData& pushData, RenderStats& stats);
+
+		// The data below is valid only if the particles were rendered this frame
+		bool HasRenderData() const { return bHasRenderData; }
+		const Ref<Buffer>& GetParticlesBuffer() const { return m_ParticlesBuffer; }
+		const Ref<Buffer>& GetOpaqueIndicesToRender() const { return m_OpaqueIndicesToRender; }
+		const Ref<Buffer>& GetDrawArgs() const { return m_DrawArgs; }
+
 		// Instead of decompositing it on GPU side per particle every frame, we'll send it there
 		// Must match `DecompositedTransform` in particle_system/common.h.
 		struct DecompositedTransform
@@ -240,6 +253,7 @@ namespace Eagle
 		bool bResetGPUState = false;
 		bool bMaxParticlesBudgetChanged = false;
 		bool bWarnedBudgetFull = false; // So that "the budget is full" is logged once per budget
+		bool bHasRenderData = false;
 
 		uint32_t m_NumEmitters = 0;
 		uint32_t m_MaxParticlesBudget = 0;

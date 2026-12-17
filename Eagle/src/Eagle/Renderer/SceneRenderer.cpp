@@ -216,6 +216,7 @@ namespace Eagle
 			renderer->m_Options_RT.InternalState.CascadesSmoothTransitionAlpha = cascadesSmoothTransitionAlpha;
 
 			renderer->m_Stats[renderer->m_FrameIndex] = RenderStats();
+			renderer->m_PreparedGeometry = DepthPrepassGeometry::None;
 
 			renderer->m_PrevView = renderer->m_CameraMatrices.View;
 			renderer->m_PrevProjection = renderer->m_CameraMatrices.Proj;
@@ -293,6 +294,10 @@ namespace Eagle
 			renderer->m_GeometryManagerTask->RecordCommandBuffer(cmd);
 			renderer->m_SkinCacheTask->RecordCommandBuffer(cmd);
 			renderer->m_FrustumCullingTask->RecordCommandBuffer(cmd);
+			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts;
+
+			if (renderer->m_DepthPrepassTask)
+				renderer->m_DepthPrepassTask->RecordCommandBuffer(cmd);
 			renderer->m_RenderMeshesTask->RecordCommandBuffer(cmd);
 			renderer->m_RenderSpritesTask->RecordCommandBuffer(cmd);
 			renderer->m_RenderSkeletalMeshesTask->RecordCommandBuffer(cmd);
@@ -322,6 +327,7 @@ namespace Eagle
 				renderer->m_VolumetricTask->RecordCommandBuffer(cmd);
 
 			renderer->m_RenderBillboardsTask->RecordCommandBuffer(cmd);
+			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
 			renderer->m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
 
 			// Triangles first, so that lines (for example, the edges of a nav mesh) are drawn over the translucent ones
@@ -334,6 +340,7 @@ namespace Eagle
 			// TODO v0.7: Particle reflections in SSR pass?
 			// TODO: Should this be after `TransparencyTask`?
 			renderer->m_ParticleTask->RecordCommandBuffer(cmd);
+			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Particles;
 			
 			if (renderer->m_ScreenSpaceReflectionsTask)
 				renderer->m_ScreenSpaceReflectionsTask->RecordCommandBuffer(cmd);
@@ -716,6 +723,9 @@ namespace Eagle
 		if (m_MSAATask)
 			m_MSAATask->OnResize(m_Size);
 
+		if (m_DepthPrepassTask)
+			m_DepthPrepassTask->OnResize(m_Size);
+
 		if (m_FXAATask)
 			m_FXAATask->OnResize(m_Size);
 
@@ -822,6 +832,23 @@ namespace Eagle
 		InitOptionalTask<MotionBlurTask>(m_MotionBlurTask, options, options.MotionBlur.bEnable, *this);
 		InitOptionalTask<ScreenSpaceReflectionsTask>(m_ScreenSpaceReflectionsTask, options, options.ScreenSpaceReflections.bEnable, *this);
 		InitOptionalTask<HZBTask>(m_HZBTask, options, options.InternalState.bGenerateHZB, *this, HZBReductionMode::Max);
+
+		if (options.DepthPrepass.bEnable)
+		{
+			DepthPrepassConfig config;
+			config.Depth = m_GBuffer.Depth;
+			config.Geometry = DepthPrepassGeometry::Meshes;
+			config.BlendModes = DepthPrepassBlendMode::Opaque;
+			if (options.DepthPrepass.bIncludeMasked)
+				config.BlendModes |= DepthPrepassBlendMode::Masked;
+
+			if (m_DepthPrepassTask)
+				m_DepthPrepassTask->SetConfig(config);
+			else
+				m_DepthPrepassTask = MakeRef<DepthPrepassTask>(*this, config);
+		}
+		else
+			m_DepthPrepassTask.reset();
 	}
 
 	void GBuffer::Init(const glm::uvec3& size)

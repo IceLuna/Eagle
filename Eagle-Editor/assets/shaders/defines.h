@@ -76,6 +76,8 @@
 #define EG_MIN_ROUGHNESS 0.04f
 #define EG_BASE_REFLECTIVITY 0.04f
 #define EG_OPACITY_MASK_THRESHOLD 0.5f
+#define EG_TEXT_COVERAGE_THRESHOLD 0.5f // Opaque text fragments with a lower glyph coverage are discarded
+#define EG_BILLBOARD_OPACITY_THRESHOLD 0.9f // Billboard fragments with a lower opacity are discarded
 
 #define EG_DEFAULT_ROUGHNESS 0.5f
 #define EG_DEFAULT_AO 1.f

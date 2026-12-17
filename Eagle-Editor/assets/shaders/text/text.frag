@@ -31,7 +31,7 @@ void main()
         discard;
 #else
     const float opacity = coverage;
-    if (opacity < 0.5f)
+    if (opacity < EG_TEXT_COVERAGE_THRESHOLD)
         discard;
 #endif
 

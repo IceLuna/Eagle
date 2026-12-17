@@ -285,6 +285,27 @@ namespace Eagle
 		*outEdgeThreshold = options.MSAAParams.EdgeThreshold;
 	}
 
+	void Script::Eagle_Renderer_SetDepthPrepassSettings(bool bEnable, bool bIncludeMasked)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		auto& sceneRenderer = scene->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+
+		options.DepthPrepass.bEnable = bEnable;
+		options.DepthPrepass.bIncludeMasked = bIncludeMasked;
+		sceneRenderer->SetOptions(options);
+	}
+
+	void Script::Eagle_Renderer_GetDepthPrepassSettings(bool* outEnable, bool* outIncludeMasked)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		const auto& options = sceneRenderer->GetOptions();
+
+		*outEnable = options.DepthPrepass.bEnable;
+		*outIncludeMasked = options.DepthPrepass.bIncludeMasked;
+	}
+
 	void Script::Eagle_Renderer_SetPhotoLinearTonemappingSettings(float sensitivity, float exposureTime, float fStop)
 	{
 		const auto& scene = Scene::GetCurrentScene();

@@ -25,11 +25,13 @@ namespace Eagle
 		void InitWithOptions(const SceneRendererSettings& settings) override
 		{
 			if (bMotionRequired == settings.InternalState.bMotionBuffer &&
-				bGeometricSpecularAA == settings.bGeometricSpecularAA)
+				bGeometricSpecularAA == settings.bGeometricSpecularAA &&
+				m_DepthPrepass == settings.DepthPrepass)
 				return;
 
 			bMotionRequired = settings.InternalState.bMotionBuffer;
 			bGeometricSpecularAA = settings.bGeometricSpecularAA;
+			m_DepthPrepass = settings.DepthPrepass;
 
 			InitPipeline();
 		}
@@ -55,5 +57,6 @@ namespace Eagle
 		uint64_t m_MaskedTexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
 		bool bMotionRequired = false;
 		bool bGeometricSpecularAA = true;
+		DepthPrepassSettings m_DepthPrepass;
 	};
 }

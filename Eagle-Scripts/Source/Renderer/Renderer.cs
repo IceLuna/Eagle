@@ -135,6 +135,13 @@ namespace Eagle
         public float EdgeThreshold;
     };
 
+    // Renders the depth of opaque meshes before the base pass, so that the base pass shades only the visible fragments
+    public struct DepthPrepassSettings
+    {
+        public bool bEnable;
+        public bool bIncludeMasked; // Masked meshes are alpha tested in the prepass, so that the base pass doesn't have to
+    };
+
     public struct PhotoLinearTonemappingSettings
     {
         public float Sensitivity;
@@ -685,6 +692,18 @@ namespace Eagle
             return settings;
         }
 
+        public static void SetDepthPrepassSettings(DepthPrepassSettings value)
+        {
+            SetDepthPrepassSettings_Native(value.bEnable, value.bIncludeMasked);
+        }
+
+        public static DepthPrepassSettings GetDepthPrepassSettings()
+        {
+            DepthPrepassSettings settings = new DepthPrepassSettings();
+            GetDepthPrepassSettings_Native(out settings.bEnable, out settings.bIncludeMasked);
+            return settings;
+        }
+
         public static void SetFilmicTonemappingSettings(FilmicTonemappingSettings value)
         {
             SetFilmicTonemappingSettings_Native(value.WhitePoint);
@@ -1115,6 +1134,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetMSAASettings_Native(out MSAASamples samples, out float edgeThreshold);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetDepthPrepassSettings_Native(bool bEnable, bool bIncludeMasked);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void GetDepthPrepassSettings_Native(out bool bEnable, out bool bIncludeMasked);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetFilmicTonemappingSettings_Native(float whitePoint);

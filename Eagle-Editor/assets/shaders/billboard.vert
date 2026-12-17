@@ -1,4 +1,5 @@
 #include "billboard_vertex_input_layout.h"
+#include "clip_position.h"
 
 layout(set = 1, binding = 0) uniform CameraData
 {
@@ -26,7 +27,7 @@ layout(location = 4) out vec3 o_PrevPos;
 
 void main()
 {
-    gl_Position = g_Proj * vec4(a_ModelViewPos, 1.0);
+    gl_Position = EG_ToClip(g_Proj, vec4(a_ModelViewPos, 1.0));
 
 #ifdef EG_MOTION
     const vec4 curPos = g_ProjUnjittered * vec4(a_ModelViewPos, 1.0);

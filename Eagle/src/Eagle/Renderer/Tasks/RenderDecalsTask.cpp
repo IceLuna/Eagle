@@ -385,6 +385,7 @@ namespace Eagle
 		normalsAttachment.InitialLayout = ImageLayoutType::RenderTarget;
 		normalsAttachment.FinalLayout = ImageLayoutType::RenderTarget;
 		normalsAttachment.Image = gbuffer.Normals;
+		normalsAttachment.WriteMask = glm::bvec4(false, false, true, true); // Only shading normals are written
 
 		PipelineGraphicsState state;
 		state.VertexShader = Shader::Create("decals.vert", ShaderType::Vertex);

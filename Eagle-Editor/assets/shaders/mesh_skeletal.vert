@@ -1,6 +1,7 @@
 #extension GL_EXT_nonuniform_qualifier : enable
 
 #include "skeletal_mesh_vertex_input_layout.h"
+#include "clip_position.h"
 
 #ifndef EG_DEPTH_ONLY
 #define EG_NO_TEXTURES
@@ -79,7 +80,7 @@ void main()
     const vec3 position = g_SkinnedPositions[vertexIndex];
 
     const uint transformIndex = GetTransformIndex(instanceData);
-    gl_Position = g_ViewProjection * vec4(position, 1.0);
+    gl_Position = EG_ToClip(g_ViewProjection, vec4(position, 1.0));
 
 #ifndef EG_DEPTH_ONLY
     const VertexAttributes vertex = g_SkinnedAttributes[vertexIndex];

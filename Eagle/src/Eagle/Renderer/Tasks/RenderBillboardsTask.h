@@ -38,6 +38,8 @@ namespace Eagle
 		const Ref<Buffer>& GetVertexBuffer() const { return m_VertexBuffer; }
 		const Ref<Buffer>& GetIndexBuffer() const { return m_IndexBuffer; }
 
+		static void Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, uint32_t quadsCount, RenderStats& stats);
+
 	private:
 
 		struct BillboardData

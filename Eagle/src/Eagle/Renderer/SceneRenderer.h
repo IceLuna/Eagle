@@ -10,6 +10,7 @@
 #include "Tasks/SkinCacheTask.h"
 #include "Tasks/FrustumCullingTask.h"
 #include "Tasks/LightCullingTask.h"
+#include "Tasks/DepthPrepassTask.h"
 
 #include <ankerl/unordered_dense.h>
 
@@ -262,6 +263,11 @@ namespace Eagle
 		const Ref<Buffer>& GetBillboardsVertexBuffer() const;
 		const Ref<Buffer>& GetBillboardsIndexBuffer() const;
 
+		const Ref<ParticleSystemTask>& GetParticleSystemTask() const { return m_ParticleTask; }
+
+		// Geometry whose data is ready to be rendered this frame
+		DepthPrepassGeometry GetPreparedGeometry() const { return m_PreparedGeometry; }
+
 		const std::vector<Ref<Image>>& GetPointLightShadowMaps() const;
 		const std::vector<Ref<Image>>& GetPointLightShadowMapsColored() const;
 		const std::vector<Ref<Image>>& GetPointLightShadowMapsColoredDepth() const;
@@ -428,6 +434,7 @@ namespace Eagle
 		Ref<ScreenSpaceShadowsTask> m_ScreenSpaceShadows;
 		Ref<RendererTask> m_HZBTask;
 		Ref<OutlineTask> m_OutlineTask;
+		Ref<DepthPrepassTask> m_DepthPrepassTask;
 		
 		Ref<Buffer> m_CameraDataBuffer;
 		
@@ -459,6 +466,7 @@ namespace Eagle
 		glm::mat4 m_PrevProjection = glm::mat4(1.f);
 		glm::mat4 m_PrevViewProjection = glm::mat4(1.f);
 		bool m_bHasPrevCameraMatrices = false;
+		DepthPrepassGeometry m_PreparedGeometry = DepthPrepassGeometry::None;
 
 		std::vector<glm::mat4> m_CameraCascadeProjections = std::vector<glm::mat4>(EG_CASCADES_COUNT);
 		std::vector<float> m_CameraCascadeFarPlanes = std::vector<float>(EG_CASCADES_COUNT);

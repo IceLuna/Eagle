@@ -1550,6 +1550,28 @@ namespace Eagle
 			{
 				UI::BeginPropertyGrid("IBLSceneSettings");
 
+				bool bUseSkyAsBackground = m_CurrentScene->GetUseSkyAsBackground();
+				if (UI::Property("Sky as background", bUseSkyAsBackground, s_SkyHelpMsg))
+				{
+					m_CurrentScene->SetUseSkyAsBackground(bUseSkyAsBackground);
+					bChanged = true;
+				}
+
+				bool bRenderSkybox = m_CurrentScene->IsRenderSkyboxEnabled();
+				if (UI::Property("Render Skybox", bRenderSkybox, "If disabled, IBL will still light the scene"))
+				{
+					m_CurrentScene->SetRenderSkybox(bRenderSkybox);
+					bChanged = true;
+				}
+
+				bool bEnableSkybox = m_CurrentScene->IsSkyboxEnabled();
+				if (UI::Property("Enable Skybox", bEnableSkybox, s_SkyboxEnableHelpMsg))
+				{
+					m_CurrentScene->SetSkyboxEnabled(bEnableSkybox);
+					bChanged = true;
+				}
+				ImGui::Separator();
+
 				auto cubemap = m_CurrentScene->GetSkybox();
 				if (EditorResources::DrawAssetSelection("IBL", cubemap))
 				{
@@ -1595,26 +1617,6 @@ namespace Eagle
 				}
 
 				ImGui::Separator();
-				bool bUseSkyAsBackground = m_CurrentScene->GetUseSkyAsBackground();
-				if (UI::Property("Sky as background", bUseSkyAsBackground, s_SkyHelpMsg))
-				{
-					m_CurrentScene->SetUseSkyAsBackground(bUseSkyAsBackground);
-					bChanged = true;
-				}
-
-				bool bRenderSkybox = m_CurrentScene->IsRenderSkyboxEnabled();
-				if (UI::Property("Render Skybox", bRenderSkybox, "If disabled, IBL will still light the scene"))
-				{
-					m_CurrentScene->SetRenderSkybox(bRenderSkybox);
-					bChanged = true;
-				}
-
-				bool bEnableSkybox = m_CurrentScene->IsSkyboxEnabled();
-				if (UI::Property("Enable Skybox", bEnableSkybox, s_SkyboxEnableHelpMsg))
-				{
-					m_CurrentScene->SetSkyboxEnabled(bEnableSkybox);
-					bChanged = true;
-				}
 
 				UI::EndPropertyGrid();
 				UI::PopTreeNode();
@@ -1741,6 +1743,36 @@ namespace Eagle
 		}
 
 		UI::EndPropertyGrid();
+
+		// Depth prepass settings
+		{
+			ImGui::Separator();
+			if (UI::PushTreeNode("Depth Prepass"))
+			{
+				UI::BeginPropertyGrid("Depth Prepass Settings");
+
+				DepthPrepassSettings& settings = options.DepthPrepass;
+
+				if (UI::Property("Enable", settings.bEnable, "Renders the depth of opaque meshes before the base pass, so that the base pass shades only the visible fragments"))
+				{
+					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed Depth Prepass to: {}", settings.bEnable);
+				}
+
+				if (!settings.bEnable)
+					UI::PushItemDisabled();
+				if (UI::Property("Include Masked", settings.bIncludeMasked, "Masked meshes are alpha tested in the prepass, so that the base pass doesn't have to"))
+				{
+					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed Depth Prepass Include Masked to: {}", settings.bIncludeMasked);
+				}
+				if (!settings.bEnable)
+					UI::PopItemDisabled();
+
+				UI::EndPropertyGrid();
+				UI::PopTreeNode();
+			}
+		}
 
 		// Auto Exposure settings
 		{

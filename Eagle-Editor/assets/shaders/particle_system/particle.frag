@@ -3,6 +3,7 @@
 
 #define EG_NO_MATERIALS
 #include "pipeline_layout.h"
+#include "particle_system/particle_texture.h"
 
 // Inputs
 layout(location = 0) in vec4 i_Color;
@@ -34,17 +35,7 @@ void main()
 	vec4 color = i_Color;
 	if (i_TextureIndex != EG_INVALID_INDEX)
 	{
-		vec4 texColor;
-		if (HasFlag(i_Flags, Particle_BlendAnimation_Mask))
-		{
-			const vec4 color0 = ReadTexture_sRGB(i_TextureIndex, i_UVs.xy);
-			const vec4 color1 = ReadTexture_sRGB(i_TextureIndex, i_UVs.zw);
-			texColor = mix(color0, color1, i_AnimationLerp);
-		}
-		else
-		{
-			texColor = ReadTexture_sRGB(i_TextureIndex, i_UVs.xy);
-		}
+		const vec4 texColor = Particle_ReadTexture(i_TextureIndex, i_Flags, i_UVs, i_AnimationLerp);
 
 #ifndef EG_BLEND
 		// Alpha-mask the texture so that sprites aren't rendered as solid quads.

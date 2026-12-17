@@ -141,6 +141,12 @@ namespace Eagle
 		out << YAML::Key << "EdgeThreshold" << YAML::Value << settings.MSAAParams.EdgeThreshold;
 		out << YAML::EndMap; // MSAA Settings
 
+		out << YAML::Key << "Depth Prepass Settings";
+		out << YAML::BeginMap;
+		out << YAML::Key << "bEnable" << YAML::Value << settings.DepthPrepass.bEnable;
+		out << YAML::Key << "bIncludeMasked" << YAML::Value << settings.DepthPrepass.bIncludeMasked;
+		out << YAML::EndMap; // Depth Prepass Settings
+
 		out << YAML::Key << "Fog Settings";
 		out << YAML::BeginMap;
 		out << YAML::Key << "Color" << YAML::Value << fogSettings.Color;
@@ -361,6 +367,14 @@ namespace Eagle
 			settings.MSAAParams.Samples = Utils::GetEnumFromName<MSAASamples>(msaaSettingsNode["Samples"].as<std::string>());
 			if (auto node = msaaSettingsNode["EdgeThreshold"])
 				settings.MSAAParams.EdgeThreshold = node.as<float>();
+		}
+
+		if (auto depthPrepassNode = data["Depth Prepass Settings"])
+		{
+			if (auto node = depthPrepassNode["bEnable"])
+				settings.DepthPrepass.bEnable = node.as<bool>();
+			if (auto node = depthPrepassNode["bIncludeMasked"])
+				settings.DepthPrepass.bIncludeMasked = node.as<bool>();
 		}
 
 		if (auto fogSettingsNode = data["Fog Settings"])

@@ -175,8 +175,8 @@ namespace Eagle
 			dispatchParameters.output = ToFfxResource(m_Result, L"SSSR_Output");
 			dispatchParameters.normalUnPackMul = 1.0f;
 			dispatchParameters.normalUnPackAdd = 0.0f;
-			dispatchParameters.motionVectorScale.x = 1.0f;
-			dispatchParameters.motionVectorScale.y = 1.0f;
+			dispatchParameters.motionVectorScale.x = -1.0f;
+			dispatchParameters.motionVectorScale.y = -1.0f;
 			dispatchParameters.roughnessChannel = 2; // Roughness is in B channel
 			dispatchParameters.isRoughnessPerceptual = true;
 			dispatchParameters.renderSize.width = m_Size.x;

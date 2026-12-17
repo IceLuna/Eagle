@@ -45,7 +45,7 @@ void main()
 
     const float opacity = MSDF_COVERAGE(g_FontAtlases[nonuniformEXT(i_AtlasIndex)], i_TexCoords);
 
-    if (opacity < 0.5f)
+    if (opacity < EG_TEXT_COVERAGE_THRESHOLD)
     {
         discard;
         return;

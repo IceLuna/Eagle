@@ -121,13 +121,15 @@ namespace Eagle
 		m_Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 1, 0);
 
 		const uint32_t quadsCount = (uint32_t)(m_Vertices.size() / 4);
+		Draw(cmd, m_Pipeline, m_VertexBuffer, m_IndexBuffer, quadsCount, m_Renderer.GetStats());
+	}
 
-		auto& stats = m_Renderer.GetStats();
+	void RenderBillboardsTask::Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer, uint32_t quadsCount, RenderStats& stats)
+	{
 		++stats.DrawCalls;
 
-		const float& gamma = m_Renderer.GetOptions_RT().Gamma;
-		cmd->BeginGraphics(m_Pipeline);
-		cmd->DrawIndexed(m_VertexBuffer, m_IndexBuffer, quadsCount * 6, 0, 0);
+		cmd->BeginGraphics(pipeline);
+		cmd->DrawIndexed(vertexBuffer, indexBuffer, quadsCount * 6, 0, 0);
 		cmd->EndGraphics();
 	}
 

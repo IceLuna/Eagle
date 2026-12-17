@@ -340,6 +340,7 @@ namespace Eagle
 		EG_GPU_TIMING_SCOPED(cmd, "Particle System");
 		EG_CPU_TIMING_SCOPED("Particle System");
 
+		bHasRenderData = false;
 		GrowPoolIfParticlesWereDropped(cmd);
 		Update(cmd);
 
@@ -369,6 +370,7 @@ namespace Eagle
 		cmd->TransitionLayout(m_DrawArgs, BufferLayoutType::StorageBuffer, BufferReadAccess::IndirectArgument);
 
 		RenderPass(cmd);
+		bHasRenderData = true;
 
 		m_PingPong = 1u - m_PingPong;
 	}
@@ -1175,11 +1177,7 @@ namespace Eagle
 		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Render");
 		EG_CPU_TIMING_SCOPED("Particle System. Render");
 
-		struct PushData
-		{
-			glm::mat4 View;
-			glm::mat4 Proj;
-		} pushData;
+		DrawPushData pushData;
 		pushData.View = m_Renderer.GetViewMatrix();
 		pushData.Proj = m_Renderer.GetProjectionMatrix();
 
@@ -1205,15 +1203,20 @@ namespace Eagle
 
 		auto& stats = m_Renderer.GetStats();
 
-		cmd->BeginGraphics(m_BillboardRender);
-		cmd->SetGraphicsRootConstants(&pushData, nullptr);
-		cmd->DrawIndirect(m_DrawArgs, 0, 1, sizeof(DrawIndirectArgs));
-		cmd->EndGraphics();
-		++stats.DrawCalls;
+		DrawOpaque(cmd, m_BillboardRender, m_DrawArgs, pushData, stats);
 
 		cmd->BeginGraphics(m_BillboardRenderTranslucent);
 		cmd->SetGraphicsRootConstants(&pushData, nullptr);
 		cmd->DrawIndirect(m_DrawArgs, sizeof(DrawIndirectArgs), 1, sizeof(DrawIndirectArgs));
+		cmd->EndGraphics();
+		++stats.DrawCalls;
+	}
+
+	void ParticleSystemTask::DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& drawArgs, const DrawPushData& pushData, RenderStats& stats)
+	{
+		cmd->BeginGraphics(pipeline);
+		cmd->SetGraphicsRootConstants(&pushData, nullptr);
+		cmd->DrawIndirect(drawArgs, 0, 1, sizeof(DrawIndirectArgs));
 		cmd->EndGraphics();
 		++stats.DrawCalls;
 	}

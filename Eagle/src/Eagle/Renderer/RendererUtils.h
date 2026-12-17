@@ -561,6 +561,14 @@ namespace Eagle
         bool operator!= (const MSAASettings& other) const { return !(*this == other); }
     };
 
+    struct DepthPrepassSettings
+    {
+        bool bEnable = false;
+        bool bIncludeMasked = false;
+
+        bool operator== (const DepthPrepassSettings& other) const = default;
+    };
+
     struct PhotoLinearTonemappingSettings
     {
         float Sensitivity = 0.4f;
@@ -1258,6 +1266,7 @@ namespace Eagle
         AmbientOcclusion AO = AmbientOcclusion::None;
         AAMethod AA = AAMethod::None;
         MSAASettings MSAAParams;
+        DepthPrepassSettings DepthPrepass;
         bool bTranslucentShadows = true;
         bool bEnableSoftShadows = false;
         bool bEnableCSMSmoothTransition = true;
@@ -1298,6 +1307,7 @@ namespace Eagle
                 AO == other.AO &&
                 AA == other.AA &&
                 MSAAParams == other.MSAAParams &&
+                DepthPrepass == other.DepthPrepass &&
                 bTranslucentShadows == other.bTranslucentShadows &&
                 bEnableSoftShadows == other.bEnableSoftShadows &&
                 bEnableCSMSmoothTransition == other.bEnableCSMSmoothTransition &&

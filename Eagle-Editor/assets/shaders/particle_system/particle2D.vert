@@ -1,5 +1,6 @@
 #include "particle_system/common.h"
 #include "utils.h"
+#include "clip_position.h"
 
 const vec2 s_Positions[6] = vec2[](
     vec2(-0.5, -0.5),
@@ -108,7 +109,7 @@ void main()
         position.xyz += quadPos;
     }
 
-    gl_Position = g_Proj * position;
+    gl_Position = EG_ToClip(g_Proj, position);
 
 #ifdef EG_BLEND
     o_ViewDistance = -position.z; // The camera looks down -z

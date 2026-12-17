@@ -20,7 +20,7 @@ void main()
     const vec4 color = ReadTexture_sRGB(i_TextureIndex, i_TexCoords);
 
     // Alpha mask
-    if (color.a < 0.9f)
+    if (color.a < EG_BILLBOARD_OPACITY_THRESHOLD)
         discard;
 
     outAlbedo = color;

@@ -19,6 +19,7 @@ namespace Eagle
 		const auto& settings = renderer.GetOptions();
 		bMotionRequired = settings.InternalState.bMotionBuffer;
 		bGeometricSpecularAA = settings.bGeometricSpecularAA;
+		m_DepthPrepass = settings.DepthPrepass;
 
 		InitPipeline();
 	}
@@ -115,12 +116,24 @@ namespace Eagle
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;
 
+		// The depth prepass has rendered the depth of the opaque meshes
+		if (m_DepthPrepass.bEnable)
+		{
+			state.DepthStencilAttachment.bWriteDepth = false;
+			state.DepthStencilAttachment.DepthCompareOp = CompareOperation::Equal;
+		}
+
 		if (m_OpaquePipeline)
 			m_OpaquePipeline->SetState(state);
 		else
 			m_OpaquePipeline = PipelineGraphics::Create(state);
 
-		fragmentDefines["EG_MASKED"] = "";
+		// If the depth prepass has rendered the masked meshes too, it has alpha tested them already. So they're handled like the opaque ones
+		if (!m_DepthPrepass.bEnable || !m_DepthPrepass.bIncludeMasked)
+		{
+			state.DepthStencilAttachment = depthAttachment;
+			fragmentDefines["EG_MASKED"] = "";
+		}
 		state.FragmentShader = Shader::Create("mesh.frag", ShaderType::Fragment, fragmentDefines);
 
 		if (m_MaskedPipeline)

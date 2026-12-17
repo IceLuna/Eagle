@@ -718,6 +718,8 @@ namespace Eagle::Script
 	void Eagle_Renderer_GetGTAOSettings(uint32_t* outSamples, uint32_t* outStepsPerSample, float* outRadius, float* outFalloffRange, bool* outGenerateBentNormals, bool* outHalfRes);
 	void Eagle_Renderer_SetMSAASettings(MSAASamples samples, float edgeThreshold);
 	void Eagle_Renderer_GetMSAASettings(MSAASamples* outSamples, float* outEdgeThreshold);
+	void Eagle_Renderer_SetDepthPrepassSettings(bool bEnable, bool bIncludeMasked);
+	void Eagle_Renderer_GetDepthPrepassSettings(bool* outEnable, bool* outIncludeMasked);
 	void Eagle_Renderer_SetPhotoLinearTonemappingSettings(float sensitivity, float exposureTime, float fStop);
 	void Eagle_Renderer_GetPhotoLinearTonemappingSettings(float* outSensitivity, float* outExposureTime, float* outfStop);
 	void Eagle_Renderer_SetFilmicTonemappingSettings(float whitePoint);

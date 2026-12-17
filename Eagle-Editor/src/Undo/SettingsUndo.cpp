@@ -57,6 +57,7 @@ namespace Eagle
 			{ "SSAO Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.SSAOSettings == b.SSAOSettings; } },
 			{ "GTAO Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.GTAOSettings == b.GTAOSettings; } },
 			{ "MSAA Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.MSAAParams == b.MSAAParams; } },
+			{ "Depth Prepass Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.DepthPrepass == b.DepthPrepass; } },
 			{ "Volumetric Lights Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.VolumetricSettings == b.VolumetricSettings; } },
 			{ "Fog Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.FogSettings == b.FogSettings; } },
 			{ "Depth of Field Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.DOFSettings == b.DOFSettings; } },

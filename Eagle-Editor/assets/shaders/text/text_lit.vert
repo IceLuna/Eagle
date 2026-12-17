@@ -1,5 +1,6 @@
 #include "defines.h"
 #include "text/text_lit_vertex_input_layout.h"
+#include "clip_position.h"
 
 #ifndef EG_DEPTH_ONLY
 #define EG_NO_TEXTURES
@@ -61,7 +62,7 @@ void main()
     const uint transformIndex = a_TransformIndex & (~EG_RECEIVES_DECALS_MASK); // Get all but the highest bit
 
     const mat4 model = g_Transforms[transformIndex];
-    gl_Position = g_ViewProj * model * vec4(a_Position, 0.f, 1.0);
+    gl_Position = EG_ModelToClip(g_ViewProj, model, vec4(a_Position, 0.f, 1.0));
 
 #ifndef EG_DEPTH_ONLY
     const uint materialIndex  = a_MaterialIndex;

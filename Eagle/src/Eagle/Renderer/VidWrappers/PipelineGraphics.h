@@ -19,6 +19,7 @@ namespace Eagle
 	{
 		glm::vec4 ClearColor{ 0.f };
 		BlendState BlendingState;
+		glm::bvec4 WriteMask = glm::bvec4(true); // Which components (RGBA) are written
 		bool bBlendEnabled = false;
 	};
 

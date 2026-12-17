@@ -80,6 +80,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::GetPhotoLinearTonemappingSettings_Native", Eagle::Script::Eagle_Renderer_GetPhotoLinearTonemappingSettings);
 		mono_add_internal_call("Eagle.Renderer::SetMSAASettings_Native", Eagle::Script::Eagle_Renderer_SetMSAASettings);
 		mono_add_internal_call("Eagle.Renderer::GetMSAASettings_Native", Eagle::Script::Eagle_Renderer_GetMSAASettings);
+		mono_add_internal_call("Eagle.Renderer::SetDepthPrepassSettings_Native", Eagle::Script::Eagle_Renderer_SetDepthPrepassSettings);
+		mono_add_internal_call("Eagle.Renderer::GetDepthPrepassSettings_Native", Eagle::Script::Eagle_Renderer_GetDepthPrepassSettings);
 		mono_add_internal_call("Eagle.Renderer::SetFilmicTonemappingSettings_Native", Eagle::Script::Eagle_Renderer_SetFilmicTonemappingSettings);
 		mono_add_internal_call("Eagle.Renderer::GetFilmicTonemappingSettings_Native", Eagle::Script::Eagle_Renderer_GetFilmicTonemappingSettings);
 		mono_add_internal_call("Eagle.Renderer::SetAgXTonemappingSettings_Native", Eagle::Script::Eagle_Renderer_SetAgXTonemappingSettings);

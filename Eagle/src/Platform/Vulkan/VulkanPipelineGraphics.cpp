@@ -223,9 +223,11 @@ namespace Eagle
 
 		std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachmentStates(colorAttachmentsCount);
 		VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-		colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 		for (size_t i = 0; i < colorAttachmentsCount; ++i)
 		{
+			const glm::bvec4& writeMask = m_State.ColorAttachments[i].WriteMask;
+			colorBlendAttachment.colorWriteMask = (writeMask.r ? VK_COLOR_COMPONENT_R_BIT : 0) | (writeMask.g ? VK_COLOR_COMPONENT_G_BIT : 0) |
+				(writeMask.b ? VK_COLOR_COMPONENT_B_BIT : 0) | (writeMask.a ? VK_COLOR_COMPONENT_A_BIT : 0);
 			colorBlendAttachment.blendEnable = m_State.ColorAttachments[i].bBlendEnabled;
 
 			const BlendState& blendState = m_State.ColorAttachments[i].BlendingState;

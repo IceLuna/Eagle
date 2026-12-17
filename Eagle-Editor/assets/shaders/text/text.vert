@@ -1,4 +1,5 @@
 #include "text/text_unlit_vertex_input_layout.h"
+#include "clip_position.h"
 
 layout(push_constant) uniform PushConstants
 {
@@ -45,7 +46,7 @@ layout(set = 0, binding = 2) uniform CameraData
 void main()
 {
     const mat4 model = g_Transforms[a_TransformIndex];
-    gl_Position = g_ViewProj * model * vec4(a_Position, 0.f, 1.0);
+    gl_Position = EG_ModelToClip(g_ViewProj, model, vec4(a_Position, 0.f, 1.0));
 
     o_TexCoords = a_TexCoords;
     o_Color = a_Color;

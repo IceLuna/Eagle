@@ -123,7 +123,8 @@ void main()
 
 		shadingNormal = normalize(ComputeTBN(worldPos, decalUV, geometryNormal) * shadingNormal);
 
-		outGeometryShadingNormals = vec4(EncodeNormal(geometryNormal), EncodeNormal(shadingNormal));
+		// Geometry normals (.xy) are masked out by the pipeline (GBuffer keeps the original values)
+		outGeometryShadingNormals = vec4(0.f, 0.f, EncodeNormal(shadingNormal));
 	}
 	const float roughness = ApplyGeometricSpecularAntiAliasing(geometryNormal, material.Roughness);
 
