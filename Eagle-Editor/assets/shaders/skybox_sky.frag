@@ -6,7 +6,15 @@
 #include "defines.h"
 
 layout(location = 0) in vec3 i_Pos;
+#ifdef EG_MOTION
+layout(location = 1) in vec3 i_CurPos;
+layout(location = 2) in vec3 i_PrevPos;
+#endif
+
 layout(location = 0) out vec4 outColor;
+#ifdef EG_MOTION
+layout(location = 1) out vec2 outMotion;
+#endif
 
 layout(constant_id = 0) const bool s_Cirrus = false;
 layout(constant_id = 1) const bool s_Cumulus = false;
@@ -162,6 +170,10 @@ float fbm(vec3 p) // TODO: Optimize?
 
 void main()
 {
+#ifdef EG_MOTION
+    outMotion = ((i_CurPos.xy / i_CurPos.z) - (i_PrevPos.xy / i_PrevPos.z)) * 0.5f; // The + 0.5 part is unnecessary, since it cancels out in a-b anyway
+#endif
+
     vec3 color = Atmosphere(
         normalize(i_Pos),               // normalized ray direction
         vec3(0,6372e3,0),               // ray origin

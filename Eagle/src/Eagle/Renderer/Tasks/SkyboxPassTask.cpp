@@ -20,6 +20,16 @@ namespace Eagle
 		m_Clouds.bCumulus = sky.bEnableCumulusClouds;
 		m_Clouds.CumulusLayers = sky.CumulusLayers;
 
+		bMotionRequired = m_Renderer.GetOptions_RT().InternalState.bMotionBuffer;
+		InitPipeline();
+	}
+
+	void SkyboxPassTask::InitWithOptions(const SceneRendererSettings& settings)
+	{
+		if (bMotionRequired == settings.InternalState.bMotionBuffer)
+			return;
+
+		bMotionRequired = settings.InternalState.bMotionBuffer;
 		InitPipeline();
 	}
 
@@ -72,12 +82,16 @@ namespace Eagle
 				ReloadSkyPipeline();
 			}
 
+			if (bMotionRequired)
+				m_SkyPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 1);
 			cmd->BeginGraphics(m_SkyPipeline);
 			cmd->SetGraphicsRootConstants(&ViewProj[0][0], &pushData);
 		}
 		else
 		{
 			m_IBLPipeline->SetImageSampler(skybox->GetTexture()->GetImage(), Sampler::BilinearSampler, 0, 0);
+			if (bMotionRequired)
+				m_IBLPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 1);
 			cmd->BeginGraphics(m_IBLPipeline);
 			cmd->SetGraphicsRootConstants(&ViewProj[0][0], nullptr);
 		}
@@ -104,16 +118,32 @@ namespace Eagle
 		depthAttachment.ClearOperation = ClearOperation::Load;
 		depthAttachment.DepthCompareOp = CompareOperation::GreaterEqual;
 
+		ShaderDefines defines;
+		if (bMotionRequired)
+			defines["EG_MOTION"] = "";
+
 		PipelineGraphicsState state;
-		state.VertexShader = Shader::Create("skybox.vert", ShaderType::Vertex);
-		state.FragmentShader = Shader::Create("skybox_ibl.frag", ShaderType::Fragment);
+		state.VertexShader = Shader::Create("skybox.vert", ShaderType::Vertex, defines);
+		state.FragmentShader = Shader::Create("skybox_ibl.frag", ShaderType::Fragment, defines);
 		state.ColorAttachments.push_back(colorAttachment);
+		if (bMotionRequired)
+		{
+			ColorAttachment motionAttachment;
+			motionAttachment.Image = m_Renderer.GetGBuffer().Motion;
+			motionAttachment.InitialLayout = ImageLayoutType::RenderTarget;
+			motionAttachment.FinalLayout = ImageLayoutType::RenderTarget;
+			motionAttachment.ClearOperation = ClearOperation::Load;
+			state.ColorAttachments.push_back(motionAttachment);
+		}
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Back;
 
-		m_IBLPipeline = PipelineGraphics::Create(state);
+		if (m_IBLPipeline)
+			m_IBLPipeline->SetState(state);
+		else
+			m_IBLPipeline = PipelineGraphics::Create(state);
 
-		state.FragmentShader = Shader::Create("skybox_sky.frag", ShaderType::Fragment);
+		state.FragmentShader = Shader::Create("skybox_sky.frag", ShaderType::Fragment, defines);
 		
 		ShaderSpecializationInfo constants;
 		constants.Data = &m_Clouds;
@@ -121,7 +151,10 @@ namespace Eagle
 		constants.MapEntries = { {0, 0, 4}, {1, 4, 4}, {2, 8, 4} };
 		state.FragmentSpecializationInfo = constants;
 
-		m_SkyPipeline = PipelineGraphics::Create(state);
+		if (m_SkyPipeline)
+			m_SkyPipeline->SetState(state);
+		else
+			m_SkyPipeline = PipelineGraphics::Create(state);
 	}
 	
 	void SkyboxPassTask::ReloadSkyPipeline()

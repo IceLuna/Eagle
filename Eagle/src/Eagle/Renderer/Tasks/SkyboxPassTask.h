@@ -13,6 +13,7 @@ namespace Eagle
 		SkyboxPassTask(SceneRenderer& renderer);
 
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
+		void InitWithOptions(const SceneRendererSettings& settings) override;
 		void OnResize(glm::uvec2 size) override
 		{
 			m_IBLPipeline->Resize(size.x, size.y);
@@ -26,6 +27,7 @@ namespace Eagle
 	private:
 		Ref<PipelineGraphics> m_IBLPipeline;
 		Ref<PipelineGraphics> m_SkyPipeline;
+		bool bMotionRequired = false;
 
 		struct Clouds
 		{

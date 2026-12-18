@@ -1111,7 +1111,7 @@ namespace Eagle
 
     struct MotionBlurSettings
     {
-        float Strength = 1.f; // [0; 1]
+        float Strength = 1.f;
         uint32_t NumSamples = 16;
         
         // If a motion vector's magnitude is lower then this value, no motion blur is applied.

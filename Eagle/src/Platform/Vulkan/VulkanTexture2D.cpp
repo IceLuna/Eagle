@@ -122,11 +122,9 @@ namespace Eagle
 		ImageSpecifications imageSpecs;
 		imageSpecs.Size = m_Size;
 		imageSpecs.Format = m_Format;
-		imageSpecs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst; // To sample in shader and to write texture data to it
+		imageSpecs.Usage = ImageUsage::Sampled | ImageUsage::TransferDst | ImageUsage::TransferSrc;
 		imageSpecs.SamplesCount = m_Specs.SamplesCount;
 		imageSpecs.MipsCount = m_Specs.MipsCount;
-		if (imageSpecs.MipsCount > 1)
-			imageSpecs.Usage |= ImageUsage::TransferSrc;
 
 		return MakeRef<VulkanImage>(imageSpecs, m_DebugName);
 	}

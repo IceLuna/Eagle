@@ -48,6 +48,24 @@ vec3 positions[VERTEX_COUNT] = vec3[](
 );
 
 layout(location = 0) out vec3 o_Pos;
+#ifdef EG_MOTION
+layout(location = 1) out vec3 o_CurPos;
+layout(location = 2) out vec3 o_PrevPos;
+
+layout(set = 0, binding = 1) uniform CameraData
+{
+    mat4 View;
+    mat4 InvViewProj;
+    mat4 ViewProj;
+    mat4 PrevViewProj;
+    mat4 Proj;
+    mat4 InvProj;
+    mat4 PrevProj;
+    mat4 PrevView;
+    mat4 ViewProjUnjittered;
+    mat4 PrevViewProjUnjittered;
+} g_Camera;
+#endif
 
 layout(push_constant) uniform PushConstants
 {
@@ -65,4 +83,12 @@ void main()
 #endif
 
     o_Pos = pos.xyz;
+
+#ifdef EG_MOTION
+    const vec4 curPos = g_Camera.ViewProjUnjittered * vec4(pos.xyz, 0.0);
+    o_CurPos = curPos.xyw;
+
+    const vec4 prevPos = g_Camera.PrevViewProjUnjittered * vec4(pos.xyz, 0.0);
+    o_PrevPos = prevPos.xyw;
+#endif
 }

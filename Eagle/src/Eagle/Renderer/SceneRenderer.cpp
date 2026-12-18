@@ -809,6 +809,7 @@ namespace Eagle
 		m_Text2DTask->InitWithOptions(options);
 		m_Images2DTask->InitWithOptions(options);
 		m_PBRPassTask->InitWithOptions(options);
+		m_SkyboxPassTask->InitWithOptions(options);
 		m_RenderLinesTask->InitWithOptions(options);
 		m_RenderLines2DTask->InitWithOptions(options);
 		m_RenderTrianglesTask->InitWithOptions(options);
