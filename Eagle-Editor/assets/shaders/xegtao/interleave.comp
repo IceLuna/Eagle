@@ -4,6 +4,21 @@
 layout(binding = 0) uniform sampler2D g_AO;
 layout(binding = 1) uniform sampler2D g_Edges;
 layout(binding = 2, r8) uniform writeonly image2D g_Result;
+#ifdef XE_GTAO_COMPUTE_BENT_NORMALS
+layout(binding = 3) uniform usampler2D g_BentNormals;
+layout(binding = 4, r32ui) uniform writeonly uimage2D g_ResultBentNormals;
+
+// Bends are packed into uint, so they can't be filtered by the sampler. Filter them manually
+vec3 SampleBendBilinear(vec2 uv)
+{
+	const uvec4 packed = textureGather(g_BentNormals, uv, 0); // (0, 1), (1, 1), (1, 0), (0, 0)
+	const vec2 f = fract(uv * vec2(textureSize(g_BentNormals, 0)) - 0.5);
+
+	const vec3 top    = mix(XeGTAO_UnpackBend(packed.w), XeGTAO_UnpackBend(packed.z), f.x);
+	const vec3 bottom = mix(XeGTAO_UnpackBend(packed.x), XeGTAO_UnpackBend(packed.y), f.x);
+	return mix(top, bottom, f.y);
+}
+#endif
 
 layout(push_constant) uniform PushConstants
 {
@@ -56,4 +71,12 @@ void main()
 	ao = dot(vec4(ao, aoHorizontal, aoVertical, aoDiagonal), blendWeights) / blendWeightsSum;
 
 	imageStore(g_Result, pixelCoords, vec4(vec3(ao), 1));
+
+#ifdef XE_GTAO_COMPUTE_BENT_NORMALS
+	const vec3 bend = (XeGTAO_UnpackBend(texelFetch(g_BentNormals, pixelCoords / 2, 0).x) * blendWeights.x
+		+ SampleBendBilinear(uvHorizontal) * blendWeights.y
+		+ SampleBendBilinear(uvVertical) * blendWeights.z
+		+ SampleBendBilinear(uvDiagonal) * blendWeights.w) / blendWeightsSum;
+	imageStore(g_ResultBentNormals, pixelCoords, uvec4(XeGTAO_PackBend(bend)));
+#endif
 }

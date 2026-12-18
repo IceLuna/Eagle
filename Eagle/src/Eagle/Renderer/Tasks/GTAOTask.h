@@ -31,7 +31,7 @@ namespace Eagle
 		}
 
 		const Ref<Image>& GetResult() const { return m_Denoised; }
-		const Ref<Image>& GetBentNormals() const { return m_GTAOBentNormalsPassImage; }
+		const Ref<Image>& GetBentNormals() const { return m_DenoisedBentNormals; }
 
 	private:
 		void InitResources();
@@ -77,9 +77,10 @@ namespace Eagle
 		Ref<Image> m_Depth;
 
 		Ref<Image> m_Denoised;
+		Ref<Image> m_DenoisedBentNormals;
 
 		Ref<Image> m_GTAOPassImage[2];
-		Ref<Image> m_GTAOBentNormalsPassImage;
+		Ref<Image> m_GTAOBentNormalsPassImage[2];
 		Ref<Image> m_GTAOEdgesImage;
 		
 		glm::uvec2 m_PassSize = glm::uvec2(1u);

@@ -7,6 +7,9 @@
 
 #define EG_PIXEL_COORDS vec2(gl_GlobalInvocationID)
 #include "light_utils.h"
+#ifdef EG_BENT_NORMALS
+#include "xegtao/bent_normals.h"
+#endif
 
 layout(set = 6, binding = 0, r11f_g11f_b10f) uniform image2D g_Result;
 
@@ -124,8 +127,7 @@ void main()
     {
         const vec3 shadingNormal = DecodeNormal(encodedNormals.zw);
 #ifdef EG_BENT_NORMALS
-        const vec2 encodedNormal = unpackHalf2x16(texture(g_BentNormals, uv).x);
-        const vec3 bentNormal = DecodeNormal(encodedNormal);
+        const vec3 bentNormal = normalize(shadingNormal + XeGTAO_UnpackBend(texture(g_BentNormals, uv).x));
         ambient += EvaluateIBL(albedo, F0, shadingNormal, bentNormal, V, roughness, metalness, g_MaxReflectionLOD) * g_IBLIntensity;
 #else
         ambient += EvaluateIBL(albedo, F0, shadingNormal, V, roughness, metalness, g_MaxReflectionLOD) * g_IBLIntensity;

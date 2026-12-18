@@ -2,6 +2,7 @@
 #define XE_GTAO
 
 #include "utils.h"
+#include "xegtao/bent_normals.h"
 
 #define XE_GTAO_FP32_DEPTHS
 #define XE_GTAO_DEPTH_MIP_LEVELS 0
@@ -451,13 +452,12 @@ void XeGTAO_MainPass(
     imageStore(g_Result, pixCoord, vec4(vec3(visibility), 1));
 
 #ifdef XE_GTAO_COMPUTE_BENT_NORMALS
-    // We flipped it at the beginning. Flip back and convert to worlds space
+    // We flipped them at the beginning. Flip back and convert the bend to world space
     bentNormal.z = -bentNormal.z;
+    viewspaceNormal.z = -viewspaceNormal.z;
     bentNormal = normalize(bentNormal);
-    bentNormal = inverse(mat3(g_View)) * bentNormal;
-    const vec2 encodedNormal = EncodeNormal(bentNormal);
-    const uint packed = packHalf2x16(encodedNormal);
-    imageStore(g_BentNormalsResult, pixCoord, uvec4(packed));
+    const vec3 bend = inverse(mat3(g_View)) * (bentNormal - viewspaceNormal);
+    imageStore(g_BentNormalsResult, pixCoord, uvec4(XeGTAO_PackBend(bend)));
 #endif
 }
 #endif // #ifdef XE_GTAO_MAIN_PASS
@@ -469,8 +469,7 @@ void XeGTAO_DecodeGatherPartial(vec4 visibilities, uvec4 bentNormals, out AOTerm
 {
     for (int i = 0; i < 4; i++)
     {
-        const vec2 encodedNormal = unpackHalf2x16(bentNormals[i]);
-        outDecoded[i].xyz = DecodeNormal(encodedNormal);
+        outDecoded[i].xyz = XeGTAO_UnpackBend(bentNormals[i]);
         outDecoded[i].w = visibilities[i];
     }
 }
@@ -495,10 +494,7 @@ void XeGTAO_Output(uvec2 pixCoord, AOTermType outputValue, bool bFinalPass)
     imageStore(g_Result, ivec2(pixCoord), vec4(visibility));
 
 #ifdef XE_GTAO_COMPUTE_BENT_NORMALS
-    const vec3 bentNormal = normalize(outputValue.xyz);
-    const vec2 encodedNormal = EncodeNormal(bentNormal);
-    const uint packed = packHalf2x16(encodedNormal);
-    imageStore(g_ResultBentNormals, ivec2(pixCoord), uvec4(packed));
+    imageStore(g_ResultBentNormals, ivec2(pixCoord), uvec4(XeGTAO_PackBend(outputValue.xyz)));
 #endif
 }
 

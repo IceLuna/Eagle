@@ -45,6 +45,10 @@ void main()
     if (depth == EG_DEPTH_FAR)
     {
         imageStore(g_Result, pixelCoords, vec4(0.f));
+#ifdef XE_GTAO_COMPUTE_BENT_NORMALS
+        // The denoiser and the upscaler read neighbors (even zero weighted ones), so we need to write smth in order to avoid NaNs
+        imageStore(g_BentNormalsResult, pixelCoords, uvec4(XeGTAO_PackBend(vec3(0.f))));
+#endif
         return;
     }
 
