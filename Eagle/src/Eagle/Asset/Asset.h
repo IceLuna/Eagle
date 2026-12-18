@@ -382,6 +382,15 @@ namespace Eagle
 			bool operator==(const Settings& other) const = default;
 		};
 
+		static constexpr uint32_t MinCubeSize = 16;
+		static constexpr uint32_t MaxCubeSize = 4096;
+
+		// The largest side of a cube, generated from an equirectangular image of `sourceSize`, that still adds detail. It's a multiple of 16
+		static uint32_t GetMaxUsefulLayerSize(glm::uvec2 sourceSize);
+
+		// Rounds `size` to the nearest multiple of 16, and clamps it to [MinCubeSize, maxSize]
+		static uint32_t SnapCubeSize(uint32_t size, uint32_t maxSize);
+
 		// Returns false if the format or compression couldn't be changed because the texture data couldn't be loaded
 		bool SetSettings(const Settings& settings);
 		const Settings& GetSettings() const { return m_Settings; }

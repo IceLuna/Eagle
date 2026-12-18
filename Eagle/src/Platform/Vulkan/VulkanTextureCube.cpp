@@ -35,6 +35,24 @@ namespace Eagle
 		g_CaptureProjection * g_CaptureViews[5]
 	};
 
+	struct GenerationData
+	{
+		Ref<Image> SourceImage;
+		Ref<Image> CubeImage;
+		Ref<Image> IrradianceImage;
+		Ref<Image> PrefilterImage;
+		Ref<Sampler> CubemapSampler;
+		Ref<Sampler> PrefilterImageSampler;
+		Ref<PipelineGraphics> IBLPipeline;
+		Ref<PipelineGraphics> IrradiancePipeline;
+		Ref<PipelineGraphics> PrefilterPipeline;
+		std::array<Ref<Framebuffer>, 6> Framebuffers;
+		std::array<Ref<Framebuffer>, 6> IrradianceFramebuffers;
+		std::vector<std::array<Ref<Framebuffer>, 6>> PrefilterFramebuffers;
+		uint32_t LayerSize = 0;
+		bool bCompress = false;
+	};
+
 	VulkanTextureCube::VulkanTextureCube(const std::string& name, ImageFormat format, const void* data, glm::uvec2 size, uint32_t layerSize, uint32_t prefilterSize, bool bCompress)
 		: TextureCube(format, layerSize, prefilterSize, bCompress)
 		, m_DebugName(name)
@@ -106,7 +124,19 @@ namespace Eagle
 
 	void VulkanTextureCube::GenerateIBL()
 	{
-		m_Loaded = false;
+		// This runs on the main thread (or on the thread that loads the asset), while the render thread might be recording a frame that uses the current IBL.
+		// So nothing that the render thread reads is changed here. The new resources are created here and handed over to the render thread,
+		// which generates them and then replaces the current ones. Until then, the renderer keeps using the current IBL
+		if (!m_Texture2D)
+		{
+			EG_CORE_ERROR("Failed to generate IBL for '{}'. Its source texture was released (game builds release it after the IBL is generated)", m_DebugName);
+			return;
+		}
+
+		GenerationData data;
+		data.SourceImage = m_Texture2D->GetImage();
+		data.LayerSize = m_Size.x;
+		data.bCompress = m_Compress;
 
 		ImageSpecifications imageSpecs;
 		imageSpecs.Size = m_Size;
@@ -114,8 +144,8 @@ namespace Eagle
 		imageSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 		imageSpecs.Layout = ImageLayoutType::RenderTarget;
 		imageSpecs.bIsCube = true;
-		m_Image = MakeRef<VulkanImage>(imageSpecs, m_DebugName + "/Cube");
-		m_CubemapSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(m_Image->GetMipsCount() - 1u));
+		data.CubeImage = MakeRef<VulkanImage>(imageSpecs, m_DebugName + "/Cube");
+		data.CubemapSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(data.CubeImage->GetMipsCount() - 1u));
 
 		ImageSpecifications irradianceImageSpecs;
 		irradianceImageSpecs.Size = glm::uvec3{ TextureCube::IrradianceSize, TextureCube::IrradianceSize, 1 };
@@ -123,7 +153,7 @@ namespace Eagle
 		irradianceImageSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled;
 		irradianceImageSpecs.Layout = ImageLayoutType::RenderTarget;
 		irradianceImageSpecs.bIsCube = true;
-		m_IrradianceImage = MakeRef<VulkanImage>(irradianceImageSpecs, m_DebugName + "/Irradiance");
+		data.IrradianceImage = MakeRef<VulkanImage>(irradianceImageSpecs, m_DebugName + "/Irradiance");
 
 		ImageSpecifications prefilterImageSpecs;
 		prefilterImageSpecs.Size = glm::uvec3{ m_PrefilterSize, m_PrefilterSize, 1 };
@@ -132,71 +162,69 @@ namespace Eagle
 		prefilterImageSpecs.Layout = ImageLayoutType::RenderTarget;
 		prefilterImageSpecs.bIsCube = true;
 		prefilterImageSpecs.MipsCount = glm::min(CalculateMipCount(prefilterImageSpecs.Size), 6u);
-		m_PrefilterImage = MakeRef<VulkanImage>(prefilterImageSpecs, m_DebugName + "/Prefilter");
-		m_PrefilterImageSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(m_PrefilterImage->GetMipsCount() - 1u));
+		data.PrefilterImage = MakeRef<VulkanImage>(prefilterImageSpecs, m_DebugName + "/Prefilter");
+		data.PrefilterImageSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(data.PrefilterImage->GetMipsCount() - 1u));
 
-		m_IBLPipeline = RenderManager::CreateIBLPipeline(m_Image);
-		m_IrradiancePipeline = RenderManager::CreateIrradiancePipeline(m_IrradianceImage);
-		m_PrefilterPipeline = RenderManager::CreatePrefilterPipeline(m_PrefilterImage);
+		data.IBLPipeline = RenderManager::CreateIBLPipeline(data.CubeImage);
+		data.IrradiancePipeline = RenderManager::CreateIrradiancePipeline(data.IrradianceImage);
+		data.PrefilterPipeline = RenderManager::CreatePrefilterPipeline(data.PrefilterImage);
 
-		const void* renderpassHandle = m_IBLPipeline->GetRenderPassHandle();
-		const void* irradianceRenderpassHandle = m_IrradiancePipeline->GetRenderPassHandle();
+		const void* renderpassHandle = data.IBLPipeline->GetRenderPassHandle();
+		const void* irradianceRenderpassHandle = data.IrradiancePipeline->GetRenderPassHandle();
 		ImageView imageView{};
 		imageView.LayersCount = 1;
 		const glm::uvec2 squareSize = { m_Size.x, m_Size.y };
 		const glm::uvec2 irradianceSquareSize = { TextureCube::IrradianceSize, TextureCube::IrradianceSize };
 		const glm::uvec2 prefilterSquareSize = { m_PrefilterSize, m_PrefilterSize };
 
-		for (uint32_t i = 0; i < m_Framebuffers.size(); ++i)
+		for (uint32_t i = 0; i < data.Framebuffers.size(); ++i)
 		{
 			imageView.Layer = i;
-			m_Framebuffers[i] = MakeRef<VulkanFramebuffer>(m_Image, imageView, squareSize, renderpassHandle);
-			m_IrradianceFramebuffers[i] = MakeRef<VulkanFramebuffer>(m_IrradianceImage, imageView, irradianceSquareSize, irradianceRenderpassHandle);
+			data.Framebuffers[i] = MakeRef<VulkanFramebuffer>(data.CubeImage, imageView, squareSize, renderpassHandle);
+			data.IrradianceFramebuffers[i] = MakeRef<VulkanFramebuffer>(data.IrradianceImage, imageView, irradianceSquareSize, irradianceRenderpassHandle);
 		}
 
 		imageView = ImageView{};
 		imageView.LayersCount = 1;
 		const uint32_t mips = prefilterImageSpecs.MipsCount;
-		m_PrefilterFramebuffers.resize(mips);
+		data.PrefilterFramebuffers.resize(mips);
 		for (uint32_t mip = 0; mip < mips; ++mip)
 		{
 			imageView.MipLevel = mip;
-			auto& currentLayers = m_PrefilterFramebuffers[mip];
+			auto& currentLayers = data.PrefilterFramebuffers[mip];
 
 			for (uint32_t layer = 0; layer < currentLayers.size(); ++layer)
 			{
 				imageView.Layer = layer;
-				currentLayers[layer] = MakeRef<VulkanFramebuffer>(m_PrefilterImage, imageView, prefilterSquareSize >> mip, irradianceRenderpassHandle);
+				currentLayers[layer] = MakeRef<VulkanFramebuffer>(data.PrefilterImage, imageView, prefilterSquareSize >> mip, irradianceRenderpassHandle);
 			}
 		}
 
-		RenderManager::Submit([texture = shared_from_this()](const Ref<CommandBuffer>& cmd)
+		RenderManager::Submit([texture = shared_from_this(), data = std::move(data)](const Ref<CommandBuffer>& cmd)
 		{
-			const bool bCompress = texture->m_Compress;
-			Ref<PipelineGraphics>& iblPipeline = texture->GetIBLPipeline();
-			Ref<PipelineGraphics>& irradiancePipeline = texture->GetIrradiancePipeline();
-			Ref<PipelineGraphics>& prefilterPipeline = texture->GetPrefilterPipeline();
+			Ref<Image> image = data.CubeImage;
+			Ref<Image> prefilterImage = data.PrefilterImage;
 
-			iblPipeline->SetImageSampler(texture->m_Texture2D->GetImage(), Sampler::PointSampler, 0, 0);
-			irradiancePipeline->SetImageSampler(texture->m_Image, texture->m_CubemapSampler, 0, 0);
-			prefilterPipeline->SetImageSampler(texture->m_Image, texture->m_CubemapSampler, 0, 0);
+			data.IBLPipeline->SetImageSampler(data.SourceImage, Sampler::PointSampler, 0, 0);
+			data.IrradiancePipeline->SetImageSampler(image, data.CubemapSampler, 0, 0);
+			data.PrefilterPipeline->SetImageSampler(image, data.CubemapSampler, 0, 0);
 
-			for (uint32_t i = 0; i < texture->m_Framebuffers.size(); ++i)
+			for (uint32_t i = 0; i < data.Framebuffers.size(); ++i)
 			{
-				cmd->BeginGraphics(iblPipeline, texture->m_Framebuffers[i]);
+				cmd->BeginGraphics(data.IBLPipeline, data.Framebuffers[i]);
 				cmd->SetGraphicsRootConstants(&g_CaptureVPs[i], nullptr);
 				cmd->Draw(36, 0);
 				cmd->EndGraphics();
 			}
 
-			if (bCompress)
+			if (data.bCompress)
 			{
-				texture->m_Image = TextureCompressor::CompressHDR(cmd, texture->m_Image);
+				image = TextureCompressor::CompressHDR(cmd, image);
 			}
 
-			for (uint32_t i = 0; i < texture->m_IrradianceFramebuffers.size(); ++i)
+			for (uint32_t i = 0; i < data.IrradianceFramebuffers.size(); ++i)
 			{
-				cmd->BeginGraphics(irradiancePipeline, texture->m_IrradianceFramebuffers[i]);
+				cmd->BeginGraphics(data.IrradiancePipeline, data.IrradianceFramebuffers[i]);
 				cmd->SetGraphicsRootConstants(&g_CaptureVPs[i], nullptr);
 				cmd->Draw(36, 0);
 				cmd->EndGraphics();
@@ -207,31 +235,37 @@ namespace Eagle
 				float Roughness;
 				uint32_t CubemapRes;
 			} fragmentPushData;
-			fragmentPushData.CubemapRes = texture->m_Size.x;
+			fragmentPushData.CubemapRes = data.LayerSize;
 
-			const uint32_t mipsCount = (uint32_t)texture->m_PrefilterFramebuffers.size();
+			const uint32_t mipsCount = (uint32_t)data.PrefilterFramebuffers.size();
 			for (uint32_t mip = 0; mip < mipsCount; ++mip)
 			{
 				fragmentPushData.Roughness = float(mip) / float(mipsCount - 1);
-				auto& currentLayers = texture->m_PrefilterFramebuffers[mip];
+				auto& currentLayers = data.PrefilterFramebuffers[mip];
 				for (uint32_t layer = 0; layer < currentLayers.size(); ++layer)
 				{
-					cmd->BeginGraphics(prefilterPipeline, currentLayers[layer]);
+					cmd->BeginGraphics(data.PrefilterPipeline, currentLayers[layer]);
 					cmd->SetGraphicsRootConstants(&g_CaptureVPs[layer], &fragmentPushData);
 					cmd->Draw(36, 0);
 					cmd->EndGraphics();
 				}
 			}
 
-			if (bCompress)
+			if (data.bCompress)
 			{
-				texture->m_PrefilterImage = TextureCompressor::CompressHDR(cmd, texture->m_PrefilterImage);
+				prefilterImage = TextureCompressor::CompressHDR(cmd, prefilterImage);
 			}
 
+			texture->m_Image = std::move(image);
+			texture->m_IrradianceImage = data.IrradianceImage;
+			texture->m_PrefilterImage = std::move(prefilterImage);
+			texture->m_PrefilterImageSampler = data.PrefilterImageSampler;
+			texture->m_MemoryUsage = texture->m_Image->GetMemoryUsage() + texture->m_IrradianceImage->GetMemoryUsage() + texture->m_PrefilterImage->GetMemoryUsage();
 			texture->m_Loaded = true;
-
-			if (Application::IsGame())
-				texture->m_Texture2D.reset(); // Reset in game builds since it's not needed anymore.
 		});
+
+		// Released in game builds since it's not needed anymore.
+		if (Application::IsGame())
+			m_Texture2D.reset();
 	}
 }

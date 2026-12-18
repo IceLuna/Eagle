@@ -152,6 +152,7 @@ namespace Eagle
 
 			for (auto& staging : cmdBuffer->m_UsedStagingBuffers)
 			{
+				EG_CORE_ASSERT(signalFence, "A command buffer that uses staging buffers must be submitted with a fence because it's used to detect when the staging buffers can be reused");
 				if (staging->GetState() == StagingBufferState::Pending)
 				{
 					staging->SetFence(signalFence);
@@ -183,7 +184,8 @@ namespace Eagle
 		info.pSignalSemaphores = vkSignalSemaphores.data();
 		info.pWaitDstStageMask = vkDstStageMask.data();
 
-		VK_CHECK(vkQueueSubmit(m_Queue, 1, &info, (VkFence)signalFence->GetHandle()));
+		const VkFence vkFence = signalFence ? (VkFence)signalFence->GetHandle() : VK_NULL_HANDLE;
+		VK_CHECK(vkQueueSubmit(m_Queue, 1, &info, vkFence));
 	}
 
 	void VulkanCommandManager::Submit(std::span<CommandBuffer*> cmdBuffers,

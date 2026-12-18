@@ -44,6 +44,8 @@ namespace Eagle
 		[[nodiscard]] virtual Ref<CommandBuffer> AllocateCommandBuffer(bool bBegin = true) = 0;
 		[[nodiscard]] virtual Ref<CommandBuffer> AllocateSecondaryCommandbuffer(bool bBegin = true) = 0;
 
+		// @cmdBuffers can be empty
+		// @signalFence can be null
 		virtual void Submit(std::span<CommandBuffer*> cmdBuffers,
 			const Ref<Fence>& signalFence,
 			std::span<const Semaphore*> waitSemaphores = {},

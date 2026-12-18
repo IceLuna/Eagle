@@ -4,6 +4,7 @@
 #include "Image.h"
 #include "Sampler.h"
 #include <glm/glm.hpp>
+#include <atomic>
 
 namespace Eagle
 {
@@ -136,7 +137,7 @@ namespace Eagle
 
 		bool IsLoaded() const { return m_Loaded; }
 
-		size_t GetMemoryUsage() const { return m_Image->GetMemoryUsage() + m_IrradianceImage->GetMemoryUsage() + m_PrefilterImage->GetMemoryUsage(); }
+		size_t GetMemoryUsage() const { return m_MemoryUsage.load(); }
 
 		static Ref<TextureCube> Create(const std::string& name, ImageFormat format, const void* data, glm::uvec2 size, uint32_t layerSize, uint32_t prefilterSize = 512, bool bCompress = true);
 		static Ref<TextureCube> Create(const Ref<Texture2D>& texture, uint32_t layerSize, uint32_t prefilterSize = 512, bool bCompress = true, const std::string& debugName = {});
@@ -149,8 +150,9 @@ namespace Eagle
 		Ref<Image> m_PrefilterImage;
 		Ref<Sampler> m_PrefilterImageSampler;
 		Ref<Texture2D> m_Texture2D; // Null for game builds
+		std::atomic<size_t> m_MemoryUsage = 0; // Of the cube, prefilter and irradiance images
 		uint32_t m_PrefilterSize;
 		bool m_Compress = true;
-		bool m_Loaded = false; // Set to false during IBL generation. Set to true, when IBL data is generated and ready to be used
+		bool m_Loaded = false; // Render thread. Set to true, when the IBL is generated for the first time and ready to be used
 	};
 }

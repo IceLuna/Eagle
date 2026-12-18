@@ -261,6 +261,21 @@ namespace Eagle
 		m_Settings.bCompressed = m_Texture->IsCompressed();
 	}
 
+	// The source covers 360 degrees horizontally (180 vertically), so its texel covers 2*pi/Width radians.
+	// A cube side covers 90 degrees, and a texel at its center covers 2/Size radians (that's where the texels are the largest).
+	// So a side larger than Width/pi only upscales the source. It's rounded up to a multiple of 16 (the slider's step), so that no detail is lost
+	uint32_t AssetTextureCube::GetMaxUsefulLayerSize(glm::uvec2 sourceSize)
+	{
+		const float sourceTexels = float(glm::max(sourceSize.x, sourceSize.y * 2u)); // Texels over 360 degrees
+		const uint32_t size = uint32_t(glm::ceil(sourceTexels / glm::pi<float>()));
+		return glm::clamp((size + 15u) / 16u * 16u, MinCubeSize, MaxCubeSize);
+	}
+
+	uint32_t AssetTextureCube::SnapCubeSize(uint32_t size, uint32_t maxSize)
+	{
+		return glm::clamp((size + 8u) / 16u * 16u, MinCubeSize, maxSize);
+	}
+
 	bool AssetTextureCube::SetSettings(const Settings& settings)
 	{
 		EG_CORE_ASSERT(m_Texture);

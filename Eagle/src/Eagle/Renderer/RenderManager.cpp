@@ -875,19 +875,20 @@ namespace Eagle
 
 			{
 				EG_CPU_TIMING_SCOPED("Submit & Present");
-				// `fence` is signaled after all previously submitted work on this queue has completed.
-				// That includes waiting for Part 1 to finish, since `presentCmd` waits for them because of the barriers
+				// No fence here. `fence` is signaled below after the platform windows
+				// Otherwise, some resources could be freed while they're still in use by ImGui layer.
+				// So, we first submit all CMDs, and then signal the fence separately
 				EG_CORE_ASSERT(!imageAcquireSemaphore || bSwapchainValid); // An image is only acquired from a valid swapchain
 				if (bSwapchainValid)
 				{
 					const Ref<Semaphore>& renderCompleteSemaphore = s_RendererData->Swapchain->GetRenderCompleteSemaphore(swapchainImageIndex);
-					s_RendererData->GraphicsCommandManager->Submit(presentCmd, fence, imageAcquireSemaphore, renderCompleteSemaphore);
+					s_RendererData->GraphicsCommandManager->Submit(presentCmd, Ref<Fence>{}, imageAcquireSemaphore, renderCompleteSemaphore);
 					s_RendererData->Swapchain->Present(renderCompleteSemaphore, swapchainImageIndex);
 					s_RendererData->LastPresentedFrameNumber.store(s_RendererData->FrameNumber + 1);
 				}
 				else
 				{
-					s_RendererData->GraphicsCommandManager->Submit(presentCmd, fence);
+					s_RendererData->GraphicsCommandManager->Submit(presentCmd, Ref<Fence>{});
 				}
 			}
 
@@ -897,6 +898,9 @@ namespace Eagle
 				EG_CPU_TIMING_SCOPED("ImGui platform windows");
 				(*s_RendererData->ImGuiLayer)->RenderPlatformWindows();
 			}
+
+			// `fence` is signaled after all previously submitted work on this queue has completed
+			s_RendererData->GraphicsCommandManager->Submit(std::span<CommandBuffer*>{}, fence);
 
 			s_RendererData->Swapchain->ReleaseRetiredSwapchains();
 

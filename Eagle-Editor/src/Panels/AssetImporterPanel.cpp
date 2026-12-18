@@ -21,6 +21,15 @@ namespace Eagle
 
 	static ImVec2 s_DefaultWindowSize = ImVec2(720.f, 450.f);
 
+	static bool IsSizeKnown(glm::ivec2 size) { return size.x > 0 && size.y > 0; }
+
+	static void LimitCubeSizes(AssetImportTextureCubeSettings& settings, glm::ivec2 sourceSize)
+	{
+		const uint32_t maxLayerSize = AssetTextureCube::GetMaxUsefulLayerSize(glm::uvec2(sourceSize));
+		settings.LayerSize = glm::clamp(settings.LayerSize, AssetTextureCube::MinCubeSize, maxLayerSize);
+		settings.PrefilterSize = glm::clamp(settings.PrefilterSize, AssetTextureCube::MinCubeSize, settings.LayerSize);
+	}
+
 	template <typename Func>
 	static void FancyTreeNode(const char* label, bool bDefaultOpen, Func&& func, std::string_view helpMsg = "")
 	{
@@ -63,10 +72,10 @@ namespace Eagle
 				auto& data = m_CubeTextures.emplace_back();
 				data.AssetPath = path;
 
-				auto& settings = data.Settings;
-
 				int comp = 1;
 				stbi_info(Utils::AsString(path).c_str(), &data.Size.x, &data.Size.y, &comp);
+				if (IsSizeKnown(data.Size))
+					LimitCubeSizes(data.Settings, data.Size);
 			}
 		}
 
@@ -193,6 +202,10 @@ namespace Eagle
 					request.PathToRaw = texture.AssetPath;
 					request.Type = AssetType::TextureCube;
 					request.Settings.TextureCubeSettings = texture.bOverride ? texture.Settings : m_CommonCubeSettings;
+
+					// The common settings don't know the size of each texture, so they're limited here
+					if (IsSizeKnown(texture.Size))
+						LimitCubeSizes(request.Settings.TextureCubeSettings, texture.Size);
 				}
 
 				AssetImporter::ImportAsync(std::move(requests), importTo,
@@ -287,10 +300,30 @@ namespace Eagle
 
 		UI::Property("Compress", settings.bCompress);
 		UI::ComboEnum("Format", settings.ImportFormat);
-		if (UI::PropertyDrag("Layer Size", settings.LayerSize, 16.f, 32, 0, "Resolution of a cube side"))
-			settings.LayerSize = glm::clamp(settings.LayerSize, 16u, 4096u);
-		if (UI::PropertyDrag("Prefilter Size", settings.PrefilterSize, 16.f, 32, 0, "The quality of IBL reflection"))
-			settings.PrefilterSize = glm::clamp(settings.PrefilterSize, 16u, 4096u);
+		if (IsSizeKnown(size))
+		{
+			const uint32_t maxLayerSize = AssetTextureCube::GetMaxUsefulLayerSize(glm::uvec2(size));
+			const std::string layerHelp = "Resolution of a cube side.\nLimited to " + std::to_string(maxLayerSize) + ", since the source image is " +
+				std::to_string(size.x) + 'x' + std::to_string(size.y) + ". A larger side wouldn't add any detail";
+			if (UI::PropertySlider("Layer Size", settings.LayerSize, int(AssetTextureCube::MinCubeSize), int(maxLayerSize), layerHelp))
+				settings.LayerSize = AssetTextureCube::SnapCubeSize(settings.LayerSize, maxLayerSize);
+
+			const std::string prefilterHelp = "The quality of IBL reflection.\nLimited to the Layer Size (" + std::to_string(settings.LayerSize) +
+				"), since the reflection is generated from the cube. A larger size wouldn't add any detail";
+			if (UI::PropertySlider("Prefilter Size", settings.PrefilterSize, int(AssetTextureCube::MinCubeSize), int(settings.LayerSize), prefilterHelp))
+				settings.PrefilterSize = AssetTextureCube::SnapCubeSize(settings.PrefilterSize, settings.LayerSize);
+
+			LimitCubeSizes(settings, size);
+		}
+		else // The common settings. Each texture is limited to the detail its source has on import
+		{
+			if (UI::PropertyDrag("Layer Size", settings.LayerSize, 16.f, 32, 0, "Resolution of a cube side.\n"
+				"It's limited for each texture to the detail of its source image. A larger side wouldn't add any detail"))
+				settings.LayerSize = glm::clamp(settings.LayerSize, AssetTextureCube::MinCubeSize, AssetTextureCube::MaxCubeSize);
+			if (UI::PropertyDrag("Prefilter Size", settings.PrefilterSize, 16.f, 32, 0, "The quality of IBL reflection.\n"
+				"It's limited for each texture to its Layer Size, since the reflection is generated from the cube"))
+				settings.PrefilterSize = glm::clamp(settings.PrefilterSize, AssetTextureCube::MinCubeSize, AssetTextureCube::MaxCubeSize);
+		}
 
 		if (bOverride && ((*bOverride) == false))
 		{
