@@ -32,13 +32,6 @@ namespace Eagle
 	
 	constexpr static uint32_t s_OITFillValue = 0x0u; // 0xFFFFFFFFu
 
-	ShaderDefines GetSpriteColorDefines(const ShaderDefines& refShaderDefines)
-	{
-		ShaderDefines defines = refShaderDefines;
-		defines["EG_FLIP_BACK_FACE_NORMALS"] = "";
-		return defines;
-	}
-
 	TransparencyTask::TransparencyTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 	{
@@ -58,7 +51,6 @@ namespace Eagle
 		bObjectPickingEnabled = options.bEnableObjectPicking;
 
 		m_TransparencyColorShader       = Shader::Create("transparency/transparency_color.frag", ShaderType::Fragment, defines);
-		m_TransparencySpriteColorShader = Shader::Create("transparency/transparency_color.frag", ShaderType::Fragment, GetSpriteColorDefines(m_ShaderDefines));
 		m_TransparencyDepthShader       = Shader::Create("transparency/transparency.frag", ShaderType::Fragment, { {"EG_DEPTH_PASS",     ""}, {"EG_OIT_LAYERS", layersString} });
 		m_TransparencyCompositeShader   = Shader::Create("transparency/transparency.frag", ShaderType::Fragment, { {"EG_COMPOSITE_PASS", ""}, {"EG_OIT_LAYERS", layersString} });
 
@@ -136,7 +128,6 @@ namespace Eagle
 		if (bReloadShader)
 		{
 			m_TransparencyColorShader->SetDefines(m_ShaderDefines);
-			m_TransparencySpriteColorShader->SetDefines(GetSpriteColorDefines(m_ShaderDefines));
 			m_TransparencyTextColorShader->SetDefines(m_ShaderDefines);
 		}
 
@@ -653,7 +644,7 @@ namespace Eagle
 		}
 
 		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool();
+		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
 		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
 
 		UniformData uniforms{};
@@ -802,7 +793,7 @@ namespace Eagle
 
 		PipelineGraphicsState state;
 		state.VertexShader = Shader::Create("transparency/sprite_transparency_color.vert", ShaderType::Vertex);
-		state.FragmentShader = m_TransparencySpriteColorShader;
+		state.FragmentShader = m_TransparencyColorShader;
 		state.ColorAttachments.push_back(attachment);
 		state.DepthStencilAttachment = depthAttachment;
 		state.CullMode = CullMode::Dynamic;
@@ -1117,7 +1108,6 @@ namespace Eagle
 		if (bUpdateDefines)
 		{
 			m_TransparencyColorShader->SetDefines(m_ShaderDefines);
-			m_TransparencySpriteColorShader->SetDefines(GetSpriteColorDefines(m_ShaderDefines));
 			m_TransparencyTextColorShader->SetDefines(m_ShaderDefines);
 		}
 	}

@@ -3,7 +3,6 @@
 // - EG_ALPHA_TO_COVERAGE. Alpha tested fragments output their opacity in alpha (for alpha-to-coverage) instead of being discarded. Requires EG_OUTPUT_NORMALS
 //
 // Defined by the shader of the geometry type, before including this:
-// - EG_BACKFACE_FLIP_NORMAL. Back faces output flipped normals
 // - EG_INHERIT_GBUFFER_NORMALS. For the geometry that doesn't write the GBuffer normals (for example, unlit texts, billboards, and particles).
 //   The normals of its pixels are whatever is behind it. The MSAA resolve compares these normals with the GBuffer ones, so they're inherited from the GBuffer.
 //   As a result, only their depth defines their edges
@@ -52,11 +51,7 @@ void OutputNormals()
 void OutputNormals(vec3 geometryNormal)
 {
 #ifdef EG_OUTPUT_NORMALS
-#ifdef EG_BACKFACE_FLIP_NORMAL
 	const vec3 geomNormal = gl_FrontFacing ? geometryNormal : -geometryNormal;
-#else
-	const vec3 geomNormal = geometryNormal;
-#endif
 	outGeometryNormals = vec4(EncodeNormal(normalize(geomNormal)), 0.f, g_Opacity);
 #endif
 }

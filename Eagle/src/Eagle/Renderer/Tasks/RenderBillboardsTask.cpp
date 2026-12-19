@@ -74,7 +74,7 @@ namespace Eagle
 		}
 		if (currentIndexSize > ib->GetSize())
 		{
-			size_t newSize = glm::max(currentVertexSize, ib->GetSize() * 3 / 2);
+			size_t newSize = glm::max(currentIndexSize, ib->GetSize() * 3 / 2);
 			const size_t alignment = 6 * sizeof(Index);
 			newSize += alignment - (newSize % alignment);
 
@@ -148,10 +148,22 @@ namespace Eagle
 		m_Vertices.clear();
 		m_Vertices.reserve(m_BillboardsData.size() * 4);
 
-		// TODO: Optimize
-		size_t oldVertexIndex = 0;
+		// Previous positions are found by entity rather than by index, so that adding, removing or reordering billboards doesn't break motion vectors
+		struct PrevQuads
+		{
+			std::vector<size_t> FirstVertices;
+			size_t Used = 0;
+		};
+		ankerl::unordered_dense::map<int, PrevQuads> prevQuads;
+		for (size_t i = 0; i + 3 < oldVertices.size(); i += 4)
+			prevQuads[oldVertices[i].EntityID].FirstVertices.push_back(i);
+
 		for (auto& billboard : m_BillboardsData)
 		{
+			const BillboardVertex* prevQuad = nullptr;
+			if (auto it = prevQuads.find(billboard.EntityID); it != prevQuads.end() && it->second.Used < it->second.FirstVertices.size())
+				prevQuad = &oldVertices[it->second.FirstVertices[it->second.Used++]];
+
 			const Transform& worldTransform = billboard.WorldTransform;
 			const glm::mat4 transform = Math::ToTransformMatrix(worldTransform);
 			
@@ -169,13 +181,7 @@ namespace Eagle
 				vertex.Position = modelView * s_QuadVertexPosition[i];
 				vertex.TextureIndex = billboard.TextureIndex;
 				vertex.EntityID = billboard.EntityID;
-
-				if (oldVertexIndex < oldVertices.size())
-					vertex.PrevPosition = oldVertices[oldVertexIndex].Position;
-				else
-					vertex.PrevPosition = vertex.Position;
-
-				++oldVertexIndex;
+				vertex.PrevPosition = prevQuad ? prevQuad[i].Position : vertex.Position;
 			}
 		}
 		m_BillboardsData.clear();
@@ -214,9 +220,10 @@ namespace Eagle
 			return;
 
 		const uint32_t textureIndex = TextureSystem::AddTexture(texture);
-		RenderManager::Submit([this, worldTransform, textureIndex, entityID](const Ref<CommandBuffer>& cmd)
+		RenderManager::Submit([task = shared_from_this(), worldTransform, textureIndex, entityID](const Ref<CommandBuffer>& cmd)
 		{
-			m_BillboardsData.emplace_back(worldTransform, textureIndex, entityID);
+			auto thisRef = Cast<RenderBillboardsTask>(task);
+			thisRef->m_BillboardsData.emplace_back(worldTransform, textureIndex, entityID);
 		});
 	}
 	

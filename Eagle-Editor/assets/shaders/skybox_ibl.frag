@@ -13,9 +13,14 @@ layout(location = 1) out vec2 outMotion;
 
 layout(set = 0, binding = 0) uniform samplerCube u_CubeMap;
 
+layout(push_constant) uniform PushData
+{
+    layout(offset = 64) float g_Intensity;
+};
+
 void main()
 {
-    const vec3 color = texture(u_CubeMap, i_Pos).rgb;
+    const vec3 color = texture(u_CubeMap, i_Pos).rgb * g_Intensity;
     outColor = vec4(color, 1.0);
 
 #ifdef EG_MOTION

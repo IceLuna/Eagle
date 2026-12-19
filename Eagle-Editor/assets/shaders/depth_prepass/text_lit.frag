@@ -1,4 +1,3 @@
-#define EG_BACKFACE_FLIP_NORMAL
 #include "depth_prepass/common.h"
 
 #ifdef EG_MASKED

@@ -92,8 +92,9 @@ namespace Eagle
 			m_IBLPipeline->SetImageSampler(skybox->GetTexture()->GetImage(), Sampler::BilinearSampler, 0, 0);
 			if (bMotionRequired)
 				m_IBLPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 1);
+			const float intensity = m_Renderer.GetSkyboxIntensity();
 			cmd->BeginGraphics(m_IBLPipeline);
-			cmd->SetGraphicsRootConstants(&ViewProj[0][0], nullptr);
+			cmd->SetGraphicsRootConstants(&ViewProj[0][0], &intensity);
 		}
 		cmd->Draw(36, 0);
 		cmd->EndGraphics();

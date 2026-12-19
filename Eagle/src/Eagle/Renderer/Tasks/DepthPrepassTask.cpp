@@ -132,7 +132,6 @@ namespace Eagle
 			case SpritesIndex:
 				vertexShader = "sprite.vert";
 				fragmentShader = "depth_prepass/mesh.frag";
-				fragmentDefines["EG_BACKFACE_FLIP_NORMAL"] = "";
 				state.CullMode = CullMode::Dynamic;
 				break;
 			case LitTextsIndex:
