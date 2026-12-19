@@ -27,8 +27,31 @@ float DepthToViewDistance(float depth)
 }
 #endif
 
+#ifdef EG_MOTION
+layout(location = 8) in vec3 i_CurPos;
+layout(location = 9) in vec3 i_PrevPos;
+#endif
+
+#ifdef EG_FOG
+#include "postprocessing/utils.h"
+
+layout(location = 10) in vec3 i_ViewPos;
+
+layout(binding = 6) uniform FogData
+{
+    vec3  g_FogColor;
+    float g_FogMin;
+    float g_FogMax;
+    float g_FogDensity;
+    uint  g_FogEquation;
+};
+#endif
+
 // Outputs
 layout(location = 0) out vec4 o_Color;
+#ifdef EG_MOTION
+layout(location = 1) out vec2 outMotion;
+#endif
 
 void main()
 {
@@ -57,9 +80,19 @@ void main()
 	if (i_FadeParams.y < i_FadeParams.z)
 		color.a *= clamp((i_ViewDistance - i_FadeParams.y) / (i_FadeParams.z - i_FadeParams.y), 0.f, 1.f);
 
+#ifdef EG_FOG
+	// The fog pass runs before particles, so they're fogged here.
+	// Additive particles only add light, so the fog fades them out instead of tinting them
+	const float fogAlpha = GetFogFactor(g_FogEquation, length(i_ViewPos), g_FogDensity, g_FogMin, g_FogMax);
+	color.rgb = HasFlag(i_Flags, Particle_Additive_Mask) ? color.rgb * (1.f - fogAlpha) : mix(color.rgb, g_FogColor, fogAlpha);
+#endif
+
 	color.rgb *= color.a;
 	if (HasFlag(i_Flags, Particle_Additive_Mask))
 		color.a = 0.f; // To not dim Dst Color
 #endif
 	o_Color = color;
+#ifdef EG_MOTION
+	outMotion = ((i_CurPos.xy / i_CurPos.z) - (i_PrevPos.xy / i_PrevPos.z)) * 0.5f; // The + 0.5 part is unnecessary, since it cancels out in a-b anyway
+#endif
 }

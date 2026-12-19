@@ -36,6 +36,7 @@ namespace Eagle
 		{
 			glm::mat4 View;
 			glm::mat4 Proj;
+			float DeltaTime = 0.f;
 		};
 		static void DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& drawArgs, const DrawPushData& pushData, RenderStats& stats);
 
@@ -102,6 +103,7 @@ namespace Eagle
 
 		void InitResources();
 		void InitPipelines();
+		void InitGraphicsPipelines();
 		void InitSortOpaqueResources();
 
 		void Update(const Ref<CommandBuffer>& cmd);
@@ -250,6 +252,8 @@ namespace Eagle
 		bool bUpdateTransforms = false;
 		bool bUpdateTimeScales = false;
 		bool bSortOpaque = false;
+		bool bMotionRequired = false;
+		bool bFog = false;
 		bool bResetGPUState = false;
 		bool bMaxParticlesBudgetChanged = false;
 		bool bWarnedBudgetFull = false; // So that "the budget is full" is logged once per budget

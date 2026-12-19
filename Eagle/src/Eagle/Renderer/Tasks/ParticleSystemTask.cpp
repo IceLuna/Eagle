@@ -329,6 +329,8 @@ namespace Eagle
 		m_SkeletalMeshVertices.reserve(1024u);
 		m_SkeletalMeshIndices.reserve(1024u);
 		bSortOpaque = m_Renderer.GetOptions().bSortOpaqueParticles;
+		bMotionRequired = m_Renderer.GetOptions_RT().InternalState.bMotionBuffer;
+		bFog = m_Renderer.GetOptions_RT().FogSettings.bEnable;
 
 		InitSortOpaqueResources();
 		InitPipelines();
@@ -390,6 +392,13 @@ namespace Eagle
 			m_MaxParticlesBudget = budget;
 			bMaxParticlesBudgetChanged = true;
 			bWarnedBudgetFull = false;
+		}
+
+		if (bMotionRequired != settings.InternalState.bMotionBuffer || bFog != settings.FogSettings.bEnable)
+		{
+			bMotionRequired = settings.InternalState.bMotionBuffer;
+			bFog = settings.FogSettings.bEnable;
+			InitGraphicsPipelines();
 		}
 
 		if (bSortOpaque == settings.bSortOpaqueParticles)
@@ -1180,14 +1189,23 @@ namespace Eagle
 		DrawPushData pushData;
 		pushData.View = m_Renderer.GetViewMatrix();
 		pushData.Proj = m_Renderer.GetProjectionMatrix();
+		pushData.DeltaTime = Utils::GetSimulationDeltaTime(m_Renderer);
 
 		m_BillboardRender->SetBuffer(m_ParticlesBuffer, 0, 0);
 		m_BillboardRender->SetBuffer(m_OpaqueIndicesToRender, 0, 1);
+		if (bMotionRequired)
+		{
+			m_BillboardRender->SetBuffer(m_EmittersBuffer, 0, 2);
+			m_BillboardRender->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 4);
+			m_BillboardRender->SetBuffer(m_TimeScalesBuffer, 0, 5);
+		}
 
 		m_BillboardRenderTranslucent->SetBuffer(m_ParticlesBuffer, 0, 0);
 		m_BillboardRenderTranslucent->SetBuffer(m_TranslucentIndicesToRender, 0, 1);
 		m_BillboardRenderTranslucent->SetBuffer(m_EmittersBuffer, 0, 2);
 		m_BillboardRenderTranslucent->SetImageSamplerDepth(m_Renderer.GetGBuffer().Depth, Sampler::PointSamplerClamp, 0, 3);
+		if (bFog)
+			m_BillboardRenderTranslucent->SetBuffer(m_Renderer.GetFogDataBuffer(), 0, 6);
 
 		const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
 		const bool bTexturesDirty = texturesChangedFrame >= m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()];
@@ -1944,58 +1962,75 @@ namespace Eagle
 			m_EmitEvents = PipelineCompute::Create(state);
 		}
 
-		// Graphics pipelines
+		InitGraphicsPipelines();
+	}
+
+	void ParticleSystemTask::InitGraphicsPipelines()
+	{
+		const auto& gBuffer = m_Renderer.GetGBuffer();
+		ColorAttachment colorAttachment;
+		colorAttachment.Image = m_Renderer.GetHDROutput();
+		colorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
+		colorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
+		colorAttachment.ClearOperation = ClearOperation::Load;
+
+		colorAttachment.bBlendEnabled = true;
+		colorAttachment.BlendingState.BlendOp = BlendOperation::Add;
+		colorAttachment.BlendingState.BlendSrc = BlendFactor::One;
+		colorAttachment.BlendingState.BlendDst = BlendFactor::OneMinusSrcAlpha;
+
+		colorAttachment.BlendingState.BlendOpAlpha = BlendOperation::Add;
+		colorAttachment.BlendingState.BlendSrcAlpha = BlendFactor::SrcAlpha;
+		colorAttachment.BlendingState.BlendDstAlpha = BlendFactor::OneMinusSrcAlpha;
+
+		DepthStencilAttachment depthAttachment;
+		depthAttachment.InitialLayout = ImageLayoutType::DepthStencilWrite;
+		depthAttachment.FinalLayout = ImageLayoutType::DepthStencilWrite;
+		depthAttachment.Image = gBuffer.Depth;
+		depthAttachment.bWriteDepth = false; // TODO: Should enable?
+		depthAttachment.DepthCompareOp = CompareOperation::GreaterEqual;
+		depthAttachment.ClearOperation = ClearOperation::Load;
+
+		ShaderDefines transparentDefines;
+		transparentDefines["EG_BLEND"] = "";
+		if (bFog)
+			transparentDefines["EG_FOG"] = "";
+
+		PipelineGraphicsState state;
+		state.VertexShader = Shader::Create("particle_system/particle2D.vert", ShaderType::Vertex, transparentDefines);
+		state.FragmentShader = Shader::Create("particle_system/particle.frag", ShaderType::Fragment, transparentDefines);
+		state.ColorAttachments.push_back(colorAttachment);
+		state.DepthStencilAttachment = depthAttachment;
+		// Note: Culling is disabled for "Facing Velocity" particles to render correctly.
+		// TODO: Can we create a separate pipeline for such particles?
+		// state.CullMode = CullMode::Front;
+
+		if (m_BillboardRenderTranslucent)
+			m_BillboardRenderTranslucent->SetState(state);
+		else
+			m_BillboardRenderTranslucent = PipelineGraphics::Create(state);
+
+		ShaderDefines opaqueDefines;
+		if (bMotionRequired)
+			opaqueDefines["EG_MOTION"] = "";
+
+		state.VertexShader = Shader::Create("particle_system/particle2D.vert", ShaderType::Vertex, opaqueDefines);
+		state.FragmentShader = Shader::Create("particle_system/particle.frag", ShaderType::Fragment, opaqueDefines);
+		state.DepthStencilAttachment.bWriteDepth = true;
+		state.ColorAttachments[0].bBlendEnabled = false;
+		if (bMotionRequired)
 		{
-			const auto& gBuffer = m_Renderer.GetGBuffer();
-			ColorAttachment colorAttachment;
-			colorAttachment.Image = m_Renderer.GetHDROutput();
-			colorAttachment.InitialLayout = ImageLayoutType::RenderTarget;
-			colorAttachment.FinalLayout = ImageLayoutType::RenderTarget;
-			colorAttachment.ClearOperation = ClearOperation::Load;
-
-			colorAttachment.bBlendEnabled = true;
-			colorAttachment.BlendingState.BlendOp = BlendOperation::Add;
-			colorAttachment.BlendingState.BlendSrc = BlendFactor::One;
-			colorAttachment.BlendingState.BlendDst = BlendFactor::OneMinusSrcAlpha;
-
-			colorAttachment.BlendingState.BlendOpAlpha = BlendOperation::Add;
-			colorAttachment.BlendingState.BlendSrcAlpha = BlendFactor::SrcAlpha;
-			colorAttachment.BlendingState.BlendDstAlpha = BlendFactor::OneMinusSrcAlpha;
-
-			DepthStencilAttachment depthAttachment;
-			depthAttachment.InitialLayout = ImageLayoutType::DepthStencilWrite;
-			depthAttachment.FinalLayout = ImageLayoutType::DepthStencilWrite;
-			depthAttachment.Image = gBuffer.Depth;
-			depthAttachment.bWriteDepth = false; // TODO: Should enable?
-			depthAttachment.DepthCompareOp = CompareOperation::GreaterEqual;
-			depthAttachment.ClearOperation = ClearOperation::Load;
-
-			ShaderDefines transparentDefines;
-			transparentDefines["EG_BLEND"] = "";
-
-			PipelineGraphicsState state;
-			state.VertexShader = Shader::Create("particle_system/particle2D.vert", ShaderType::Vertex, transparentDefines);
-			state.FragmentShader = Shader::Create("particle_system/particle.frag", ShaderType::Fragment, transparentDefines);
-			state.ColorAttachments.push_back(colorAttachment);
-			state.DepthStencilAttachment = depthAttachment;
-			// Note: Culling is disabled for "Facing Velocity" particles to render correctly.
-			// TODO: Can we create a separate pipeline for such particles?
-			// state.CullMode = CullMode::Front;
-
-			if (m_BillboardRenderTranslucent)
-				m_BillboardRenderTranslucent->SetState(state);
-			else
-				m_BillboardRenderTranslucent = PipelineGraphics::Create(state);
-
-			state.VertexShader = Shader::Create("particle_system/particle2D.vert", ShaderType::Vertex);
-			state.FragmentShader = Shader::Create("particle_system/particle.frag", ShaderType::Fragment);
-			state.DepthStencilAttachment.bWriteDepth = true;
-			state.ColorAttachments[0].bBlendEnabled = false;
-			if (m_BillboardRender)
-				m_BillboardRender->SetState(state);
-			else
-				m_BillboardRender = PipelineGraphics::Create(state);
+			ColorAttachment velocityAttachment;
+			velocityAttachment.Image = gBuffer.Motion;
+			velocityAttachment.InitialLayout = ImageLayoutType::RenderTarget;
+			velocityAttachment.FinalLayout = ImageLayoutType::RenderTarget;
+			velocityAttachment.ClearOperation = ClearOperation::Load;
+			state.ColorAttachments.push_back(velocityAttachment);
 		}
+		if (m_BillboardRender)
+			m_BillboardRender->SetState(state);
+		else
+			m_BillboardRender = PipelineGraphics::Create(state);
 	}
 	
 	void ParticleSystemTask::InitSortOpaqueResources()

@@ -356,7 +356,7 @@ void main()
     const vec3 velocity = ApplyVelocityCoef(particle.Velocity + velocityOverLifetime, velocityCoef, emitterRotation, bWorldSpaceVelocity);
 
     particle.Size = sizeRotation.xy * particle.SizeScale;
-    particle.Position += velocity * dt;
+    particle.Position += velocity * dt; // Note: if something else is added to the position, consider reverting it in `particle2D.vert` for correct motion vectors
     particle.Flags = EmitterFlagsToParticleFlags(emitter.Flags);
     particle.RotationZ = rotationZ;
     particle.EffectiveVelocity = velocity;
