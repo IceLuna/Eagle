@@ -296,9 +296,9 @@ void XeGTAO_MainPass(
 
     float visibility = 0.0;
 #ifdef XE_GTAO_COMPUTE_BENT_NORMALS
-    vec3 bentNormal = viewspaceNormal;
-#else
     vec3 bentNormal = vec3(0);
+#else
+    vec3 bentNormal = viewspaceNormal;
 #endif
 
     float noiseSlice = localNoise.x;

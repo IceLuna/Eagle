@@ -37,7 +37,8 @@ void main()
 	const vec2 texelSize = 1 / vec2(g_Size);
     const vec2 uv = (pixelCoords + 0.5) * texelSize;
 
-	const vec4 edgesLRTB = XeGTAO_UnpackEdges(texelFetch(g_Edges, pixelCoords / 2, 0).x);
+	const ivec2 halfResCoords = min(pixelCoords / 2, textureSize(g_AO, 0) - 1);
+	const vec4 edgesLRTB = XeGTAO_UnpackEdges(texelFetch(g_Edges, halfResCoords, 0).x);
 
     // calculate index in the four deinterleaved source array texture
 	const float fmx = float(pixelCoords.x % 2);
@@ -67,13 +68,13 @@ void main()
 	// calculate weighted average
 	float blendWeightsSum = dot(blendWeights, vec4(1.0, 1.0, 1.0, 1.0));
 
-	float ao = texelFetch(g_AO, pixelCoords / 2, 0).x;
+	float ao = texelFetch(g_AO, halfResCoords, 0).x;
 	ao = dot(vec4(ao, aoHorizontal, aoVertical, aoDiagonal), blendWeights) / blendWeightsSum;
 
 	imageStore(g_Result, pixelCoords, vec4(vec3(ao), 1));
 
 #ifdef XE_GTAO_COMPUTE_BENT_NORMALS
-	const vec3 bend = (XeGTAO_UnpackBend(texelFetch(g_BentNormals, pixelCoords / 2, 0).x) * blendWeights.x
+	const vec3 bend = (XeGTAO_UnpackBend(texelFetch(g_BentNormals, halfResCoords, 0).x) * blendWeights.x
 		+ SampleBendBilinear(uvHorizontal) * blendWeights.y
 		+ SampleBendBilinear(uvVertical) * blendWeights.z
 		+ SampleBendBilinear(uvDiagonal) * blendWeights.w) / blendWeightsSum;
