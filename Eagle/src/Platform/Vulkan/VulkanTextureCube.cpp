@@ -144,6 +144,11 @@ namespace Eagle
 		imageSpecs.Usage = ImageUsage::ColorAttachment | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
 		imageSpecs.Layout = ImageLayoutType::RenderTarget;
 		imageSpecs.bIsCube = true;
+		if (VulkanContext::GetDevice()->GetPhysicalDevice()->IsMipGenerationSupported(m_Format))
+			imageSpecs.MipsCount = UINT_MAX;
+		else
+			EG_CORE_ERROR("Mip generation is not support on this GPU for the following format: {}", Utils::GetEnumName(m_Format));
+
 		data.CubeImage = MakeRef<VulkanImage>(imageSpecs, m_DebugName + "/Cube");
 		data.CubemapSampler = MakeRef<VulkanSampler>(FilterMode::Trilinear, AddressMode::Clamp, CompareOperation::Never, 0.f, float(data.CubeImage->GetMipsCount() - 1u));
 
@@ -203,7 +208,6 @@ namespace Eagle
 		RenderManager::Submit([texture = shared_from_this(), data = std::move(data)](const Ref<CommandBuffer>& cmd)
 		{
 			Ref<Image> image = data.CubeImage;
-			Ref<Image> prefilterImage = data.PrefilterImage;
 
 			data.IBLPipeline->SetImageSampler(data.SourceImage, Sampler::PointSampler, 0, 0);
 			data.IrradiancePipeline->SetImageSampler(image, data.CubemapSampler, 0, 0);
@@ -215,6 +219,12 @@ namespace Eagle
 				cmd->SetGraphicsRootConstants(&g_CaptureVPs[i], nullptr);
 				cmd->Draw(36, 0);
 				cmd->EndGraphics();
+			}
+
+			if (image->GetMipsCount() > 1u)
+			{
+				cmd->TransitionLayout(image, ImageView{ 1u, image->GetMipsCount() - 1u }, ImageLayoutType::Unknown, ImageReadAccess::PixelShaderRead);
+				cmd->GenerateMips(image, ImageReadAccess::PixelShaderRead, ImageReadAccess::PixelShaderRead);
 			}
 
 			if (data.bCompress)
@@ -251,14 +261,9 @@ namespace Eagle
 				}
 			}
 
-			if (data.bCompress)
-			{
-				prefilterImage = TextureCompressor::CompressHDR(cmd, prefilterImage);
-			}
-
 			texture->m_Image = std::move(image);
 			texture->m_IrradianceImage = data.IrradianceImage;
-			texture->m_PrefilterImage = std::move(prefilterImage);
+			texture->m_PrefilterImage = data.PrefilterImage;
 			texture->m_PrefilterImageSampler = data.PrefilterImageSampler;
 			texture->m_MemoryUsage = texture->m_Image->GetMemoryUsage() + texture->m_IrradianceImage->GetMemoryUsage() + texture->m_PrefilterImage->GetMemoryUsage();
 			texture->m_Loaded = true;
