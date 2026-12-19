@@ -254,6 +254,8 @@ namespace Eagle
 		out << YAML::Key << "SamplesPerQuad" << YAML::Value << sssr.SamplesPerQuad;
 		out << YAML::Key << "MaxTraversalIterations" << YAML::Value << sssr.MaxTraversalIterations;
 		out << YAML::Key << "MinTraversalOccupancy" << YAML::Value << sssr.MinTraversalOccupancy;
+		out << YAML::Key << "bInfiniteMissRayLength" << YAML::Value << sssr.bInfiniteMissRayLength;
+		out << YAML::Key << "bAdaptiveDepthThickness" << YAML::Value << sssr.bAdaptiveDepthThickness;
 		out << YAML::Key << "bTemporalVarianceGuidedTracing" << YAML::Value << sssr.bTemporalVarianceGuidedTracing;
 		out << YAML::Key << "bEnable" << YAML::Value << sssr.bEnable;
 		out << YAML::EndMap; //SSSR
@@ -502,6 +504,10 @@ namespace Eagle
 			settings.ScreenSpaceReflections.MaxTraversalIterations = sssrNode["MaxTraversalIterations"].as<uint32_t>();
 			if (auto node = sssrNode["MinTraversalOccupancy"])
 				settings.ScreenSpaceReflections.MinTraversalOccupancy = node.as<uint32_t>();
+			if (auto node = sssrNode["bInfiniteMissRayLength"])
+				settings.ScreenSpaceReflections.bInfiniteMissRayLength = node.as<bool>();
+			if (auto node = sssrNode["bAdaptiveDepthThickness"])
+				settings.ScreenSpaceReflections.bAdaptiveDepthThickness = node.as<bool>();
 			if (auto node = sssrNode["bTemporalVarianceGuidedTracing"])
 				settings.ScreenSpaceReflections.bTemporalVarianceGuidedTracing = node.as<bool>();
 			settings.ScreenSpaceReflections.bEnable = sssrNode["bEnable"].as<bool>();

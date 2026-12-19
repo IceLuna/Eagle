@@ -18,6 +18,8 @@ namespace Eagle
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
 		void OnResize(const glm::uvec2 size) override;
 
+		bool IsActive() const { return m_bContextCreated; }
+
 	private:
 		// Returns false if it couldn't be created
 		bool CreateSSSRContext();

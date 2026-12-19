@@ -429,6 +429,8 @@ namespace Eagle
         public uint MaxTraversalIterations; // Caps the maximum number of lookups that are performed from the depth buffer hierarchy. Most rays should terminate after approximately 20 lookups.
         public uint MinTraversalOccupancy; // Exit the core loop early if less than this number of threads are running.
         public bool bTemporalVarianceGuidedTracing; // Controls whether a ray should be spawned on pixels where a temporal variance is detected or not.
+        public bool bInfiniteMissRayLength; // Reproject reflections of rays that fall back to the environment map as infinitely far away (like the environment map), instead of as far as the ray march went. Reduces their smearing when the camera moves.
+        public bool bAdaptiveDepthThickness; // Accept hits within the depth change of the hit texel itself, and fade out only hits behind it over the depth buffer thickness. Avoids holes on surfaces seen at grazing angles with a small thickness. Off: the thickness fades out all hits.
         public bool bEnabled;
     }
 
@@ -864,14 +866,14 @@ namespace Eagle
         public static void SetScreenSpaceReflectionsSettings(ScreenSpaceReflectionsSettings value)
         {
             SetScreenSpaceReflectionsSettings_Native(value.VarianceThreshold, value.DepthBufferThickness, value.TemporalStabilityFactor, value.RoughnessThreshold,
-                value.SamplesPerQuad, value.MaxTraversalIterations, value.MinTraversalOccupancy, value.bTemporalVarianceGuidedTracing, value.bEnabled);
+                value.SamplesPerQuad, value.MaxTraversalIterations, value.MinTraversalOccupancy, value.bTemporalVarianceGuidedTracing, value.bInfiniteMissRayLength, value.bAdaptiveDepthThickness, value.bEnabled);
         }
 
         public static ScreenSpaceReflectionsSettings GetScreenSpaceReflectionsSettings()
         {
             ScreenSpaceReflectionsSettings result = new ScreenSpaceReflectionsSettings();
             GetScreenSpaceReflectionsSettings_Native(out result.VarianceThreshold, out result.DepthBufferThickness, out result.TemporalStabilityFactor, out result.RoughnessThreshold,
-                out result.SamplesPerQuad, out result.MaxTraversalIterations, out result.MinTraversalOccupancy, out result.bTemporalVarianceGuidedTracing, out result.bEnabled);
+                out result.SamplesPerQuad, out result.MaxTraversalIterations, out result.MinTraversalOccupancy, out result.bTemporalVarianceGuidedTracing, out result.bInfiniteMissRayLength, out result.bAdaptiveDepthThickness, out result.bEnabled);
 
             return result;
         }
@@ -1323,7 +1325,7 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetScreenSpaceReflectionsSettings_Native(out float varianceThreshold, out float depthBufferThickness, out float temporalStabilityFactor, out float roughnessThreshold,
-                out uint samplesPerQuad, out uint maxTraversalIterations, out uint minTraversalOccupancy, out bool bTemporalVarianceGuidedTracing, out bool bEnabled);
+                out uint samplesPerQuad, out uint maxTraversalIterations, out uint minTraversalOccupancy, out bool bTemporalVarianceGuidedTracing, out bool bInfiniteMissRayLength, out bool bAdaptiveDepthThickness, out bool bEnabled);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetLensSettings_Native(out bool bChromaticAberration, out bool bVignette, out bool bFilmGrain, out float chromaticIntensity, out float vignetteIntensity, out float filmGrainScale, out float filmGrainAmount, out float filmGrainSeedUpdateRate);
@@ -1346,7 +1348,7 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetScreenSpaceReflectionsSettings_Native(float varianceThreshold, float depthBufferThickness, float temporalStabilityFactor, float roughnessThreshold,
-                uint samplesPerQuad, uint maxTraversalIterations, uint minTraversalOccupancy, bool bTemporalVarianceGuidedTracing, bool bEnabled);
+                uint samplesPerQuad, uint maxTraversalIterations, uint minTraversalOccupancy, bool bTemporalVarianceGuidedTracing, bool bInfiniteMissRayLength, bool bAdaptiveDepthThickness, bool bEnabled);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetLensSettings_Native(bool bChromaticAberration, bool bVignette, bool bFilmGrain, float chromaticIntensity, float vignetteIntensity, float filmGrainScale, float filmGrainAmount, float filmGrainSeedUpdateRate);

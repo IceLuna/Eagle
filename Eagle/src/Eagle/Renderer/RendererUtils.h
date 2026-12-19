@@ -1183,9 +1183,13 @@ namespace Eagle
         uint32_t SamplesPerQuad = 1; // The minimum number of rays per quad. Variance guided tracing can increase this up to a maximum of 4.
         uint32_t MaxTraversalIterations = 128; // Caps the maximum number of lookups that are performed from the depth buffer hierarchy. Most rays should terminate after approximately 20 lookups.
         uint32_t MinTraversalOccupancy = 4; // Exit the core loop early if less than this number of threads are running.
+        bool bInfiniteMissRayLength = true; // Reproject reflections of rays that fall back to the environment map as infinitely far away (like the environment map), instead of as far as the ray march went. Reduces their smearing when the camera moves.
+        bool bAdaptiveDepthThickness = true; // Accept hits within the depth change of the hit texel itself, and fade out only hits behind it over `DepthBufferThickness` (how thick surfaces are assumed to be). Avoids holes on surfaces seen at grazing angles with a small thickness. Off: `DepthBufferThickness` fades out all hits.
         bool bTemporalVarianceGuidedTracing = true; // Controls whether a ray should be spawned on pixels where a temporal variance is detected or not.
         bool bVisualizeReflections = false; // Debug option to visualize SSR only
         bool bEnable = true;
+
+        float GetSquaredRoughnessThreshold() const { return RoughnessThreshold * RoughnessThreshold; }
 
         bool operator== (const ScreenSpaceReflectionsSettings& other) const
         {
@@ -1197,6 +1201,8 @@ namespace Eagle
                 SamplesPerQuad == other.SamplesPerQuad &&
                 MaxTraversalIterations == other.MaxTraversalIterations &&
                 MinTraversalOccupancy == other.MinTraversalOccupancy &&
+                bInfiniteMissRayLength == other.bInfiniteMissRayLength &&
+                bAdaptiveDepthThickness == other.bAdaptiveDepthThickness &&
                 bTemporalVarianceGuidedTracing == other.bTemporalVarianceGuidedTracing &&
                 bVisualizeReflections == other.bVisualizeReflections &&
                 bEnable == other.bEnable;

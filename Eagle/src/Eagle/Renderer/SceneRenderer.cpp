@@ -1137,6 +1137,18 @@ namespace Eagle
 		return m_GTAOTask ? m_GTAOTask->GetBentNormals() : nullptr;
 	}
 
+	Ref<Image> SceneRenderer::GetAOResult() const
+	{
+		const AmbientOcclusion& ao = m_Options_RT.AO;
+		return (ao == AmbientOcclusion::SSAO) ? GetSSAOResult() :
+			   (ao == AmbientOcclusion::GTAO) ? GetGTAOResult() : nullptr;
+	}
+
+	float SceneRenderer::GetSSRRoughnessThreshold() const
+	{
+		return m_ScreenSpaceReflectionsTask && m_ScreenSpaceReflectionsTask->IsActive() ? m_Options_RT.ScreenSpaceReflections.GetSquaredRoughnessThreshold() : 0.f;
+	}
+
 	const Ref<Image>& SceneRenderer::GetScreenSpaceShadows() const
 	{
 		return m_ScreenSpaceShadows->GetResult();

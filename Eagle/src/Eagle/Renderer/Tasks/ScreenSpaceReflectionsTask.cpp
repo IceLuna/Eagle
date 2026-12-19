@@ -160,8 +160,11 @@ namespace Eagle
 		{
 			EG_GPU_TIMING_SCOPED(cmd, "Screen-Space Reflections. Main pass");
 
-			// Note: We're not passing IBL because lighting for it is already calculated.
-			// Otherwise, we'd get double contribution
+			// If a pixel is traced (it passed the roughness threshold check), specular IBL contribution/reflection comes from SSSR (composite pass).
+			// For these rays, PBR shading pass omits specular IBL.
+			const auto& iblAsset = m_Renderer.GetSkybox();
+			const bool bHasIBL = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
+			const auto& ibl = bHasIBL ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
 
 			FfxSssrDispatchDescription dispatchParameters = {};
 			dispatchParameters.commandList = ffxGetCommandListVK((VkCommandBuffer)cmd->GetHandle());
@@ -170,7 +173,7 @@ namespace Eagle
 			dispatchParameters.motionVectors = ToFfxResource(gbuffer.Motion, L"SSSR_InputMotionVectors");
 			dispatchParameters.normal = ToFfxResource(m_Normals, L"SSSR_InputNormal");
 			dispatchParameters.materialParameters = ToFfxResource(gbuffer.MaterialData, L"SSSR_InputMetallicAoRoughness");
-			dispatchParameters.environmentMap = ToFfxResource(RenderManager::GetDummyIBL()->GetImage(), L"SSSR_InputEnvironmentMapTexture");
+			dispatchParameters.environmentMap = ToFfxResource(ibl->GetPrefilterImage(), L"SSSR_InputEnvironmentMapTexture");
 			dispatchParameters.brdfTexture = ToFfxResource(RenderManager::GetBRDFLUTImage(), L"SSSR_InputBRDFTexture");
 			dispatchParameters.output = ToFfxResource(m_Result, L"SSSR_Output");
 			dispatchParameters.normalUnPackMul = 1.0f;
@@ -181,28 +184,31 @@ namespace Eagle
 			dispatchParameters.isRoughnessPerceptual = true;
 			dispatchParameters.renderSize.width = m_Size.x;
 			dispatchParameters.renderSize.height = m_Size.y;
-			dispatchParameters.iblFactor = 0.0f;
+			dispatchParameters.iblFactor = bHasIBL ? m_Renderer.GetSkyboxIntensity() : 0.0f;
 			dispatchParameters.temporalStabilityFactor = settings.TemporalStabilityFactor;
 			dispatchParameters.depthBufferThickness = settings.DepthBufferThickness;
-			dispatchParameters.roughnessThreshold = settings.RoughnessThreshold;
+			dispatchParameters.roughnessThreshold = settings.GetSquaredRoughnessThreshold();
 			dispatchParameters.varianceThreshold = settings.VarianceThreshold;
 			dispatchParameters.maxTraversalIntersections = settings.MaxTraversalIterations;
 			dispatchParameters.minTraversalOccupancy = settings.MinTraversalOccupancy;
 			dispatchParameters.mostDetailedMip = 0;
 			dispatchParameters.samplesPerQuad = settings.SamplesPerQuad;
 			dispatchParameters.temporalVarianceGuidedTracingEnabled = settings.bTemporalVarianceGuidedTracing;
+			dispatchParameters.infiniteMissRayLength = settings.bInfiniteMissRayLength;
+			dispatchParameters.adaptiveDepthThickness = settings.bAdaptiveDepthThickness;
 
+			// SSSR expects D3D-style NDC where +Y is up (it does `1 - y` when going between UV and NDC).
+			// Vulkan's NDC +Y is always down, so the whole Y row is always negated, regardless of `IsProjectionFlipped()`.
+			// Negating the whole row (not just [1][1]) also flips the TAA jitter term in [2][1].
 			CameraData matrices = m_Renderer.GetCameraMatrices();
-			if (m_Renderer.IsProjectionFlipped())
+			for (int column = 0; column < 4; ++column)
 			{
-				// Flip it back for SSSR
-				matrices.Proj[1][1] *= -1.f;
-				matrices.PrevProj[1][1] *= -1;
-
-				matrices.InvProj = glm::inverse(matrices.Proj);
-				matrices.InvViewProj = glm::inverse(matrices.Proj * matrices.View);
-				matrices.PrevViewProj = matrices.PrevProj * matrices.PrevView;
+				matrices.Proj[column][1] = -matrices.Proj[column][1];
+				matrices.PrevProj[column][1] = -matrices.PrevProj[column][1];
 			}
+			matrices.InvProj = glm::inverse(matrices.Proj);
+			matrices.InvViewProj = glm::inverse(matrices.Proj * matrices.View);
+			matrices.PrevViewProj = matrices.PrevProj * matrices.PrevView;
 
 			const glm::mat4 invView = glm::inverse(matrices.View);
 
@@ -228,14 +234,20 @@ namespace Eagle
 			{
 				glm::uvec2 Size;
 				glm::vec2 TexelSize;
-				glm::vec3 CameraDir;
+				glm::vec3 CameraPos;
 				uint32_t bVisualizeReflections;
+				float RoughnessThreshold;
+				uint32_t bHasAO;
 			} pushData;
+
+			const Ref<Image> aoImage = m_Renderer.GetAOResult();
 
 			pushData.Size = m_Size;
 			pushData.TexelSize = 1.f / glm::vec2(m_Size);
-			pushData.CameraDir = m_Renderer.GetViewDirection();
+			pushData.CameraPos = m_Renderer.GetViewPosition();
 			pushData.bVisualizeReflections = settings.bVisualizeReflections ? 1u : 0u;
+			pushData.RoughnessThreshold = m_Renderer.GetSSRRoughnessThreshold();
+			pushData.bHasAO = aoImage ? 1u : 0u;
 
 			m_CompositePipeline->SetImage(m_Result, 0, 0);
 			m_CompositePipeline->SetImageSampler(gbuffer.Normals, Sampler::PointSamplerClamp, 0, 1);
@@ -243,6 +255,9 @@ namespace Eagle
 			m_CompositePipeline->SetImageSampler(gbuffer.MaterialData, Sampler::PointSamplerClamp, 0, 3);
 			m_CompositePipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, 0, 4);
 			m_CompositePipeline->SetImage(color, 0, 5);
+			m_CompositePipeline->SetImageSampler(gbuffer.Depth, Sampler::PointSamplerClamp, 0, 6);
+			m_CompositePipeline->SetImageSampler(aoImage ? aoImage : Texture2D::WhiteTexture->GetImage(), Sampler::PointSamplerClamp, 0, 7);
+			m_CompositePipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 8);
 
 			const glm::uvec3 groupSize = m_CompositePipeline->GetWorkGroupSize();
 			const glm::uvec2 numGroups = CalcNumGroups(m_Size, groupSize);

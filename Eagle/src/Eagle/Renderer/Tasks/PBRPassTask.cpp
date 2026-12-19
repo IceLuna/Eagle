@@ -43,6 +43,7 @@ namespace Eagle
 			float IBLIntensity;
 			uint32_t TilesBufferWidth;
 			uint32_t HasDirLight;
+			float SSRRoughnessThreshold;
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
@@ -59,6 +60,7 @@ namespace Eagle
 		pushData.IBLIntensity = m_Renderer.GetSkyboxIntensity();
 		pushData.TilesBufferWidth = lightCulling->GetTilesBufferWidth();
 		pushData.HasDirLight = uint32_t(m_Renderer.HasDirectionalLight());
+		pushData.SSRRoughnessThreshold = m_Renderer.GetSSRRoughnessThreshold();
 
 		const uint32_t newIrradiance = bHasIrradiance ? 1u : 0u;
 		if (this->bHasIrradiance != newIrradiance)
@@ -74,9 +76,8 @@ namespace Eagle
 		}
 
 		const Ref<Image>& smDistribution = options.bEnableSoftShadows ? m_ShadowMapDistribution : RenderManager::GetDummyImage3D();
-		const Ref<Image>  ssaoImage = options.AO == AmbientOcclusion::SSAO ? m_Renderer.GetSSAOResult()
-									: options.AO == AmbientOcclusion::GTAO ? m_Renderer.GetGTAOResult()
-									: Texture2D::WhiteTexture->GetImage();
+		const Ref<Image> aoImage = m_Renderer.GetAOResult();
+		const Ref<Image> ssaoImage = aoImage ? aoImage : Texture2D::WhiteTexture->GetImage();
 		const Ref<Image> bentNormalsImage = options.AO == AmbientOcclusion::GTAO && options.GTAOSettings.bGenerateBentNormals ? m_Renderer.GetGTAOBentNormals() : Texture2D::WhiteTexture->GetImage();
 
 		m_Pipeline->SetBuffer(m_Renderer.GetLightMatricesBuffer(), EG_SCENE_SET, EG_BINDING_LIGHT_MATRICES);

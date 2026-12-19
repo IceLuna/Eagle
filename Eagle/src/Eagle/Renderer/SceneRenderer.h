@@ -53,6 +53,7 @@ namespace Eagle
 	class GTAOTask;
 	class FogPassTask;
 	class ScreenSpaceShadowsTask;
+	class ScreenSpaceReflectionsTask;
 	class OutlineTask;
 	class PostprocessingPassTask;
 	struct BillboardVertex;
@@ -293,7 +294,9 @@ namespace Eagle
 		Ref<Image> GetSSAOResult() const;
 		Ref<Image> GetGTAOResult() const;
 		Ref<Image> GetGTAOBentNormals() const;
+		Ref<Image> GetAOResult() const; // `nullptr` if AO is disabled
 		const Ref<Image>& GetScreenSpaceShadows() const;
+		float GetSSRRoughnessThreshold() const;
 		// ------------------------------------------------
 
 		const GBuffer& GetGBuffer() const { return m_GBuffer; }
@@ -428,7 +431,7 @@ namespace Eagle
 		Ref<ParticleSystemTask> m_ParticleTask;
 		Ref<RendererTask> m_DOFTask;
 		Ref<RendererTask> m_MotionBlurTask;
-		Ref<RendererTask> m_ScreenSpaceReflectionsTask;
+		Ref<ScreenSpaceReflectionsTask> m_ScreenSpaceReflectionsTask;
 		Ref<FrustumCullingTask> m_FrustumCullingTask;
 		Ref<LightCullingTask> m_LightCullingTask;
 		Ref<ScreenSpaceShadowsTask> m_ScreenSpaceShadows;

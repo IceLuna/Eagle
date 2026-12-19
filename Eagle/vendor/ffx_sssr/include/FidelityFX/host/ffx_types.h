@@ -316,6 +316,8 @@ typedef enum FfxSurfaceFormat {
     FFX_SURFACE_FORMAT_R8_TYPELESS,                 ///<  8 bit per channel, 1 channel typeless format
     FFX_SURFACE_FORMAT_R8G8_TYPELESS,               ///<  8 bit per channel, 2 channel typeless format
     FFX_SURFACE_FORMAT_R32_TYPELESS,                ///< 32 bit per channel, 1 channel typeless format
+    FFX_SURFACE_FORMAT_BC6H_UF16,                   ///< BC6H compressed, 16 bit unsigned float format
+    FFX_SURFACE_FORMAT_BC6H_SF16,                   ///< BC6H compressed, 16 bit signed float format
 } FfxSurfaceFormat;
 
 typedef enum FfxIndexFormat

@@ -816,7 +816,7 @@ namespace Eagle
 	}
 
 	void Script::Eagle_Renderer_GetScreenSpaceReflectionsSettings(float* varianceThreshold, float* depthBufferThickness, float* temporalStabilityFactor, float* roughnessThreshold,
-		uint32_t* samplesPerQuad, uint32_t* maxTraversalIterations, uint32_t* minTraversalOccupancy, bool* bTemporalVarianceGuidedTracing, bool* bEnabled)
+		uint32_t* samplesPerQuad, uint32_t* maxTraversalIterations, uint32_t* minTraversalOccupancy, bool* bTemporalVarianceGuidedTracing, bool* bInfiniteMissRayLength, bool* bAdaptiveDepthThickness, bool* bEnabled)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		const auto& sceneRenderer = scene->GetSceneRenderer();
@@ -830,6 +830,8 @@ namespace Eagle
 		*maxTraversalIterations = settings.MaxTraversalIterations;
 		*minTraversalOccupancy = settings.MinTraversalOccupancy;
 		*bTemporalVarianceGuidedTracing = settings.bTemporalVarianceGuidedTracing;
+		*bInfiniteMissRayLength = settings.bInfiniteMissRayLength;
+		*bAdaptiveDepthThickness = settings.bAdaptiveDepthThickness;
 		*bEnabled = settings.bEnable;
 	}
 
@@ -940,7 +942,7 @@ namespace Eagle
 	}
 
 	void Script::Eagle_Renderer_SetScreenSpaceReflectionsSettings(float varianceThreshold, float depthBufferThickness, float temporalStabilityFactor, float roughnessThreshold,
-		uint32_t samplesPerQuad, uint32_t maxTraversalIterations, uint32_t minTraversalOccupancy, bool bTemporalVarianceGuidedTracing, bool bEnabled)
+		uint32_t samplesPerQuad, uint32_t maxTraversalIterations, uint32_t minTraversalOccupancy, bool bTemporalVarianceGuidedTracing, bool bInfiniteMissRayLength, bool bAdaptiveDepthThickness, bool bEnabled)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		const auto& sceneRenderer = scene->GetSceneRenderer();
@@ -954,6 +956,8 @@ namespace Eagle
 		settings.ScreenSpaceReflections.MaxTraversalIterations = maxTraversalIterations;
 		settings.ScreenSpaceReflections.MinTraversalOccupancy = minTraversalOccupancy;
 		settings.ScreenSpaceReflections.bTemporalVarianceGuidedTracing = bTemporalVarianceGuidedTracing;
+		settings.ScreenSpaceReflections.bInfiniteMissRayLength = bInfiniteMissRayLength;
+		settings.ScreenSpaceReflections.bAdaptiveDepthThickness = bAdaptiveDepthThickness;
 		settings.ScreenSpaceReflections.bEnable = bEnabled;
 
 		sceneRenderer->SetOptions(settings);

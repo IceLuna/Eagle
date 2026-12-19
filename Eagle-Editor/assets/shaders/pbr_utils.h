@@ -159,9 +159,31 @@ vec3 EvaluatePBR(vec3 albedo, vec3 incoming, vec3 V, vec3 N, vec3 F0, float meta
 	return (kD * diffuseBRDF + specularBRDF) * radiance * NdotL;
 }
 
+vec3 EvaluateIBLSpecular(vec3 radiance, vec3 F, vec3 F0, vec2 brdf)
+{
+	const float E_o = brdf.x + brdf.y;
+	const vec3 envSpecBRDFss = F * brdf.x + brdf.y;
+	const vec3 multiScatterScale = F0 * (1.0 - E_o) / E_o + vec3(1.0); // Multiple Scattering (for ambient light)
+	return radiance * multiScatterScale * envSpecBRDFss;
+}
+
+bool IsTracedBySSR(float roughness, float threshold)
+{
+	return (roughness * roughness) < threshold;
+}
+
+vec3 GTAOMultiBounce(vec3 albedo, float ao)
+{
+	const vec3 a =  2.0404f * albedo - 0.3324f;
+	const vec3 b = -4.7951f * albedo + 0.6417f;
+	const vec3 c =  2.7552f * albedo + 0.6903f;
+
+	return max(vec3(ao), ((a * ao + b) * ao + c) * ao);
+}
+
 #ifdef PBR_EVALUATE_IBL
 // @viewDir. fragment to camera
-vec3 EvaluateIBL(vec3 albedo, vec3 F0, vec3 normal, vec3 bentNormal, vec3 viewDir, float roughness, float metalness, float maxReflectionLOD)
+vec3 EvaluateIBL(vec3 albedo, vec3 F0, vec3 normal, vec3 bentNormal, vec3 viewDir, float roughness, float metalness, float maxReflectionLOD, bool bApplySpecular)
 {
 	const vec3 R = reflect(-viewDir, normal);
 	const float NdotV = clamp(dot(normal, viewDir), 0.0, 1.0);
@@ -171,22 +193,29 @@ vec3 EvaluateIBL(vec3 albedo, vec3 F0, vec3 normal, vec3 bentNormal, vec3 viewDi
 	const vec3 kS = F;
 	const vec3 kD = (1.0 - kS) * (1.0 - metalness);
 
-	const vec3 prefilteredColor = textureLod(g_PrefilterMap, R, roughness * maxReflectionLOD).rgb;
-	const vec2 brdf = texture(g_BRDFLUT, vec2(NdotV, roughness)).rg;
 	const vec3 ambientDiffuse = kD * albedo * texture(g_IrradianceMap, bentNormal).rgb;
 
-	const float E_o = brdf.x + brdf.y;
-	const vec3 envSpecBRDFss = F * brdf.x + brdf.y;
-	const vec3 multiScatterScale = F0 * (1.0 - E_o) / E_o + vec3(1.0); // Multiple Scattering (for ambient light)
-	const vec3 ambientSpecular = prefilteredColor * multiScatterScale * envSpecBRDFss;
+	vec3 ambientSpecular = vec3(0.f);
+	if (bApplySpecular)
+	{
+		const vec3 prefilteredColor = textureLod(g_PrefilterMap, R, roughness * maxReflectionLOD).rgb;
+		const vec2 brdf = texture(g_BRDFLUT, vec2(NdotV, roughness)).rg;
+		ambientSpecular = EvaluateIBLSpecular(prefilteredColor, F, F0, brdf);
+	}
 
 	return ambientDiffuse + ambientSpecular;
 }
 
 // @viewDir. fragment to camera
+vec3 EvaluateIBL(vec3 albedo, vec3 F0, vec3 normal, vec3 viewDir, float roughness, float metalness, float maxReflectionLOD, bool bApplySpecular)
+{
+	return EvaluateIBL(albedo, F0, normal, normal, viewDir, roughness, metalness, maxReflectionLOD, bApplySpecular);
+}
+
+// @viewDir. fragment to camera
 vec3 EvaluateIBL(vec3 albedo, vec3 F0, vec3 normal, vec3 viewDir, float roughness, float metalness, float maxReflectionLOD)
 {
-	return EvaluateIBL(albedo, F0, normal, normal, viewDir, roughness, metalness, maxReflectionLOD);
+	return EvaluateIBL(albedo, F0, normal, viewDir, roughness, metalness, maxReflectionLOD, true);
 }
 #endif
 
