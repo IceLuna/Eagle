@@ -20,7 +20,6 @@ namespace Eagle
 
 	private:
         Ref<PipelineCompute> m_Pipeline;
-        Ref<Buffer> m_TempDepthCopy;
         Ref<Sampler> m_Sampler;
         std::vector<ImageView> m_HZBMipViews;
         HZBReductionMode m_Reduction = HZBReductionMode::Max;

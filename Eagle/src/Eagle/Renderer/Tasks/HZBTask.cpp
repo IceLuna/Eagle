@@ -15,15 +15,8 @@ namespace Eagle
 		: RendererTask(renderer)
         , m_Reduction(mode)
 	{
-        const auto size = m_Renderer.GetViewportSize();
-
         InitPipeline();
         InitMips();
-
-        BufferSpecifications bufferSpecs{};
-        bufferSpecs.Usage = BufferUsage::TransferDst | BufferUsage::TransferSrc;
-        bufferSpecs.Size = CalculateImageMemorySize(m_Renderer.GetGBuffer().Depth->GetFormat(), size.x, size.y);
-        m_TempDepthCopy = Buffer::Create(bufferSpecs, "Culling/HZB Temp Depth Copy");
 	}
 
 	void HZBTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
@@ -33,10 +26,11 @@ namespace Eagle
 
         const auto& gbuffer = m_Renderer.GetGBuffer();
         const auto& hzb = gbuffer.HZB;
+        const auto& depth = gbuffer.Depth;
 
+        // HZB is half-res. mip0 is built from the depth buffer
         const uint32_t mipCount = hzb->GetMipsCount();
-        const glm::uvec2 inputSize = hzb->GetSize();
-        glm::uvec2 mipSize = inputSize;
+        glm::uvec2 mipSize = m_Renderer.GetViewportSize();
 
         struct PushConstants
         {
@@ -45,34 +39,20 @@ namespace Eagle
             int PrevMipLevel;
         } pushData;
 
-        const glm::ivec2 size = m_Renderer.GetViewportSize();
-        {
-            auto& depth = m_Renderer.GetGBuffer().Depth;
-            std::vector<BufferImageCopy> copyRegion(1);
-            copyRegion[0].ImageExtent = glm::uvec3(size, 1u);
-
-            const ImageLayout srcOldLayout = depth->GetLayout();
-
-            cmd->TransitionLayout(depth, srcOldLayout, ImageReadAccess::CopySource);
-            cmd->TransitionLayout(m_TempDepthCopy, m_TempDepthCopy->GetLayout(), BufferLayoutType::CopyDest);
-            cmd->CopyImageToBuffer(depth, m_TempDepthCopy, copyRegion);
-            cmd->TransitionLayout(m_TempDepthCopy, BufferLayoutType::CopyDest, BufferReadAccess::CopySource);
-            cmd->TransitionLayout(depth, ImageReadAccess::CopySource, srcOldLayout);
-
-            cmd->TransitionLayout(hzb, hzb->GetLayout(), ImageLayoutType::CopyDest);
-            cmd->CopyBufferToImage(m_TempDepthCopy, hzb, copyRegion);
-            cmd->TransitionLayout(hzb, ImageLayoutType::CopyDest, ImageLayoutType::StorageImage);
-        }
+        const ImageLayout oldDepthLayout = depth->GetLayout();
+        cmd->TransitionLayout(depth, oldDepthLayout, ImageReadAccess::NonPixelShaderRead);
+        cmd->TransitionLayout(hzb, hzb->GetLayout(), ImageLayoutType::StorageImage);
 
         m_Pipeline->SetImageSampler(hzb, m_Sampler, 0, 0);
         m_Pipeline->SetImageArray(hzb, m_HZBMipViews, 0, 1);
+        m_Pipeline->SetImageSampler(depth, Sampler::PointSamplerClamp, 0, 2);
 
         auto& stats = m_Renderer.GetStats();
-        for (uint32_t mip = 1; mip < mipCount; ++mip)
+        for (uint32_t mip = 0; mip < mipCount; ++mip)
         {
-            pushData.PrevMipLevel = mip - 1;
+            pushData.PrevMipLevel = int(mip) - 1; // -1 - the depth buffer
             pushData.PrevSize = mipSize;
-            mipSize >>= 1u;
+            mipSize = (mip == 0) ? glm::uvec2(hzb->GetSize()) : (mipSize >> 1u);
             pushData.Size = mipSize;
 
             const glm::uvec3 groupSize = m_Pipeline->GetWorkGroupSize();
@@ -80,18 +60,19 @@ namespace Eagle
             if (glm::min(numGroups.x, numGroups.y) == 0)
                 break;
 
+            if (mip > 0)
+                cmd->TransitionLayout(hzb, m_HZBMipViews[mip - 1], ImageLayoutType::StorageImage, ImageLayoutType::StorageImage);
+
             cmd->Dispatch(m_Pipeline, numGroups.x, numGroups.y, 1, &pushData);
-            cmd->TransitionLayout(hzb, m_HZBMipViews[mip - 1], ImageLayoutType::StorageImage, ImageLayoutType::StorageImage);
-            cmd->TransitionLayout(hzb, m_HZBMipViews[mip], ImageLayoutType::StorageImage, ImageLayoutType::StorageImage);
             ++stats.Dispatches;
         }
 
         cmd->TransitionLayout(hzb, ImageLayoutType::StorageImage, ImageReadAccess::PixelShaderRead);
+        cmd->TransitionLayout(depth, ImageReadAccess::NonPixelShaderRead, oldDepthLayout);
     }
 
 	void HZBTask::OnResize(const glm::uvec2 size)
 	{
-        m_TempDepthCopy->Resize(CalculateImageMemorySize(m_Renderer.GetGBuffer().Depth->GetFormat(), size.x, size.y));
         InitMips();
 	}
 

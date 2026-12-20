@@ -47,6 +47,11 @@
 
 namespace Eagle
 {
+	static glm::uvec3 GetHZBSize(const glm::uvec3& size)
+	{
+		return glm::max(size / 2u, glm::uvec3(1u));
+	}
+
 	template <typename TaskClass, typename Task, typename... Args>
 	static void InitOptionalTask(Ref<Task>& task, const SceneRendererSettings& settings, bool bEnabled, Args&&... args)
 	{
@@ -947,9 +952,9 @@ namespace Eagle
 			{
 				ImageSpecifications specs{};
 				specs.Format = ImageFormat::R32_Float;
-				specs.Size = size;
+				specs.Size = GetHZBSize(size);
 				specs.MipsCount = UINT_MAX;
-				specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst;
+				specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc;
 				specs.Layout = ImageLayoutType::StorageImage;
 				HZB = Image::Create(specs, "Culling/HZB");
 			}
@@ -972,7 +977,7 @@ namespace Eagle
 		if (Motion)
 			Motion->Resize(size);
 		if (HZB)
-			HZB->Resize(size);
+			HZB->Resize(GetHZBSize(size));
 	}
 	
 	void GBuffer::Clear(const Ref<CommandBuffer>& cmd)

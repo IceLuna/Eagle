@@ -1,6 +1,7 @@
 
 layout(binding = 0) uniform sampler2D g_Input;
 layout(binding = 1, r32f) uniform writeonly image2D g_Outputs[16];
+layout(binding = 2) uniform sampler2D g_Depth;
 
 layout(push_constant) uniform PushConstants
 {
@@ -18,6 +19,12 @@ layout(local_size_x = GROUP_SIZE, local_size_y = GROUP_SIZE) in;
 #define HZB_FUNC min
 #endif
 
+float FetchInput(ivec2 coords)
+{
+    coords = min(coords, ivec2(g_PrevSize) - 1);
+    return g_PrevMipLevel < 0 ? texelFetch(g_Depth, coords, 0).r : texelFetch(g_Input, coords, g_PrevMipLevel).r;
+}
+
 void main()
 {
 	const ivec2 pixelCoords = ivec2(gl_GlobalInvocationID);
@@ -27,18 +34,10 @@ void main()
 	ivec2 previousLevelBaseTexelCoord = 2 * pixelCoords;
 
 	vec4 depthTexelValues;
-	depthTexelValues.x = texelFetch(g_Input,
-                                    previousLevelBaseTexelCoord,
-                                    g_PrevMipLevel).r;
-	depthTexelValues.y = texelFetch(g_Input,
-                                    previousLevelBaseTexelCoord + ivec2(1, 0),
-                                    g_PrevMipLevel).r;
-	depthTexelValues.z = texelFetch(g_Input,
-                                    previousLevelBaseTexelCoord + ivec2(1, 1),
-                                    g_PrevMipLevel).r;
-	depthTexelValues.w = texelFetch(g_Input,
-                                    previousLevelBaseTexelCoord + ivec2(0, 1),
-                                    g_PrevMipLevel).r;
+	depthTexelValues.x = FetchInput(previousLevelBaseTexelCoord);
+	depthTexelValues.y = FetchInput(previousLevelBaseTexelCoord + ivec2(1, 0));
+	depthTexelValues.z = FetchInput(previousLevelBaseTexelCoord + ivec2(1, 1));
+	depthTexelValues.w = FetchInput(previousLevelBaseTexelCoord + ivec2(0, 1));
 
 	float closestDepth = HZB_FUNC(HZB_FUNC(depthTexelValues.x, depthTexelValues.y),
                          HZB_FUNC(depthTexelValues.z, depthTexelValues.w));
@@ -50,20 +49,14 @@ void main()
 	if (shouldIncludeExtraColumnFromPreviousLevel)
 	{
 		vec2 extraColumnTexelValues;
-		extraColumnTexelValues.x = texelFetch(g_Input,
-                                              previousLevelBaseTexelCoord + ivec2(2, 0),
-                                              g_PrevMipLevel).r;
-		extraColumnTexelValues.y = texelFetch(g_Input,
-                                              previousLevelBaseTexelCoord + ivec2(2, 1),
-                                              g_PrevMipLevel).r;
+		extraColumnTexelValues.x = FetchInput(previousLevelBaseTexelCoord + ivec2(2, 0));
+		extraColumnTexelValues.y = FetchInput(previousLevelBaseTexelCoord + ivec2(2, 1));
 
 		// In the case where the width and height are both odd, need to include the
         // 'corner' value as well.
 		if (shouldIncludeExtraRowFromPreviousLevel)
 		{
-			float cornerTexelValue = texelFetch(g_Input,
-                                                previousLevelBaseTexelCoord + ivec2(2, 2),
-                                                g_PrevMipLevel).r;
+			float cornerTexelValue = FetchInput(previousLevelBaseTexelCoord + ivec2(2, 2));
 			closestDepth = HZB_FUNC(closestDepth, cornerTexelValue);
 		}
 		closestDepth = HZB_FUNC(closestDepth, HZB_FUNC(extraColumnTexelValues.x, extraColumnTexelValues.y));
@@ -71,12 +64,8 @@ void main()
 	if (shouldIncludeExtraRowFromPreviousLevel)
 	{
 		vec2 extraRowTexelValues;
-		extraRowTexelValues.x = texelFetch(g_Input,
-                                           previousLevelBaseTexelCoord + ivec2(0, 2),
-                                           g_PrevMipLevel).r;
-		extraRowTexelValues.y = texelFetch(g_Input,
-                                           previousLevelBaseTexelCoord + ivec2(1, 2),
-                                           g_PrevMipLevel).r;
+		extraRowTexelValues.x = FetchInput(previousLevelBaseTexelCoord + ivec2(0, 2));
+		extraRowTexelValues.y = FetchInput(previousLevelBaseTexelCoord + ivec2(1, 2));
 		closestDepth = HZB_FUNC(closestDepth, HZB_FUNC(extraRowTexelValues.x, extraRowTexelValues.y));
 	}
     
