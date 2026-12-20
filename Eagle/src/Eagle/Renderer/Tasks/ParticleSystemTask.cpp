@@ -337,7 +337,7 @@ namespace Eagle
 		InitResources();
 	}
 
-	void ParticleSystemTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
+	void ParticleSystemTask::Simulate(const Ref<CommandBuffer>& cmd)
 	{
 		EG_GPU_TIMING_SCOPED(cmd, "Particle System");
 		EG_CPU_TIMING_SCOPED("Particle System");
@@ -371,7 +371,17 @@ namespace Eagle
 		}
 		cmd->TransitionLayout(m_DrawArgs, BufferLayoutType::StorageBuffer, BufferReadAccess::IndirectArgument);
 
-		RenderPass(cmd);
+		const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
+		const bool bTexturesDirty = texturesChangedFrame >= m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()];
+		if (bTexturesDirty)
+		{
+			const auto& images = TextureSystem::GetImages();
+			const auto& samplers = TextureSystem::GetSamplers();
+
+			m_BillboardRender->SetImageSamplerArray(images, samplers, EG_TEXTURES_SET, EG_BINDING_TEXTURES);
+			m_BillboardRenderTranslucent->SetImageSamplerArray(images, samplers, EG_TEXTURES_SET, EG_BINDING_TEXTURES);
+			m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()] = texturesChangedFrame + 1;
+		}
 		bHasRenderData = true;
 
 		m_PingPong = 1u - m_PingPong;
@@ -1181,15 +1191,22 @@ namespace Eagle
 		++stats.Dispatches;
 	}
 
-	void ParticleSystemTask::RenderPass(const Ref<CommandBuffer>& cmd)
+	ParticleSystemTask::DrawPushData ParticleSystemTask::GetDrawPushData() const
 	{
-		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Render");
-		EG_CPU_TIMING_SCOPED("Particle System. Render");
-
 		DrawPushData pushData;
 		pushData.View = m_Renderer.GetViewMatrix();
 		pushData.Proj = m_Renderer.GetProjectionMatrix();
 		pushData.DeltaTime = Utils::GetSimulationDeltaTime(m_Renderer);
+		return pushData;
+	}
+
+	void ParticleSystemTask::DrawOpaque(const Ref<CommandBuffer>& cmd)
+	{
+		if (!bHasRenderData)
+			return;
+
+		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Draw Opaque");
+		EG_CPU_TIMING_SCOPED("Particle System. Draw Opaque");
 
 		m_BillboardRender->SetBuffer(m_ParticlesBuffer, 0, 0);
 		m_BillboardRender->SetBuffer(m_OpaqueIndicesToRender, 0, 1);
@@ -1200,6 +1217,17 @@ namespace Eagle
 			m_BillboardRender->SetBuffer(m_TimeScalesBuffer, 0, 5);
 		}
 
+		DrawOpaque(cmd, m_BillboardRender, m_DrawArgs, GetDrawPushData(), m_Renderer.GetStats());
+	}
+
+	void ParticleSystemTask::DrawTranslucent(const Ref<CommandBuffer>& cmd)
+	{
+		if (!bHasRenderData)
+			return;
+
+		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Draw Translucent");
+		EG_CPU_TIMING_SCOPED("Particle System. Draw Translucent");
+
 		m_BillboardRenderTranslucent->SetBuffer(m_ParticlesBuffer, 0, 0);
 		m_BillboardRenderTranslucent->SetBuffer(m_TranslucentIndicesToRender, 0, 1);
 		m_BillboardRenderTranslucent->SetBuffer(m_EmittersBuffer, 0, 2);
@@ -1207,27 +1235,12 @@ namespace Eagle
 		if (bFog)
 			m_BillboardRenderTranslucent->SetBuffer(m_Renderer.GetFogDataBuffer(), 0, 6);
 
-		const uint64_t texturesChangedFrame = TextureSystem::GetUpdatedFrameNumber();
-		const bool bTexturesDirty = texturesChangedFrame >= m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()];
-		if (bTexturesDirty)
-		{
-			const auto& images = TextureSystem::GetImages();
-			const auto& samplers = TextureSystem::GetSamplers();
-
-			m_BillboardRender->SetImageSamplerArray(images, samplers, EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-			m_BillboardRenderTranslucent->SetImageSamplerArray(images, samplers, EG_TEXTURES_SET, EG_BINDING_TEXTURES);
-			m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()] = texturesChangedFrame + 1;
-		}
-
-		auto& stats = m_Renderer.GetStats();
-
-		DrawOpaque(cmd, m_BillboardRender, m_DrawArgs, pushData, stats);
-
+		const DrawPushData pushData = GetDrawPushData();
 		cmd->BeginGraphics(m_BillboardRenderTranslucent);
 		cmd->SetGraphicsRootConstants(&pushData, nullptr);
 		cmd->DrawIndirect(m_DrawArgs, sizeof(DrawIndirectArgs), 1, sizeof(DrawIndirectArgs));
 		cmd->EndGraphics();
-		++stats.DrawCalls;
+		++m_Renderer.GetStats().DrawCalls;
 	}
 
 	void ParticleSystemTask::DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& drawArgs, const DrawPushData& pushData, RenderStats& stats)

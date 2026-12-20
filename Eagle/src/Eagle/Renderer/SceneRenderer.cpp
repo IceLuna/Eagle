@@ -320,36 +320,38 @@ namespace Eagle
 			if (renderer->IsSkyboxEnabled() && renderer->IsRenderSkyboxEnabled())
 				renderer->m_SkyboxPassTask->RecordCommandBuffer(cmd);
 
+			// Before the forward geometry, since it doesn't write GBuffer material data that SSR composites with.
+			// TODO v0.7: Particle reflections in SSR pass?
+			if (renderer->m_ScreenSpaceReflectionsTask)
+				renderer->m_ScreenSpaceReflectionsTask->RecordCommandBuffer(cmd);
+
+			renderer->m_RenderBillboardsTask->RecordCommandBuffer(cmd);
+			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
+			renderer->m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
+
+			renderer->m_ParticleTask->Simulate(cmd);
+			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Particles;
+			renderer->m_ParticleTask->DrawOpaque(cmd);
+
 			if (renderer->m_Options_RT.FogSettings.bEnable)
 				renderer->m_FogTask->RecordCommandBuffer(cmd);
 
 			if (renderer->m_Options_RT.VolumetricSettings.bEnable)
 				renderer->m_VolumetricTask->RecordCommandBuffer(cmd);
 
-			renderer->m_RenderBillboardsTask->RecordCommandBuffer(cmd);
-			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
-			renderer->m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
-
 			// Triangles first, so that lines (for example, the edges of a nav mesh) are drawn over the translucent ones
 			renderer->m_RenderTrianglesTask->RecordCommandBuffer(cmd);
 			renderer->m_RenderLinesTask->RecordCommandBuffer(cmd);
-			
-			if (renderer->m_MotionBlurTask)
-				renderer->m_MotionBlurTask->RecordCommandBuffer(cmd);
-
-			// TODO v0.7: Particle reflections in SSR pass?
-			// TODO: Should this be after `TransparencyTask`?
-			renderer->m_ParticleTask->RecordCommandBuffer(cmd);
-			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Particles;
-			
-			if (renderer->m_ScreenSpaceReflectionsTask)
-				renderer->m_ScreenSpaceReflectionsTask->RecordCommandBuffer(cmd);
 
 			renderer->m_TransparencyTask->RecordCommandBuffer(cmd);
+			renderer->m_ParticleTask->DrawTranslucent(cmd);
 			renderer->m_DOFTask->RecordCommandBuffer(cmd);
 
 			if (renderer->m_Options_RT.AA == AAMethod::TAA)
 				renderer->m_TAATask->RecordCommandBuffer(cmd);
+
+			if (renderer->m_MotionBlurTask)
+				renderer->m_MotionBlurTask->RecordCommandBuffer(cmd);
 
 			if (renderer->m_Options_RT.BloomSettings.bEnable)
 				renderer->m_BloomTask->RecordCommandBuffer(cmd);

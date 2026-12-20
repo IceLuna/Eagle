@@ -18,7 +18,10 @@ namespace Eagle
 	public:
 		ParticleSystemTask(SceneRenderer& renderer);
 
-		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
+		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override { EG_CORE_ASSERT(false, "Particles are recorded in steps. See `Simulate`, `DrawOpaque`, and `DrawTranslucent`"); }
+		void Simulate(const Ref<CommandBuffer>& cmd);
+		void DrawOpaque(const Ref<CommandBuffer>& cmd); // Valid only after `Simulate`
+		void DrawTranslucent(const Ref<CommandBuffer>& cmd); // Valid only after `Simulate`
 		void OnResize(glm::uvec2 size) override;
 		void InitWithOptions(const SceneRendererSettings& settings);
 
@@ -40,7 +43,7 @@ namespace Eagle
 		};
 		static void DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const Ref<Buffer>& drawArgs, const DrawPushData& pushData, RenderStats& stats);
 
-		// The data below is valid only if the particles were rendered this frame
+		// The data below is valid only if the particles were simulated this frame
 		bool HasRenderData() const { return bHasRenderData; }
 		const Ref<Buffer>& GetParticlesBuffer() const { return m_ParticlesBuffer; }
 		const Ref<Buffer>& GetOpaqueIndicesToRender() const { return m_OpaqueIndicesToRender; }
@@ -111,7 +114,7 @@ namespace Eagle
 		void PreparePass(const Ref<CommandBuffer>& cmd);
 		void EmitPass(const Ref<CommandBuffer>& cmd);
 		void SimulatePass(const Ref<CommandBuffer>& cmd);
-		void RenderPass(const Ref<CommandBuffer>& cmd);
+		DrawPushData GetDrawPushData() const;
 
 		void SetMaxParticles(const Ref<CommandBuffer>& cmd, uint32_t maxParticles);
 		void ShrinkMaxParticles(const Ref<CommandBuffer>& cmd, uint32_t maxParticles);
