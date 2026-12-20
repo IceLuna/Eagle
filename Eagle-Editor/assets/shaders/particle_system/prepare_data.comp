@@ -377,7 +377,7 @@ void main()
         // Reset particle indirect draw instance count
         for (uint i = 0; i < 2; ++i)
         {
-            g_DrawArgs[i].VertexCount   = 6;
+            g_DrawArgs[i].VertexCount   = 4;
             g_DrawArgs[i].InstanceCount = 0;
             g_DrawArgs[i].FirstVertex   = 0;
             g_DrawArgs[i].FirstInstance = 0;

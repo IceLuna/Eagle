@@ -374,7 +374,11 @@ void main()
     {
         const vec4 viewPos = g_CameraView * vec4(particle.Position, 1.0);
         if (HasFlag(emitter.Flags, Emitter_AlphaBlending_Mask))
-            PushToDrawTranslucent(particleIndex, viewPos.z);
+        {
+            const bool bCameraFaded = HasFlag(emitter.Flags, Emitter_CameraFade_Mask) && ((0.5f * length(particle.Size) - viewPos.z) <= emitter.CameraFadeDistance.x);
+            if (particle.Color.a > 0.f && !bCameraFaded)
+                PushToDrawTranslucent(particleIndex, viewPos.z);
+        }
         else
             PushToDrawOpaque(particleIndex, viewPos.z);
     }

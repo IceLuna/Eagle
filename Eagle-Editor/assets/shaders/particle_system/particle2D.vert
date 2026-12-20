@@ -2,22 +2,18 @@
 #include "utils.h"
 #include "clip_position.h"
 
-const vec2 s_Positions[6] = vec2[](
+const vec2 s_Positions[4] = vec2[](
     vec2(-0.5, -0.5),
     vec2(-0.5,  0.5),
-    vec2( 0.5,  0.5),
-    vec2( 0.5,  0.5),
     vec2( 0.5, -0.5),
-    vec2(-0.5, -0.5)
+    vec2( 0.5,  0.5)
 );
 
-const vec2 s_TexCoords[6] = {
+const vec2 s_TexCoords[4] = {
 	vec2(0.f, 1.f),
 	vec2(0.f, 0.f),
-	vec2(1.f, 0.f),
-	vec2(1.f, 0.f),
 	vec2(1.f, 1.f),
-	vec2(0.f, 1.f)
+	vec2(1.f, 0.f)
 };
 
 layout(binding = 0) readonly buffer PackedParticles

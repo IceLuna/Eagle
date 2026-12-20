@@ -111,6 +111,9 @@ void main()
 	if (i_FadeParams.y < i_FadeParams.z)
 		color.a *= clamp((i_ViewDistance - i_FadeParams.y) / (i_FadeParams.z - i_FadeParams.y), 0.f, 1.f);
 
+	if (color.a <= 0.f)
+		discard;
+
 #ifdef EG_FOG
 	// The fog pass runs before particles, so they're fogged here.
 	// Additive particles only add light, so the fog fades them out instead of tinting them

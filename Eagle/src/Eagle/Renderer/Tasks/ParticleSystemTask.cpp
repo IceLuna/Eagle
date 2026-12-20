@@ -2022,6 +2022,7 @@ namespace Eagle
 		state.FragmentShader = Shader::Create("particle_system/particle.frag", ShaderType::Fragment, transparentDefines);
 		state.ColorAttachments.push_back(colorAttachment);
 		state.DepthStencilAttachment = depthAttachment;
+		state.Topology = Topology::TriangleStrip;
 		// Note: Culling is disabled for "Facing Velocity" particles to render correctly.
 		// TODO: Can we create a separate pipeline for such particles?
 		// state.CullMode = CullMode::Front;

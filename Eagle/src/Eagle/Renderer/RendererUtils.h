@@ -443,7 +443,8 @@ namespace Eagle
     {
         Triangles,
         Lines,
-        Points
+        Points,
+        TriangleStrip,
     };
 
     enum class CullMode

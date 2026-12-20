@@ -62,6 +62,8 @@ namespace Eagle
 			return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
 		case Topology::Points:
 			return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+		case Topology::TriangleStrip:
+			return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
 		default:
 			assert(false);
 			break;

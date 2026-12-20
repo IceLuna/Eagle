@@ -153,6 +153,7 @@ namespace Eagle
 				vertexShader = "particle_system/particle2D.vert";
 				fragmentShader = "depth_prepass/particle.frag";
 				state.CullMode = CullMode::None;
+				state.Topology = Topology::TriangleStrip;
 				break;
 			default:
 				EG_CORE_ASSERT(false);
