@@ -532,5 +532,30 @@ namespace Eagle
 		std::vector<PickResult> m_PickResults;   // At most `s_MaxPickRequests`
 		std::optional<glm::ivec2> m_MousePickCoord;
 		std::optional<PickResult> m_MousePickResult;
+
+		struct FrameData
+		{
+			glm::mat4 View;
+			glm::mat4 Proj;
+			glm::vec3 ViewPosition;
+			glm::vec3 ViewDirection;
+			bool bRenderGrid;
+			SceneRendererSettings Options;
+			std::vector<glm::mat4> CascadeProjections;
+			std::vector<float> CascadeFarPlanes;
+			float ShadowDistance;
+			float CascadesSmoothTransitionAlpha;
+			float ZNear;
+			float ZFar;
+			float CameraFOV;
+			bool bProjectionFlipped;
+			bool bPerspective;
+			std::array<glm::ivec2, s_MaxPickRequests> PickCoords;
+			uint32_t PickCoordsCount;
+			uint32_t PickSlotIndex;
+			Timestep DeltaTime;
+			float GameTimeScale;
+		};
+		void Render_RT(const Ref<CommandBuffer>& cmd, FrameData& data);
 	};
 }

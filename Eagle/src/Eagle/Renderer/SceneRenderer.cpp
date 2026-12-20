@@ -184,237 +184,244 @@ namespace Eagle
 
 		const bool bPerspective = camera->GetProjectionMode() == CameraProjectionMode::Perspective;
 
-		RenderManager::Submit([renderer = shared_from_this(), viewMat, proj = camera->GetProjection(), viewPosition, viewDirection, bRenderGrid = m_bGridEnabled, options = m_EffectiveOptions,
-			cascadeProjections = std::move(cameraCascadeProjections), cascadeFarPlanes = std::move(cameraCascadeFarPlanes), shadowDistance = camera->GetShadowFarClip(),
-			cascadesSmoothTransitionAlpha = camera->GetCascadesSmoothTransitionAlpha(), zNear = camera->GetPerspectiveNearClip(), zFar = camera->GetPerspectiveFarClip(),
-			cameraFov = camera->GetPerspectiveVerticalFOV(), bProjectionFlipped = camera->IsProjectionFlipped(), bPerspective,
-			pickCoords, pickCoordsCount, pickSlotIndex, ts, gameTimeScale](const Ref<CommandBuffer>& cmd) mutable
+		FrameData data{ .View = viewMat, .Proj = camera->GetProjection(), .ViewPosition = viewPosition, .ViewDirection = viewDirection, .bRenderGrid = m_bGridEnabled, .Options = m_EffectiveOptions,
+			.CascadeProjections = std::move(cameraCascadeProjections), .CascadeFarPlanes = std::move(cameraCascadeFarPlanes), .ShadowDistance = camera->GetShadowFarClip(),
+			.CascadesSmoothTransitionAlpha = camera->GetCascadesSmoothTransitionAlpha(), .ZNear = camera->GetPerspectiveNearClip(), .ZFar = camera->GetPerspectiveFarClip(),
+			.CameraFOV = camera->GetPerspectiveVerticalFOV(), .bProjectionFlipped = camera->IsProjectionFlipped(), .bPerspective = bPerspective,
+			.PickCoords = pickCoords, .PickCoordsCount = pickCoordsCount, .PickSlotIndex = pickSlotIndex, .DeltaTime = ts, .GameTimeScale = gameTimeScale };
+
+		RenderManager::Submit([renderer = shared_from_this(), data = std::move(data)](const Ref<CommandBuffer>& cmd) mutable
 		{
-			renderer->m_DeltaTime = ts;
-			renderer->m_GameTimeScale = gameTimeScale;
-			renderer->m_bProjectionFlipped = bProjectionFlipped;
-			renderer->m_ZNear = zNear;
-			renderer->m_ZFar = zFar;
-			renderer->m_CameraFOV = cameraFov;
-			renderer->m_bPerspectiveCamera = bPerspective;
-			if (renderer->m_Options_RT != options)
-			{
-				renderer->m_Options_RT = options;
-				renderer->InitWithOptions();
-			}
-			if (renderer->m_Options_RT.InternalState.bGenerateHZB)
-			{
-				if (!renderer->m_HZBTask)
-				{
-					renderer->m_HZBTask = MakeRef<HZBTask>(*renderer.get(), HZBReductionMode::Max);
-				}
-			}
-			else
-			{
-				renderer->m_HZBTask.reset();
-			}
-			renderer->m_Options_RT.InternalState.CascadesSmoothTransitionAlpha = cascadesSmoothTransitionAlpha;
-
-			renderer->m_Stats[renderer->m_FrameIndex] = RenderStats();
-			renderer->m_PreparedGeometry = DepthPrepassGeometry::None;
-
-			renderer->m_PrevView = renderer->m_CameraMatrices.View;
-			renderer->m_PrevProjection = renderer->m_CameraMatrices.Proj;
-			renderer->m_PrevViewProjection = renderer->m_CameraMatrices.ViewProj;
-
-			renderer->m_CameraMatrices.PrevProjUnjittered = renderer->m_CameraMatrices.ProjUnjittered;
-			renderer->m_CameraMatrices.ProjUnjittered = proj;
-			renderer->m_CameraMatrices.PrevViewProjUnjittered = renderer->m_CameraMatrices.ViewProjUnjittered;
-			renderer->m_CameraMatrices.ViewProjUnjittered = proj * viewMat;
-
-			if (options.InternalState.bJitter)
-			{
-				// The range of numbers from Halton sequence is between 0 to 1.
-				// In order to use these numbers as offset for jittering,
-				// we need to adjust the range so that the positions are jittered both in positive and negative directions and are not jittered more than the size
-				glm::vec2 jitter = RenderManager::GetHalton();
-				jitter = (2.0f * (jitter - 0.5f) / glm::vec2(renderer->m_Size));
-
-				proj[2][0] += jitter.x;
-				proj[2][1] += jitter.y;
-			}
-
-			renderer->m_CameraMatrices.View = viewMat;
-			renderer->m_CameraMatrices.Proj = proj;
-			renderer->m_CameraMatrices.ViewProj = renderer->m_CameraMatrices.Proj * renderer->m_CameraMatrices.View;
-			renderer->m_CameraMatrices.InvViewProj = glm::inverse(renderer->m_CameraMatrices.ViewProj);
-			renderer->m_CameraMatrices.PrevViewProj = renderer->m_PrevViewProjection;
-			renderer->m_CameraMatrices.InvProj = glm::inverse(renderer->m_CameraMatrices.Proj);
-			renderer->m_CameraMatrices.PrevProj = renderer->m_PrevProjection;
-			renderer->m_CameraMatrices.PrevView = renderer->m_PrevView;
-			if (!renderer->m_bHasPrevCameraMatrices)
-			{
-				CameraData& matrices = renderer->m_CameraMatrices;
-				renderer->m_PrevView = matrices.PrevView = matrices.View;
-				renderer->m_PrevProjection = matrices.PrevProj = matrices.Proj;
-				renderer->m_PrevViewProjection = matrices.PrevViewProj = matrices.ViewProj;
-				matrices.PrevProjUnjittered = matrices.ProjUnjittered;
-				matrices.PrevViewProjUnjittered = matrices.ViewProjUnjittered;
-				renderer->m_bHasPrevCameraMatrices = true;
-			}
-			cmd->Write(renderer->m_CameraDataBuffer, &renderer->m_CameraMatrices, sizeof(CameraData), 0, renderer->m_CameraDataBuffer->GetLayout(), BufferReadAccess::Uniform);
-
-			renderer->m_ViewPos = viewPosition;
-			renderer->m_ViewDir = viewDirection;
-			renderer->m_CameraCascadeProjections = std::move(cascadeProjections);
-			renderer->m_CameraCascadeFarPlanes = std::move(cascadeFarPlanes);
-			renderer->m_MaxShadowDistance = shadowDistance;
-
-			if (renderer->m_bUseDebugCullingFrustum)
-			{
-				renderer->m_CullingData = renderer->m_DebugCullingData;
-				renderer->m_bUseDebugCullingFrustum = false;
-			}
-			else
-			{
-				const auto& size = renderer->m_Size;
-				const float aspectRatio = float(size.x) / size.y;
-				renderer->m_CullingData.Frustum = CalculateFrustum(zNear, zFar, cameraFov, aspectRatio);
-				renderer->m_CullingData.View = renderer->m_CameraMatrices.View;
-				renderer->m_CullingData.Proj = renderer->m_CameraMatrices.Proj;
-				renderer->m_CullingData.InvProj = renderer->m_CameraMatrices.InvProj;
-				renderer->m_CullingData.Position = viewPosition;
-			}
-
-			cmd->TransitionLayout(renderer->m_FinalImage, renderer->m_FinalImage->GetLayout(), ImageLayoutType::RenderTarget);
-			{
-				EG_GPU_TIMING_SCOPED(cmd, "Clearing Render Targets");
-				EG_CPU_TIMING_SCOPED("Clearing Render Targets");
-
-				cmd->ClearColorImage(renderer->m_HDRRTImage, glm::vec4(0), renderer->m_HDRRTImage->GetLayout(), renderer->m_HDRRTImage->GetLayout());
-				renderer->m_GBuffer.Clear(cmd);
-			}
-
-			renderer->m_LightsManagerTask->RecordCommandBuffer(cmd);
-			renderer->m_GeometryManagerTask->RecordCommandBuffer(cmd);
-			renderer->m_SkinCacheTask->RecordCommandBuffer(cmd);
-			renderer->m_FrustumCullingTask->RecordCommandBuffer(cmd);
-			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts;
-
-			if (renderer->m_DepthPrepassTask)
-				renderer->m_DepthPrepassTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderMeshesTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderSpritesTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderSkeletalMeshesTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderLitTextTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderDecalsTask->RecordCommandBuffer(cmd);
-			if (renderer->m_HZBTask)
-				renderer->m_HZBTask->RecordCommandBuffer(cmd);
-
-			renderer->m_LightCullingTask->RecordCommandBuffer(cmd);
-			renderer->m_ShadowPassTask->RecordCommandBuffer(cmd);
-			renderer->m_ScreenSpaceShadows->RecordCommandBuffer(cmd);
-
-			if (renderer->m_Options_RT.AO == AmbientOcclusion::SSAO)
-				renderer->m_SSAOTask->RecordCommandBuffer(cmd);
-			else if (renderer->m_Options_RT.AO == AmbientOcclusion::GTAO)
-				renderer->m_GTAOTask->RecordCommandBuffer(cmd);
-
-			renderer->m_PBRPassTask->RecordCommandBuffer(cmd);
-
-			if (renderer->IsSkyboxEnabled() && renderer->IsRenderSkyboxEnabled())
-				renderer->m_SkyboxPassTask->RecordCommandBuffer(cmd);
-
-			// Before the forward geometry, since it doesn't write GBuffer material data that SSR composites with.
-			// TODO v0.7: Particle reflections in SSR pass?
-			if (renderer->m_ScreenSpaceReflectionsTask)
-				renderer->m_ScreenSpaceReflectionsTask->RecordCommandBuffer(cmd);
-
-			renderer->m_RenderBillboardsTask->RecordCommandBuffer(cmd);
-			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
-			renderer->m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
-
-			renderer->m_ParticleTask->Simulate(cmd);
-			renderer->m_PreparedGeometry |= DepthPrepassGeometry::Particles;
-			renderer->m_ParticleTask->DrawOpaque(cmd);
-
-			if (renderer->m_Options_RT.FogSettings.bEnable)
-				renderer->m_FogTask->RecordCommandBuffer(cmd);
-
-			if (renderer->m_Options_RT.VolumetricSettings.bEnable)
-				renderer->m_VolumetricTask->RecordCommandBuffer(cmd);
-
-			// Triangles first, so that lines (for example, the edges of a nav mesh) are drawn over the translucent ones
-			renderer->m_RenderTrianglesTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderLinesTask->RecordCommandBuffer(cmd);
-
-			renderer->m_TransparencyTask->RecordCommandBuffer(cmd);
-			renderer->m_ParticleTask->DrawTranslucent(cmd);
-			renderer->m_DOFTask->RecordCommandBuffer(cmd);
-
-			if (renderer->m_Options_RT.AA == AAMethod::TAA)
-				renderer->m_TAATask->RecordCommandBuffer(cmd);
-
-			if (renderer->m_MotionBlurTask)
-				renderer->m_MotionBlurTask->RecordCommandBuffer(cmd);
-
-			if (renderer->m_Options_RT.BloomSettings.bEnable)
-				renderer->m_BloomTask->RecordCommandBuffer(cmd);
-			renderer->m_PostProcessingPassTask->RecordCommandBuffer(cmd);
-
-			if (renderer->m_Options_RT.AA == AAMethod::FXAA)
-				renderer->m_FXAATask->RecordCommandBuffer(cmd);
-			else if (renderer->m_Options_RT.AA == AAMethod::MSAA)
-				renderer->m_MSAATask->RecordCommandBuffer(cmd);
-
-			if (bRenderGrid)
-				renderer->m_GridTask->RecordCommandBuffer(cmd);
-
-			renderer->m_Images2DTask->RecordCommandBuffer(cmd);
-			renderer->m_Text2DTask->RecordCommandBuffer(cmd);
-			renderer->m_RenderLines2DTask->RecordCommandBuffer(cmd);
-
-			renderer->m_OutlineTask->RecordCommandBuffer(cmd);
-
-			cmd->TransitionLayout(renderer->m_FinalImage, renderer->m_FinalImage->GetLayout(), ImageReadAccess::PixelShaderRead);
-			renderer->m_GBuffer.PrepareForReading(cmd);
-
-			// Object picking: copy only the requested pixels instead of the whole image
-			if (pickCoordsCount > 0)
-			{
-				EG_GPU_TIMING_SCOPED(cmd, "ObjectID readback");
-				EG_CPU_TIMING_SCOPED("ObjectID readback");
-
-				auto& readback = renderer->m_PickSlots[pickSlotIndex].Readback;
-				if (!readback)
-				{
-					BufferSpecifications specs;
-					specs.Size = s_MaxPickRequests * sizeof(int32_t);
-					specs.Usage = BufferUsage::TransferDst;
-					specs.MemoryType = MemoryType::GpuToCpu;
-					readback = Buffer::Create(specs, "Scene Renderer/Object ID Readback");
-				}
-
-				const auto& objectID = renderer->m_GBuffer.ObjectID;
-				const glm::ivec2 maxCoord = glm::ivec2(glm::uvec2(objectID->GetSize())) - 1;
-
-				std::array<BufferImageCopy, s_MaxPickRequests> regions;
-				for (uint32_t i = 0; i < pickCoordsCount; ++i)
-				{
-					regions[i].BufferOffset = i * sizeof(int32_t);
-					regions[i].ImageOffset = glm::ivec3(glm::clamp(pickCoords[i], glm::ivec2(0), maxCoord), 0);
-					regions[i].ImageExtent = glm::uvec3(1u);
-				}
-
-				const ImageLayout objectIDLayout = objectID->GetLayout();
-				cmd->TransitionLayout(objectID, objectIDLayout, ImageReadAccess::CopySource);
-				cmd->TransitionLayout(readback, readback->GetLayout(), BufferLayoutType::CopyDest);
-				cmd->CopyImageToBuffer(objectID, readback, std::span<const BufferImageCopy>(regions.data(), pickCoordsCount));
-				cmd->TransitionLayout(readback, BufferLayoutType::CopyDest, BufferReadAccess::Host);
-				cmd->TransitionLayout(objectID, ImageReadAccess::CopySource, objectIDLayout);
-			}
-
-			if (Application::IsGame())
-				RenderManager::SetPresentImage(renderer->m_FinalImage);
-
-			renderer->m_Stats_MT = renderer->m_Stats[renderer->m_FrameIndex];
-			renderer->m_FrameIndex = (renderer->m_FrameIndex + 1) % RendererConfig::FramesInFlight;
+			renderer->Render_RT(cmd, data);
 		});
+	}
+
+	void SceneRenderer::Render_RT(const Ref<CommandBuffer>& cmd, FrameData& data)
+	{
+		m_DeltaTime = data.DeltaTime;
+		m_GameTimeScale = data.GameTimeScale;
+		m_bProjectionFlipped = data.bProjectionFlipped;
+		m_ZNear = data.ZNear;
+		m_ZFar = data.ZFar;
+		m_CameraFOV = data.CameraFOV;
+		m_bPerspectiveCamera = data.bPerspective;
+		if (m_Options_RT != data.Options)
+		{
+			m_Options_RT = data.Options;
+			InitWithOptions();
+		}
+		if (m_Options_RT.InternalState.bGenerateHZB)
+		{
+			if (!m_HZBTask)
+			{
+				m_HZBTask = MakeRef<HZBTask>(*this, HZBReductionMode::Max);
+			}
+		}
+		else
+		{
+			m_HZBTask.reset();
+		}
+		m_Options_RT.InternalState.CascadesSmoothTransitionAlpha = data.CascadesSmoothTransitionAlpha;
+
+		m_Stats[m_FrameIndex] = RenderStats();
+		m_PreparedGeometry = DepthPrepassGeometry::None;
+
+		m_PrevView = m_CameraMatrices.View;
+		m_PrevProjection = m_CameraMatrices.Proj;
+		m_PrevViewProjection = m_CameraMatrices.ViewProj;
+
+		m_CameraMatrices.PrevProjUnjittered = m_CameraMatrices.ProjUnjittered;
+		m_CameraMatrices.ProjUnjittered = data.Proj;
+		m_CameraMatrices.PrevViewProjUnjittered = m_CameraMatrices.ViewProjUnjittered;
+		m_CameraMatrices.ViewProjUnjittered = data.Proj * data.View;
+
+		if (data.Options.InternalState.bJitter)
+		{
+			// The range of numbers from Halton sequence is between 0 to 1.
+			// In order to use these numbers as offset for jittering,
+			// we need to adjust the range so that the positions are jittered both in positive and negative directions and are not jittered more than the size
+			glm::vec2 jitter = RenderManager::GetHalton();
+			jitter = (2.0f * (jitter - 0.5f) / glm::vec2(m_Size));
+
+			data.Proj[2][0] += jitter.x;
+			data.Proj[2][1] += jitter.y;
+		}
+
+		m_CameraMatrices.View = data.View;
+		m_CameraMatrices.Proj = data.Proj;
+		m_CameraMatrices.ViewProj = m_CameraMatrices.Proj * m_CameraMatrices.View;
+		m_CameraMatrices.InvViewProj = glm::inverse(m_CameraMatrices.ViewProj);
+		m_CameraMatrices.PrevViewProj = m_PrevViewProjection;
+		m_CameraMatrices.InvProj = glm::inverse(m_CameraMatrices.Proj);
+		m_CameraMatrices.PrevProj = m_PrevProjection;
+		m_CameraMatrices.PrevView = m_PrevView;
+		if (!m_bHasPrevCameraMatrices)
+		{
+			CameraData& matrices = m_CameraMatrices;
+			m_PrevView = matrices.PrevView = matrices.View;
+			m_PrevProjection = matrices.PrevProj = matrices.Proj;
+			m_PrevViewProjection = matrices.PrevViewProj = matrices.ViewProj;
+			matrices.PrevProjUnjittered = matrices.ProjUnjittered;
+			matrices.PrevViewProjUnjittered = matrices.ViewProjUnjittered;
+			m_bHasPrevCameraMatrices = true;
+		}
+		cmd->Write(m_CameraDataBuffer, &m_CameraMatrices, sizeof(CameraData), 0, m_CameraDataBuffer->GetLayout(), BufferReadAccess::Uniform);
+
+		m_ViewPos = data.ViewPosition;
+		m_ViewDir = data.ViewDirection;
+		m_CameraCascadeProjections = std::move(data.CascadeProjections);
+		m_CameraCascadeFarPlanes = std::move(data.CascadeFarPlanes);
+		m_MaxShadowDistance = data.ShadowDistance;
+
+		if (m_bUseDebugCullingFrustum)
+		{
+			m_CullingData = m_DebugCullingData;
+			m_bUseDebugCullingFrustum = false;
+		}
+		else
+		{
+			const auto& size = m_Size;
+			const float aspectRatio = float(size.x) / size.y;
+			m_CullingData.Frustum = CalculateFrustum(data.ZNear, data.ZFar, data.CameraFOV, aspectRatio);
+			m_CullingData.View = m_CameraMatrices.View;
+			m_CullingData.Proj = m_CameraMatrices.Proj;
+			m_CullingData.InvProj = m_CameraMatrices.InvProj;
+			m_CullingData.Position = data.ViewPosition;
+		}
+
+		cmd->TransitionLayout(m_FinalImage, m_FinalImage->GetLayout(), ImageLayoutType::RenderTarget);
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "Clearing Render Targets");
+			EG_CPU_TIMING_SCOPED("Clearing Render Targets");
+
+			cmd->ClearColorImage(m_HDRRTImage, glm::vec4(0), m_HDRRTImage->GetLayout(), m_HDRRTImage->GetLayout());
+			m_GBuffer.Clear(cmd);
+		}
+
+		m_LightsManagerTask->RecordCommandBuffer(cmd);
+		m_GeometryManagerTask->RecordCommandBuffer(cmd);
+		m_SkinCacheTask->RecordCommandBuffer(cmd);
+		m_FrustumCullingTask->RecordCommandBuffer(cmd);
+		m_PreparedGeometry |= DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts;
+
+		if (m_DepthPrepassTask)
+			m_DepthPrepassTask->RecordCommandBuffer(cmd);
+		m_RenderMeshesTask->RecordCommandBuffer(cmd);
+		m_RenderSpritesTask->RecordCommandBuffer(cmd);
+		m_RenderSkeletalMeshesTask->RecordCommandBuffer(cmd);
+		m_RenderLitTextTask->RecordCommandBuffer(cmd);
+		m_RenderDecalsTask->RecordCommandBuffer(cmd);
+		if (m_HZBTask)
+			m_HZBTask->RecordCommandBuffer(cmd);
+
+		m_LightCullingTask->RecordCommandBuffer(cmd);
+		m_ShadowPassTask->RecordCommandBuffer(cmd);
+		m_ScreenSpaceShadows->RecordCommandBuffer(cmd);
+
+		if (m_Options_RT.AO == AmbientOcclusion::SSAO)
+			m_SSAOTask->RecordCommandBuffer(cmd);
+		else if (m_Options_RT.AO == AmbientOcclusion::GTAO)
+			m_GTAOTask->RecordCommandBuffer(cmd);
+
+		m_PBRPassTask->RecordCommandBuffer(cmd);
+
+		if (IsSkyboxEnabled() && IsRenderSkyboxEnabled())
+			m_SkyboxPassTask->RecordCommandBuffer(cmd);
+
+		// Before the forward geometry, since it doesn't write GBuffer material data that SSR composites with.
+		// TODO v0.7: Particle reflections in SSR pass?
+		if (m_ScreenSpaceReflectionsTask)
+			m_ScreenSpaceReflectionsTask->RecordCommandBuffer(cmd);
+
+		m_RenderBillboardsTask->RecordCommandBuffer(cmd);
+		m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
+		m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
+
+		m_ParticleTask->Simulate(cmd);
+		m_PreparedGeometry |= DepthPrepassGeometry::Particles;
+		m_ParticleTask->DrawOpaque(cmd);
+
+		if (m_Options_RT.FogSettings.bEnable)
+			m_FogTask->RecordCommandBuffer(cmd);
+
+		if (m_Options_RT.VolumetricSettings.bEnable)
+			m_VolumetricTask->RecordCommandBuffer(cmd);
+
+		// Triangles first, so that lines (for example, the edges of a nav mesh) are drawn over the translucent ones
+		m_RenderTrianglesTask->RecordCommandBuffer(cmd);
+		m_RenderLinesTask->RecordCommandBuffer(cmd);
+
+		m_TransparencyTask->RecordCommandBuffer(cmd);
+		m_ParticleTask->DrawTranslucent(cmd);
+		m_DOFTask->RecordCommandBuffer(cmd);
+
+		if (m_Options_RT.AA == AAMethod::TAA)
+			m_TAATask->RecordCommandBuffer(cmd);
+
+		if (m_MotionBlurTask)
+			m_MotionBlurTask->RecordCommandBuffer(cmd);
+
+		if (m_Options_RT.BloomSettings.bEnable)
+			m_BloomTask->RecordCommandBuffer(cmd);
+		m_PostProcessingPassTask->RecordCommandBuffer(cmd);
+
+		if (m_Options_RT.AA == AAMethod::FXAA)
+			m_FXAATask->RecordCommandBuffer(cmd);
+		else if (m_Options_RT.AA == AAMethod::MSAA)
+			m_MSAATask->RecordCommandBuffer(cmd);
+
+		if (data.bRenderGrid)
+			m_GridTask->RecordCommandBuffer(cmd);
+
+		m_Images2DTask->RecordCommandBuffer(cmd);
+		m_Text2DTask->RecordCommandBuffer(cmd);
+		m_RenderLines2DTask->RecordCommandBuffer(cmd);
+
+		m_OutlineTask->RecordCommandBuffer(cmd);
+
+		cmd->TransitionLayout(m_FinalImage, m_FinalImage->GetLayout(), ImageReadAccess::PixelShaderRead);
+		m_GBuffer.PrepareForReading(cmd);
+
+		// Object picking: copy only the requested pixels instead of the whole image
+		if (data.PickCoordsCount > 0)
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "ObjectID readback");
+			EG_CPU_TIMING_SCOPED("ObjectID readback");
+
+			auto& readback = m_PickSlots[data.PickSlotIndex].Readback;
+			if (!readback)
+			{
+				BufferSpecifications specs;
+				specs.Size = s_MaxPickRequests * sizeof(int32_t);
+				specs.Usage = BufferUsage::TransferDst;
+				specs.MemoryType = MemoryType::GpuToCpu;
+				readback = Buffer::Create(specs, "Scene Renderer/Object ID Readback");
+			}
+
+			const auto& objectID = m_GBuffer.ObjectID;
+			const glm::ivec2 maxCoord = glm::ivec2(glm::uvec2(objectID->GetSize())) - 1;
+
+			std::array<BufferImageCopy, s_MaxPickRequests> regions;
+			for (uint32_t i = 0; i < data.PickCoordsCount; ++i)
+			{
+				regions[i].BufferOffset = i * sizeof(int32_t);
+				regions[i].ImageOffset = glm::ivec3(glm::clamp(data.PickCoords[i], glm::ivec2(0), maxCoord), 0);
+				regions[i].ImageExtent = glm::uvec3(1u);
+			}
+
+			const ImageLayout objectIDLayout = objectID->GetLayout();
+			cmd->TransitionLayout(objectID, objectIDLayout, ImageReadAccess::CopySource);
+			cmd->TransitionLayout(readback, readback->GetLayout(), BufferLayoutType::CopyDest);
+			cmd->CopyImageToBuffer(objectID, readback, std::span<const BufferImageCopy>(regions.data(), data.PickCoordsCount));
+			cmd->TransitionLayout(readback, BufferLayoutType::CopyDest, BufferReadAccess::Host);
+			cmd->TransitionLayout(objectID, ImageReadAccess::CopySource, objectIDLayout);
+		}
+
+		if (Application::IsGame())
+			RenderManager::SetPresentImage(m_FinalImage);
+
+		m_Stats_MT = m_Stats[m_FrameIndex];
+		m_FrameIndex = (m_FrameIndex + 1) % RendererConfig::FramesInFlight;
 	}
 
 	void SceneRenderer::ResolveObjectPicking()
