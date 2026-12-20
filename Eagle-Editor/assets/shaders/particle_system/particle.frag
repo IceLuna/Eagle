@@ -25,6 +25,37 @@ float DepthToViewDistance(float depth)
 {
 	return i_DepthParams.y / (depth + i_DepthParams.x);
 }
+
+layout(binding = 7, r32ui) uniform restrict readonly uimageBuffer g_OITBuffer;
+
+// Translucent objects are already composited into Dst Color, so this blends the particle in between their layers
+vec3 BlendInTranslucentLayers(vec4 color)
+{
+	const ivec2 size = textureSize(g_Depth, 0);
+	const int viewSize = size.x * size.y;
+	const ivec2 coord = ivec2(gl_FragCoord.xy);
+	const int listPos = coord.y * size.x + coord.x;
+	const uint particleDepth = floatBitsToUint(gl_FragCoord.z);
+
+	vec3 frontColor = vec3(0.f);
+	float transmittance = 1.f;
+	for (int i = 0; i < EG_OIT_LAYERS; ++i)
+	{
+		const uint layerDepth = imageLoad(g_OITBuffer, listPos + i * viewSize).r;
+		if (layerDepth <= particleDepth)
+			break;
+
+		const vec2 rg = unpackHalf2x16(imageLoad(g_OITBuffer, listPos + (EG_OIT_LAYERS + i) * viewSize).r);
+		const vec2 ba = unpackHalf2x16(imageLoad(g_OITBuffer, listPos + (EG_OIT_LAYERS * 2 + i) * viewSize).r);
+		const vec3 srcColor = vec3(rg, ba.x);
+		const float srcAlpha = ba.y;
+
+		frontColor += transmittance * srcAlpha * srcColor;
+		transmittance *= 1.f - srcAlpha;
+	}
+
+	return transmittance * color.rgb + color.a * frontColor;
+}
 #endif
 
 #ifdef EG_MOTION
@@ -90,6 +121,8 @@ void main()
 	color.rgb *= color.a;
 	if (HasFlag(i_Flags, Particle_Additive_Mask))
 		color.a = 0.f; // To not dim Dst Color
+
+	color.rgb = BlendInTranslucentLayers(color);
 #endif
 	o_Color = color;
 #ifdef EG_MOTION

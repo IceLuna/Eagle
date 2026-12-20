@@ -5,6 +5,7 @@
 #include "Eagle/Components/Components.h"
 
 #include "Eagle/Renderer/SceneRenderer.h"
+#include "Eagle/Renderer/Tasks/TransparencyTask.h"
 #include "Eagle/Renderer/VidWrappers/RenderCommandManager.h"
 #include "Eagle/Renderer/VidWrappers/Texture.h"
 #include "Eagle/Renderer/TextureSystem.h"
@@ -331,6 +332,7 @@ namespace Eagle
 		bSortOpaque = m_Renderer.GetOptions().bSortOpaqueParticles;
 		bMotionRequired = m_Renderer.GetOptions_RT().InternalState.bMotionBuffer;
 		bFog = m_Renderer.GetOptions_RT().FogSettings.bEnable;
+		m_TransparencyLayers = m_Renderer.GetOptions_RT().TransparencyLayers;
 
 		InitSortOpaqueResources();
 		InitPipelines();
@@ -339,8 +341,8 @@ namespace Eagle
 
 	void ParticleSystemTask::Simulate(const Ref<CommandBuffer>& cmd)
 	{
-		EG_GPU_TIMING_SCOPED(cmd, "Particle System");
-		EG_CPU_TIMING_SCOPED("Particle System");
+		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Simulate");
+		EG_CPU_TIMING_SCOPED("Particle System. Simulate");
 
 		bHasRenderData = false;
 		GrowPoolIfParticlesWereDropped(cmd);
@@ -404,10 +406,11 @@ namespace Eagle
 			bWarnedBudgetFull = false;
 		}
 
-		if (bMotionRequired != settings.InternalState.bMotionBuffer || bFog != settings.FogSettings.bEnable)
+		if (bMotionRequired != settings.InternalState.bMotionBuffer || bFog != settings.FogSettings.bEnable || m_TransparencyLayers != settings.TransparencyLayers)
 		{
 			bMotionRequired = settings.InternalState.bMotionBuffer;
 			bFog = settings.FogSettings.bEnable;
+			m_TransparencyLayers = settings.TransparencyLayers;
 			InitGraphicsPipelines();
 		}
 
@@ -1115,8 +1118,8 @@ namespace Eagle
 
 	void ParticleSystemTask::SimulatePass(const Ref<CommandBuffer>& cmd)
 	{
-		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Simulate");
-		EG_CPU_TIMING_SCOPED("Particle System. Simulate");
+		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Simulation");
+		EG_CPU_TIMING_SCOPED("Particle System. Simulation");
 
 		struct PushData
 		{
@@ -1234,6 +1237,7 @@ namespace Eagle
 		m_BillboardRenderTranslucent->SetImageSamplerDepth(m_Renderer.GetGBuffer().Depth, Sampler::PointSamplerClamp, 0, 3);
 		if (bFog)
 			m_BillboardRenderTranslucent->SetBuffer(m_Renderer.GetFogDataBuffer(), 0, 6);
+		m_BillboardRenderTranslucent->SetBuffer(m_Renderer.GetTransparencyTask()->GetOITBuffer(), 0, 7);
 
 		const DrawPushData pushData = GetDrawPushData();
 		cmd->BeginGraphics(m_BillboardRenderTranslucent);
@@ -1316,6 +1320,9 @@ namespace Eagle
 
 	void ParticleSystemTask::ReadBackDroppedParticles(const Ref<CommandBuffer>& cmd)
 	{
+		EG_GPU_TIMING_SCOPED(cmd, "Particle System. Readback dropped");
+		EG_CPU_TIMING_SCOPED("Particle System. Readback dropped");
+
 		auto& readback = m_DroppedReadbacks[m_DroppedReadbackIndex];
 		if (!readback.ReadbackBuffer)
 		{
@@ -2006,6 +2013,7 @@ namespace Eagle
 
 		ShaderDefines transparentDefines;
 		transparentDefines["EG_BLEND"] = "";
+		transparentDefines["EG_OIT_LAYERS"] = std::to_string(m_TransparencyLayers);
 		if (bFog)
 			transparentDefines["EG_FOG"] = "";
 

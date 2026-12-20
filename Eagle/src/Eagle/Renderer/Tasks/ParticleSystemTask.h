@@ -268,6 +268,7 @@ namespace Eagle
 		std::array<DroppedParticlesReadback, RendererConfig::FramesInFlight> m_DroppedReadbacks;
 		uint32_t m_DroppedReadbackIndex = 0;
 		uint32_t m_MaxEmitters = 100;
+		uint32_t m_TransparencyLayers = 0; // OIT layers count of `TransparencyTask`. Translucent particles are blended in between them
 
 		Scope<SortTask> m_SortOpaque;
 		SortTask m_SortTranslucent;

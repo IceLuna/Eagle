@@ -42,6 +42,8 @@ namespace Eagle
 
 		void InitWithOptions(const SceneRendererSettings& settings) override;
 
+		const Ref<Buffer>& GetOITBuffer() const { return m_OITBuffer; }
+
 	private:
 		void RenderMeshesDepth(const Ref<CommandBuffer>& cmd);
 		void RenderSkeletalMeshesDepth(const Ref<CommandBuffer>& cmd);

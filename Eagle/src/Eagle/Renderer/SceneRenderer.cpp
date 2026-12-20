@@ -337,9 +337,14 @@ namespace Eagle
 		m_PreparedGeometry |= DepthPrepassGeometry::Billboards;
 		m_RenderUnlitTextTask->RecordCommandBuffer(cmd);
 
-		m_ParticleTask->Simulate(cmd);
-		m_PreparedGeometry |= DepthPrepassGeometry::Particles;
-		m_ParticleTask->DrawOpaque(cmd);
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "Particle System");
+			EG_CPU_TIMING_SCOPED("Particle System");
+			m_ParticleTask->Simulate(cmd);
+			m_PreparedGeometry |= DepthPrepassGeometry::Particles;
+
+			m_ParticleTask->DrawOpaque(cmd);
+		}
 
 		if (m_Options_RT.FogSettings.bEnable)
 			m_FogTask->RecordCommandBuffer(cmd);
@@ -352,7 +357,11 @@ namespace Eagle
 		m_RenderLinesTask->RecordCommandBuffer(cmd);
 
 		m_TransparencyTask->RecordCommandBuffer(cmd);
-		m_ParticleTask->DrawTranslucent(cmd);
+		{
+			EG_GPU_TIMING_SCOPED(cmd, "Particle System");
+			EG_CPU_TIMING_SCOPED("Particle System");
+			m_ParticleTask->DrawTranslucent(cmd);
+		}
 		m_DOFTask->RecordCommandBuffer(cmd);
 
 		if (m_Options_RT.AA == AAMethod::TAA)

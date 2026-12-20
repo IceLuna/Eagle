@@ -56,6 +56,7 @@ namespace Eagle
 	class ScreenSpaceReflectionsTask;
 	class OutlineTask;
 	class PostprocessingPassTask;
+	class TransparencyTask;
 	struct BillboardVertex;
 
 	struct GBuffer
@@ -265,6 +266,7 @@ namespace Eagle
 		const Ref<Buffer>& GetBillboardsIndexBuffer() const;
 
 		const Ref<ParticleSystemTask>& GetParticleSystemTask() const { return m_ParticleTask; }
+		const Ref<TransparencyTask>& GetTransparencyTask() const { return m_TransparencyTask; }
 
 		// Geometry whose data is ready to be rendered this frame
 		DepthPrepassGeometry GetPreparedGeometry() const { return m_PreparedGeometry; }
@@ -420,7 +422,7 @@ namespace Eagle
 		Ref<SSAOTask> m_SSAOTask;
 		Ref<GTAOTask> m_GTAOTask;
 		Ref<RendererTask> m_GridTask;
-		Ref<RendererTask> m_TransparencyTask;
+		Ref<TransparencyTask> m_TransparencyTask;
 		Ref<RenderText2DTask> m_Text2DTask;
 		Ref<RenderImages2DTask> m_Images2DTask;
 		UIScaleSettings m_ProjectUIScaleSettings;
