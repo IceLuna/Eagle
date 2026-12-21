@@ -1034,7 +1034,7 @@ namespace Eagle
 		m_PrepareData->SetBuffer(m_ParticleEventsBuffer, 0, 6);
 		m_PrepareData->SetBuffer(m_EventSpawnOffsetsBuffer, 0, 7);
 		m_PrepareData->SetBuffer(m_TimeScalesBuffer, 0, 8);
-		m_PrepareData->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 9);
+		m_PrepareData->SetBuffer(m_Renderer.GetCullingCameraBuffer(), 0, 9);
 		m_PrepareData->SetImageSampler(m_Renderer.GetGBuffer().HZBMin, Sampler::PointSamplerClamp, 0, 10);
 
 		cmd->TransitionLayout(m_DrawArgs, m_DrawArgs->GetLayout(), BufferLayoutType::StorageBuffer);

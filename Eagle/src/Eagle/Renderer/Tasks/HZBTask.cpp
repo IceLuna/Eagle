@@ -24,9 +24,8 @@ namespace Eagle
         EG_GPU_TIMING_SCOPED(cmd, "HZB generation");
         EG_CPU_TIMING_SCOPED("HZB generation");
 
-        const auto& gbuffer = m_Renderer.GetGBuffer();
         const auto& hzb = GetHZB();
-        const auto& depth = gbuffer.Depth;
+        const auto& depth = m_Renderer.GetCullingDepth();
 
         // HZB is half-res. mip0 is built from the depth buffer
         const uint32_t mipCount = hzb->GetMipsCount();

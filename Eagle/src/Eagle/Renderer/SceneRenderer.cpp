@@ -278,6 +278,7 @@ namespace Eagle
 		m_CameraCascadeFarPlanes = std::move(data.CascadeFarPlanes);
 		m_MaxShadowDistance = data.ShadowDistance;
 
+		const bool bDebugCulling = m_bUseDebugCullingFrustum;
 		if (m_bUseDebugCullingFrustum)
 		{
 			m_CullingData = m_DebugCullingData;
@@ -293,6 +294,7 @@ namespace Eagle
 			m_CullingData.InvProj = m_CameraMatrices.InvProj;
 			m_CullingData.Position = data.ViewPosition;
 		}
+		UpdateDebugCulling(cmd, bDebugCulling);
 
 		cmd->TransitionLayout(m_FinalImage, m_FinalImage->GetLayout(), ImageLayoutType::RenderTarget);
 		{
@@ -301,6 +303,8 @@ namespace Eagle
 
 			cmd->ClearColorImage(m_HDRRTImage, glm::vec4(0), m_HDRRTImage->GetLayout(), m_HDRRTImage->GetLayout());
 			m_GBuffer.Clear(cmd);
+			if (m_DebugCullingDepth)
+				cmd->ClearDepthStencilImage(m_DebugCullingDepth, 0.f, 0, m_DebugCullingDepth->GetLayout(), ImageLayoutType::DepthStencilWrite);
 		}
 
 		m_LightsManagerTask->RecordCommandBuffer(cmd);
@@ -316,6 +320,8 @@ namespace Eagle
 		m_RenderSpritesTask->RecordCommandBuffer(cmd);
 		m_RenderSkeletalMeshesTask->Render(cmd, CullingPass::First);
 		m_RenderLitTextTask->RecordCommandBuffer(cmd);
+		if (m_DebugCullingDepthPrepassTask)
+			m_DebugCullingDepthPrepassTask->Render(cmd, CullingPass::First);
 
 		// The second pass renders the meshes that became visible. They're culled against the HZB built from the first pass
 		const bool bOcclusionCulling = m_Options_RT.bOcclusionCulling;
@@ -327,6 +333,8 @@ namespace Eagle
 				m_DepthPrepassTask->Render(cmd, CullingPass::Second);
 			m_RenderMeshesTask->Render(cmd, CullingPass::Second);
 			m_RenderSkeletalMeshesTask->Render(cmd, CullingPass::Second);
+			if (m_DebugCullingDepthPrepassTask)
+				m_DebugCullingDepthPrepassTask->Render(cmd, CullingPass::Second);
 		}
 
 		m_RenderDecalsTask->RecordCommandBuffer(cmd);
@@ -778,6 +786,12 @@ namespace Eagle
 		if (m_HZBMinTask)
 			m_HZBMinTask->OnResize(m_Size);
 
+		if (m_DebugCullingDepth)
+		{
+			m_DebugCullingDepth->Resize({ m_Size, 1 });
+			m_DebugCullingDepthPrepassTask->OnResize(m_Size);
+		}
+
 		RenderManager::SetImmediateDeletionMode(false);
 		RenderManager::ReleasePendingResources();
 		StagingManager::ReleaseBuffers();
@@ -817,6 +831,41 @@ namespace Eagle
 			renderer->m_DebugCullingData = data;
 			renderer->m_bUseDebugCullingFrustum = true;
 		});
+	}
+
+	void SceneRenderer::UpdateDebugCulling(const Ref<CommandBuffer>& cmd, bool bEnable)
+	{
+		if (!bEnable)
+		{
+			m_DebugCullingDepthPrepassTask.reset();
+			m_DebugCullingDepth.reset();
+			m_DebugCullingCameraBuffer.reset();
+			return;
+		}
+
+		if (!m_DebugCullingDepth)
+		{
+			m_DebugCullingCameraBuffer = Buffer::Create(m_CameraDataBuffer->GetSpecs(), "Culling/Debug Camera Data");
+			m_DebugCullingDepth = Image::Create(m_GBuffer.Depth->GetSpecs(), "Culling/Debug Depth");
+
+			// The same occluders as the GBuffer has, except for texts
+			DepthPrepassConfig config;
+			config.DebugName = "Debug Culling Depth Prepass";
+			config.Depth = m_DebugCullingDepth;
+			config.Geometry = DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites;
+			config.BlendModes = DepthPrepassBlendMode::Opaque | DepthPrepassBlendMode::Masked;
+			config.CameraBuffer = m_DebugCullingCameraBuffer;
+			m_DebugCullingDepthPrepassTask = MakeRef<DepthPrepassTask>(*this, config);
+		}
+
+		// Unjittered. Previous matrices are the same since there's no history
+		CameraData camera{};
+		camera.View = camera.PrevView = m_CullingData.View;
+		camera.Proj = camera.PrevProj = camera.ProjUnjittered = camera.PrevProjUnjittered = m_CullingData.Proj;
+		camera.ViewProj = camera.PrevViewProj = camera.ViewProjUnjittered = camera.PrevViewProjUnjittered = m_CullingData.Proj * m_CullingData.View;
+		camera.InvViewProj = glm::inverse(camera.ViewProj);
+		camera.InvProj = m_CullingData.InvProj;
+		cmd->Write(m_DebugCullingCameraBuffer, &camera, sizeof(CameraData), 0, m_DebugCullingCameraBuffer->GetLayout(), BufferReadAccess::Uniform);
 	}
 
 	void SceneRenderer::SetForcedLOD(int32_t lod)

@@ -374,6 +374,9 @@ namespace Eagle
 		int32_t GetForcedLOD_RT() const { return m_ForcedLOD_RT; }
 		const CullingFrustumData& GetCullingFrustumData() const { return m_CullingData; }
 
+		const Ref<Buffer>& GetCullingCameraBuffer() const { return m_DebugCullingCameraBuffer ? m_DebugCullingCameraBuffer : m_CameraDataBuffer; }
+		const Ref<Image>& GetCullingDepth() const { return m_DebugCullingDepth ? m_DebugCullingDepth : m_GBuffer.Depth; }
+
 		// Prev frame data
 		const glm::mat4& GetPrevViewMatrix() const { return m_PrevView; }
 		const glm::mat4& GetPrevProjectionMatrix() const { return m_PrevProjection; }
@@ -393,6 +396,7 @@ namespace Eagle
 	private:
 		void InitWithOptions();
 		void ApplyUIScaleSettings(); // Sends the settings in use to the render thread
+		void UpdateDebugCulling(const Ref<CommandBuffer>& cmd, bool bEnable);
 
 		// Recomputes options from the base settings plus the post process override
 		void RecalculateOptions();
@@ -451,6 +455,11 @@ namespace Eagle
 		bool m_bUseDebugCullingFrustum = false;
 		int32_t m_ForcedLOD = -1;
 		int32_t m_ForcedLOD_RT = -1;
+		
+		// Occlusion culling from the debug culling camera's point of view
+		Ref<Buffer> m_DebugCullingCameraBuffer;
+		Ref<Image> m_DebugCullingDepth;
+		Ref<DepthPrepassTask> m_DebugCullingDepthPrepassTask;
 
 		GBuffer m_GBuffer;
 		Ref<Image> m_FinalImage;

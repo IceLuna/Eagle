@@ -262,7 +262,7 @@ namespace Eagle
 			.bSkeletal = false,
 			.Output = output,
 			.OcclusionCullingPass = occlusionCullingPass,
-			.CameraBuffer = renderer.GetCameraMatricesBuffer(),
+			.CameraBuffer = renderer.GetCullingCameraBuffer(),
 			.HZB = renderer.GetGBuffer().HZBMin,
 			.ViewportSize = renderer.GetViewportSize(),
 		};
@@ -287,7 +287,7 @@ namespace Eagle
 			.bSkeletal = true,
 			.Output = output,
 			.OcclusionCullingPass = occlusionCullingPass,
-			.CameraBuffer = renderer.GetCameraMatricesBuffer(),
+			.CameraBuffer = renderer.GetCullingCameraBuffer(),
 			.HZB = renderer.GetGBuffer().HZBMin,
 			.ViewportSize = renderer.GetViewportSize(),
 		};

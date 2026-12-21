@@ -62,6 +62,8 @@ namespace Eagle
 		EG_CORE_ASSERT(m_Config.Depth);
 		EG_CORE_ASSERT(!m_Config.bAlphaToCoverage || (m_Config.Normals && m_Config.Depth->GetSamplesCount() != SamplesCount::Samples1),
 			"Alpha-to-coverage requires normals and multisampled images");
+		EG_CORE_ASSERT(!m_Config.CameraBuffer || (m_Config.Geometry & (DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Particles)) == DepthPrepassGeometry::None,
+			"Texts and particles don't support a custom camera");
 
 		bWarnedNotReady = false;
 		const bool bOpaque = HasFlags(m_Config.BlendModes, DepthPrepassBlendMode::Opaque);
@@ -215,6 +217,11 @@ namespace Eagle
 		}
 	}
 
+	const Ref<Buffer>& DepthPrepassTask::GetCameraBuffer() const
+	{
+		return m_Config.CameraBuffer ? m_Config.CameraBuffer : m_Renderer.GetCameraMatricesBuffer();
+	}
+
 	void DepthPrepassTask::Render(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		if (m_Geometry == DepthPrepassGeometry::None)
@@ -279,7 +286,7 @@ namespace Eagle
 				pass.Pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
 			}
 			pass.Pipeline->SetBuffer(m_Renderer.GetMeshTransformsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX);
-			pass.Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 1, 0);
+			pass.Pipeline->SetBuffer(GetCameraBuffer(), 1, 0);
 
 			const MaterialBlendMode blendMode = (i == 0) ? MaterialBlendMode::Opaque : MaterialBlendMode::Masked;
 			RenderMeshesTask::DrawCulled(cmd, pass.Pipeline, buffers, culledMeshes, blendMode, stats, nullptr, cullingPass);
@@ -302,7 +309,7 @@ namespace Eagle
 			BindTextures(pass);
 			pass.Pipeline->SetBuffer(m_Renderer.GetSkinnedPositions(), EG_PERSISTENT_SET, EG_BINDING_MAX);
 			pass.Pipeline->SetBuffer(culledMeshes.InstanceBuffer, EG_PERSISTENT_SET, EG_BINDING_MAX + 1);
-			pass.Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 2);
+			pass.Pipeline->SetBuffer(GetCameraBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 2);
 			if (bFragmentShader)
 			{
 				pass.Pipeline->SetBuffer(MaterialSystem::GetMaterialsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MATERIALS);
@@ -339,7 +346,7 @@ namespace Eagle
 				pass.Pipeline->SetBuffer(MaterialSystem::GetMaterialsRawBuffer(), EG_PERSISTENT_SET, EG_BINDING_RAW_MATERIALS);
 			}
 			pass.Pipeline->SetBuffer(m_Renderer.GetSpritesTransformsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX);
-			pass.Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 1, 0);
+			pass.Pipeline->SetBuffer(GetCameraBuffer(), 1, 0);
 
 			cmd->SetGraphicsCullMode(CullMode::Back);
 			RenderSpritesTask::Draw(cmd, pass.Pipeline, singleSidedData, nullptr, stats);
@@ -410,7 +417,7 @@ namespace Eagle
 			return;
 
 		BindTextures(pass);
-		pass.Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 1, 0);
+		pass.Pipeline->SetBuffer(GetCameraBuffer(), 1, 0);
 		if (m_Config.Normals)
 			pass.Pipeline->SetImageSampler(m_Renderer.GetGBuffer().Normals, Sampler::PointSampler, s_GBufferNormalsSet, s_GBufferNormalsBinding);
 

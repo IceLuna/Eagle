@@ -7,6 +7,7 @@
 namespace Eagle
 {
 	class Image;
+	class Buffer;
 
 	enum class DepthPrepassGeometry : uint32_t
 	{
@@ -48,6 +49,9 @@ namespace Eagle
 		// Requires `Normals` and multisampled images. If set, the alpha tested fragments output their opacity for alpha-to-coverage instead of being discarded
 		bool bAlphaToCoverage = false;
 
+		// Optional. If set, meshes, sprites and billboards are rendered with this camera instead of the renderer's one. Texts and particles aren't supported
+		Ref<Buffer> CameraBuffer;
+
 		bool operator==(const DepthPrepassConfig& other) const = default;
 	};
 
@@ -87,6 +91,7 @@ namespace Eagle
 		void InitPipelines();
 		void InitPass(GeometryIndex geometry, bool bMasked);
 		void BindTextures(Pass& pass);
+		const Ref<Buffer>& GetCameraBuffer() const;
 
 		void RenderStaticMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass);
 		void RenderSkeletalMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass);
