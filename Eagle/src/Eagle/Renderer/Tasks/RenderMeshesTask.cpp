@@ -6,7 +6,7 @@
 #include "Eagle/Renderer/MaterialSystem.h"
 #include "Eagle/Renderer/VidWrappers/RenderCommandManager.h"
 #include "Eagle/Renderer/TextureSystem.h"
-#include "FrustumCullingTask.h"
+#include "MeshCullingTask.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
@@ -142,7 +142,7 @@ namespace Eagle
 			m_MaskedPipeline = PipelineGraphics::Create(state);
 	}
 	
-	void RenderMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+	void RenderMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const CulledMeshes& meshes,
 		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData, CullingPass pass)
 	{
 		const auto& ivb = meshes.InstanceBuffer;
@@ -155,7 +155,7 @@ namespace Eagle
 		cmd->BeginGraphics(pipeline);
 		cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
 
-		const auto draw = [&](const FrustumCullingResult& result)
+		const auto draw = [&](const MeshCullingResult& result)
 		{
 			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
 				0, 0, buffers.VertexBuffer);
@@ -177,7 +177,7 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 	
-	void RenderMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+	void RenderMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const StaticMeshGeometryData& buffers, const CulledMeshes& meshes,
 		MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData, CullMode singleSidedCullMode)
 	{
 		const auto& ivb = meshes.ShadowInstanceBuffer;

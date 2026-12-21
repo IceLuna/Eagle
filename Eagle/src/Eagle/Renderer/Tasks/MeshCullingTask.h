@@ -9,10 +9,10 @@ struct ShadowCullingView;
 
 namespace Eagle
 {
-	// Used for camera & lights frustum culling.
+	// Used for camera & lights culling.
 	// When used for culling lights, each light/view has its own region in the buffers.
 	// For example, draw calls of view `v` start at `v * MaxDrawCalls`, and its draw count is the `v`-th uint32_t.
-	struct FrustumCullingResult
+	struct MeshCullingResult
 	{
 		Ref<Buffer> IndirectArgsBuffer;
 		Ref<Buffer> DrawCountBuffer;
@@ -26,7 +26,7 @@ namespace Eagle
 		void Init();
 	};
 
-	// Matches `MeshData` in `frustum_culling/utils.h`
+	// Matches `MeshData` in `mesh_culling/utils.h`
 	struct MeshData
 	{
 		glm::vec3 MinAABB = glm::vec3(0);
@@ -35,7 +35,7 @@ namespace Eagle
 		uint32_t LODsCount = 1;
 	};
 
-	// Matches `MaterialData` in `frustum_culling/utils.h`
+	// Matches `MaterialData` in `mesh_culling/utils.h`
 	// Each LOD of a material has its own entry. The entries of the LODs of a material are next to each other, starting with LOD0
 	struct CullingMaterialData
 	{
@@ -67,20 +67,20 @@ namespace Eagle
 	};
 	DECLARE_FLAGS(CullingPass);
 
-	struct FrustumCulledMeshes
+	struct CulledMeshes
 	{
 		struct PerSideData
 		{
 			struct Data
 			{
-				FrustumCullingResult Result; // Culled against the camera frustum. With occlusion culling, it's the first pass
-				FrustumCullingResult SecondPassResult; // Occlusion culling only. Draw calls for the second pass
-				FrustumCullingResult ShadowResult; // Shadow casters culled against the views passed to `FrustumCullingTask::CullShadowCasters`
+				MeshCullingResult Result; // Culled against the camera frustum. With occlusion culling, it's the first pass
+				MeshCullingResult SecondPassResult; // Occlusion culling only. Draw calls for the second pass
+				MeshCullingResult ShadowResult; // Shadow casters culled against the views passed to `MeshCullingTask::CullShadowCasters`
 				Ref<Buffer> VisibilityBuffer; // Occlusion culling only. Whether each item was visible in the last frame
 
-				// These hold input data that's required for the frustum culling pass.
-				// They're prepared by `FrustumCulling` pass once at the start of the frame, no need to modify them.
-				// Just pass them to the frustum culling and get results into the "Result"
+				// These hold input data that's required for the culling pass.
+				// They're prepared by `MeshCullingTask` once at the start of the frame, no need to modify them.
+				// Just pass them to the culling and get results into the "Result"
 				Ref<Buffer> MeshDatasBuffer;
 				Ref<Buffer> MeshMaterialsDatasBuffer;
 				Ref<Buffer> SkeletalPushDatasBuffer;
@@ -131,10 +131,10 @@ namespace Eagle
 
 	// Performs frustum & occlusion culling of static/skeletal meshes against the main camera's frustum.
 	// Shadow casters can be culled against lights by calling `CullShadowCasters()`
-	class FrustumCullingTask : public RendererTask
+	class MeshCullingTask : public RendererTask
 	{
 	public:
-		FrustumCullingTask(SceneRenderer& renderer);
+		MeshCullingTask(SceneRenderer& renderer);
 
 		// Note: with occlusion culling, it's the first pass
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
@@ -149,12 +149,12 @@ namespace Eagle
 		void CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views, bool bTranslucentCasters);
 
 		// `Result` is culled for the main camera. `ShadowResult` is culled for the views passed to `CullShadowCasters()`
-		const FrustumCulledMeshes& GetCulledStaticMeshes() const { return m_CulledStaticMeshes; }
-		const FrustumCulledMeshes& GetCulledSkeletalMeshes() const { return m_CulledSkeletalMeshes; }
+		const CulledMeshes& GetCulledStaticMeshes() const { return m_CulledStaticMeshes; }
+		const CulledMeshes& GetCulledSkeletalMeshes() const { return m_CulledSkeletalMeshes; }
 
 	private:
-		FrustumCulledMeshes m_CulledStaticMeshes;
-		FrustumCulledMeshes m_CulledSkeletalMeshes;
+		CulledMeshes m_CulledStaticMeshes;
+		CulledMeshes m_CulledSkeletalMeshes;
 
 		Ref<PipelineCompute> m_StaticFrustumCulling;
 		Ref<PipelineCompute> m_SkeletalFrustumCulling;

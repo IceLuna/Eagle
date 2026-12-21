@@ -1,9 +1,9 @@
-#ifndef EG_FRUSTUM_CULLING_UTILS
-#define EG_FRUSTUM_CULLING_UTILS
+#ifndef EG_MESH_CULLING_UTILS
+#define EG_MESH_CULLING_UTILS
 
-#define EG_FRUSTUM_CULLING_GROUP_SIZE 64
+#define EG_MESH_CULLING_GROUP_SIZE 64
 
-// Matches `MeshData` in `FrustumCullingTask.h`
+// Matches `MeshData` in `MeshCullingTask.h`
 struct MeshData
 {
 	vec3 MinAABB;
@@ -12,7 +12,7 @@ struct MeshData
 	uint LODsCount;
 };
 
-// Matches `CullingMaterialData` in `FrustumCullingTask.h`
+// Matches `CullingMaterialData` in `MeshCullingTask.h`
 struct MaterialData
 {
 	uint FirstIndex;

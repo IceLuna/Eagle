@@ -5,12 +5,12 @@
 #include "Eagle/Renderer/VidWrappers/PipelineGraphics.h"
 
 #include "GeometryManagerTask.h"
-#include "FrustumCullingTask.h"
+#include "MeshCullingTask.h"
 
 namespace Eagle
 {
 	class SkeletalMeshComponent;
-	struct FrustumCulledMeshes;
+	struct CulledMeshes;
 
 	class RenderSkeletalMeshesTask : public RendererTask
 	{
@@ -40,9 +40,9 @@ namespace Eagle
 		}
 
 		
-		static void DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+		static void DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const CulledMeshes& meshes,
 			MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData = nullptr, CullingPass pass = CullingPass::All);
-		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SkeletalMeshGeometryData& buffers, const CulledMeshes& meshes,
 			MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData = nullptr, CullMode singleSidedCullMode = CullMode::Front);
 
 		inline static const std::vector<PipelineGraphicsState::VertexInputAttribute> PerInstanceAttribs = { { 6u } }; // Locations of Per-Instance data in shader

@@ -142,7 +142,7 @@ namespace Eagle
 			m_MaskedPipeline = PipelineGraphics::Create(state);
 	}
 
-	void RenderSkeletalMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+	void RenderSkeletalMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const CulledMeshes& meshes,
 		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData, CullingPass pass)
 	{
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];
@@ -155,7 +155,7 @@ namespace Eagle
 		if (vertexPushData)
 			cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
 
-		const auto draw = [&](const FrustumCullingResult& result)
+		const auto draw = [&](const MeshCullingResult& result)
 		{
 			cmd->DrawIndexedInstancedIndirectCount(s_NullBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, s_NullBuffer, result.MaxDrawCalls);
 			++stats.DrawCalls;
@@ -176,7 +176,7 @@ namespace Eagle
 		cmd->EndGraphics();
 	}
 
-	void RenderSkeletalMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
+	void RenderSkeletalMeshesTask::DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SkeletalMeshGeometryData& buffers, const CulledMeshes& meshes,
 		MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData, CullMode singleSidedCullMode)
 	{
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RendererTask.h"
-#include "FrustumCullingTask.h"
+#include "MeshCullingTask.h"
 #include "Eagle/Renderer/VidWrappers/PipelineGraphics.h"
 
 namespace Eagle

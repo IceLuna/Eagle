@@ -100,7 +100,7 @@ namespace Eagle
 		m_GBuffer.InitOptional(m_Options.InternalState, glm::uvec3(m_Size, 1u));
 		// Create tasks
 		m_SkinCacheTask = MakeRef<SkinCacheTask>(*this);
-		m_FrustumCullingTask = MakeRef<FrustumCullingTask>(*this);
+		m_MeshCullingTask = MakeRef<MeshCullingTask>(*this);
 		m_LightCullingTask = MakeRef<LightCullingTask>(*this);
 		m_RenderMeshesTask = MakeRef<RenderMeshesTask>(*this);
 		m_RenderSkeletalMeshesTask = MakeRef<RenderSkeletalMeshesTask>(*this);
@@ -306,7 +306,7 @@ namespace Eagle
 		m_LightsManagerTask->RecordCommandBuffer(cmd);
 		m_GeometryManagerTask->RecordCommandBuffer(cmd);
 		m_SkinCacheTask->RecordCommandBuffer(cmd);
-		m_FrustumCullingTask->RecordCommandBuffer(cmd);
+		m_MeshCullingTask->RecordCommandBuffer(cmd);
 		m_PreparedGeometry |= DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts;
 
 		// With occlusion culling, the meshes are rendered in two passes. The first pass renders the meshes that were visible in the last frame
@@ -322,7 +322,7 @@ namespace Eagle
 		if (bOcclusionCulling)
 		{
 			m_HZBMinTask->RecordCommandBuffer(cmd);
-			m_FrustumCullingTask->CullSecondPass(cmd);
+			m_MeshCullingTask->CullSecondPass(cmd);
 			if (m_DepthPrepassTask)
 				m_DepthPrepassTask->Render(cmd, CullingPass::Second);
 			m_RenderMeshesTask->Render(cmd, CullingPass::Second);
@@ -718,7 +718,7 @@ namespace Eagle
 
 		// Tasks
 		m_LightCullingTask->OnResize(m_Size);
-		m_FrustumCullingTask->OnResize(m_Size);
+		m_MeshCullingTask->OnResize(m_Size);
 		m_SkinCacheTask->OnResize(m_Size);
 		m_RenderMeshesTask->OnResize(m_Size);
 		m_RenderSkeletalMeshesTask->OnResize(m_Size);
@@ -835,7 +835,7 @@ namespace Eagle
 		m_GBuffer.InitOptional(options.InternalState, glm::uvec3(m_Size, 1u));
 		m_PhotoLinearScale = CalculatePhotoLinearScale(options.PhotoLinearTonemappingParams, options.Gamma);
 		m_GeometryManagerTask->InitWithOptions(options);
-		m_FrustumCullingTask->InitWithOptions(options);
+		m_MeshCullingTask->InitWithOptions(options);
 		m_LightsManagerTask->InitWithOptions(options);
 		m_LightCullingTask->InitWithOptions(options);
 		m_SkinCacheTask->InitWithOptions(options);

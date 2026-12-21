@@ -1,5 +1,5 @@
 #include "egpch.h"
-#include "FrustumCullingTask.h"
+#include "MeshCullingTask.h"
 
 #include "Eagle/Renderer/RenderManager.h"
 #include "Eagle/Renderer/SceneRenderer.h"
@@ -74,7 +74,7 @@ namespace Eagle
 		const MeshesDrawLists& DrawLists;
 		bool bSkeletal;
 
-		FrustumCulledMeshes& Output;
+		CulledMeshes& Output;
 
 		// Occlusion culling
 		uint32_t OcclusionCullingPass; // 0 - no occlusion culling, 1 - the first pass, 2 - the second pass
@@ -94,8 +94,8 @@ namespace Eagle
 	// A list of meshes to cull
 	struct CullList
 	{
-		FrustumCulledMeshes::PerSideData::Data* Data = nullptr;
-		FrustumCullingResult* Result = nullptr;
+		CulledMeshes::PerSideData::Data* Data = nullptr;
+		MeshCullingResult* Result = nullptr;
 		uint32_t MaxDrawCalls = 0;
 	};
 	// Single & double sided lists of each blend mode
@@ -176,7 +176,7 @@ namespace Eagle
 	// @meshes. Meshes that should be used to gather the input data from. The data will be stored on the GPU in the buffers of `data`.
 	// @data. Where to store the gather data
 	// @numCulledInstances. Used to allocate the regions of culled instances. Incremented by the size of the allocated regions
-	static void Prepare(const Ref<CommandBuffer>& cmd, const MeshDrawDataInfo& meshes, bool bSkeletalMeshes, FrustumCulledMeshes::PerSideData::Data& data, uint32_t* numCulledInstances)
+	static void Prepare(const Ref<CommandBuffer>& cmd, const MeshDrawDataInfo& meshes, bool bSkeletalMeshes, CulledMeshes::PerSideData::Data& data, uint32_t* numCulledInstances)
 	{
 		data.MeshDatas.clear();
 		data.MeshMaterialData.clear();
@@ -243,7 +243,7 @@ namespace Eagle
 	}
 
 	static CullContext MakeStaticMeshesContext(const Ref<CommandBuffer>& cmd, const Ref<PipelineCompute>& pipeline, const Ref<PipelineCompute>& buildDrawCallsPipeline,
-		SceneRenderer& renderer, FrustumCulledMeshes& output, uint32_t occlusionCullingPass = 0)
+		SceneRenderer& renderer, CulledMeshes& output, uint32_t occlusionCullingPass = 0)
 	{
 		static Ref<Buffer> s_NullBuffer;
 		const auto& meshes = renderer.GetStaticMeshesBuffers();
@@ -269,7 +269,7 @@ namespace Eagle
 	}
 
 	static CullContext MakeSkeletalMeshesContext(const Ref<CommandBuffer>& cmd, const Ref<PipelineCompute>& pipeline, const Ref<PipelineCompute>& buildDrawCallsPipeline,
-		SceneRenderer& renderer, FrustumCulledMeshes& output, uint32_t occlusionCullingPass = 0)
+		SceneRenderer& renderer, CulledMeshes& output, uint32_t occlusionCullingPass = 0)
 	{
 		const auto& meshes = renderer.GetSkeletalMeshesBuffers();
 
@@ -330,7 +330,7 @@ namespace Eagle
 
 		for (const CullList& list : lists)
 		{
-			FrustumCullingResult& result = *list.Result;
+			MeshCullingResult& result = *list.Result;
 
 			EnsureSize(result.IndirectArgsBuffer, size_t(target.NumViews) * list.MaxDrawCalls * sizeof(DrawIndexedIndirectCommand));
 			EnsureSize(result.DrawCountBuffer, size_t(target.NumViews) * sizeof(uint32_t));
@@ -407,7 +407,7 @@ namespace Eagle
 		for (const CullList& list : lists)
 		{
 			const auto& data = *list.Data;
-			FrustumCullingResult& result = *list.Result;
+			MeshCullingResult& result = *list.Result;
 
 			buildPipeline->SetBuffer(data.MeshDatasBuffer, 0, 0);
 			buildPipeline->SetBuffer(data.MeshMaterialsDatasBuffer, 0, 1);
@@ -431,7 +431,7 @@ namespace Eagle
 
 		for (const CullList& list : lists)
 		{
-			FrustumCullingResult& result = *list.Result;
+			MeshCullingResult& result = *list.Result;
 			cmd->TransitionLayout(result.IndirectArgsBuffer, result.IndirectArgsBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
 			cmd->TransitionLayout(result.DrawCountBuffer, result.DrawCountBuffer->GetLayout(), BufferReadAccess::IndirectArgument);
 		}
@@ -445,7 +445,7 @@ namespace Eagle
 			specs.Usage = BufferUsage::StorageBuffer | BufferUsage::VertexBuffer;
 			specs.Size = requiredSize;
 			specs.Layout = BufferLayoutType::StorageBuffer;
-			buffer = Buffer::Create(specs, "Culling/Frustum/Culled Instances");
+			buffer = Buffer::Create(specs, "Culling/Meshes/Culled Instances");
 		}
 		else
 		{
@@ -458,9 +458,9 @@ namespace Eagle
 		const auto& cmd = ctx.Cmd;
 		const auto& origInstanceBuffer = ctx.SourceInstances;
 		const auto& drawData = ctx.DrawLists;
-		FrustumCulledMeshes* output = &ctx.Output;
+		CulledMeshes* output = &ctx.Output;
 
-		const std::pair<const MeshesDrawLists::SideDrawLists*, FrustumCulledMeshes::PerSideData*> sides[] = {
+		const std::pair<const MeshesDrawLists::SideDrawLists*, CulledMeshes::PerSideData*> sides[] = {
 			{ &drawData.SingleSided, &output->SingleSided },
 			{ &drawData.DoubleSided, &output->DoubleSided },
 		};
@@ -528,7 +528,7 @@ namespace Eagle
 	static void CullShadowCasterMeshes(const CullContext& ctx, const Ref<Buffer>& viewsBuffer, const Ref<Buffer>& viewRegionsBuffer, uint32_t numViews, uint32_t numRegions, bool bTranslucentCasters)
 	{
 		const auto& cmd = ctx.Cmd;
-		FrustumCulledMeshes& output = ctx.Output;
+		CulledMeshes& output = ctx.Output;
 
 		// The region of each view has to be able to hold the regions of all LODs of all materials
 		const uint32_t instancesPerView = output.NumCulledInstances;
@@ -551,7 +551,7 @@ namespace Eagle
 
 		std::array<CullList, s_MaxCullLists> lists;
 		uint32_t numLists = 0;
-		for (FrustumCulledMeshes::PerSideData* side : { &output.SingleSided, &output.DoubleSided })
+		for (CulledMeshes::PerSideData* side : { &output.SingleSided, &output.DoubleSided })
 		{
 			for (uint32_t blendMode = 0; blendMode < (uint32_t)side->BlendModes.size(); ++blendMode)
 			{
@@ -572,58 +572,58 @@ namespace Eagle
 		cmd->TransitionLayout(output.ShadowInstanceBuffer, BufferLayoutType::StorageBuffer, BufferReadAccess::Vertex | BufferReadAccess::NonPixelShaderRead);
 	}
 
-	FrustumCullingTask::FrustumCullingTask(SceneRenderer& renderer)
+	MeshCullingTask::MeshCullingTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 	{
 		PipelineComputeState state{};
-		state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute);
+		state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute);
 		m_StaticFrustumCulling = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}} });
 		m_SkeletalFrustumCulling = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute, { {"EG_SHADOW_CULLING", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute, { {"EG_SHADOW_CULLING", {}} });
 		m_StaticShadowCulling = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {"EG_SHADOW_CULLING", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {"EG_SHADOW_CULLING", {}} });
 		m_SkeletalShadowCulling = PipelineCompute::Create(state);
 
 		const char* occlusionCullingPasses[] = { "EG_OCCLUSION_CULLING_FIRST_PASS", "EG_OCCLUSION_CULLING_SECOND_PASS" };
 		for (uint32_t i = 0; i < 2; ++i)
 		{
-			state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute, { {occlusionCullingPasses[i], {}} });
+			state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute, { {occlusionCullingPasses[i], {}} });
 			m_StaticOcclusionCulling[i] = PipelineCompute::Create(state);
 
-			state.ComputeShader = Shader::Create("frustum_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {occlusionCullingPasses[i], {}} });
+			state.ComputeShader = Shader::Create("mesh_culling/cull.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {occlusionCullingPasses[i], {}} });
 			m_SkeletalOcclusionCulling[i] = PipelineCompute::Create(state);
 		}
 
-		state.ComputeShader = Shader::Create("frustum_culling/prepare_draw_calls.comp", ShaderType::Compute);
+		state.ComputeShader = Shader::Create("mesh_culling/prepare_draw_calls.comp", ShaderType::Compute);
 		m_StaticBuildDrawCalls = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SKELETAL", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SKELETAL", {}} });
 		m_SkeletalBuildDrawCalls = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SHADOW_CULLING", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SHADOW_CULLING", {}} });
 		m_StaticShadowBuildDrawCalls = PipelineCompute::Create(state);
 
-		state.ComputeShader = Shader::Create("frustum_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {"EG_SHADOW_CULLING", {}} });
+		state.ComputeShader = Shader::Create("mesh_culling/prepare_draw_calls.comp", ShaderType::Compute, { {"EG_SKELETAL", {}}, {"EG_SHADOW_CULLING", {}} });
 		m_SkeletalShadowBuildDrawCalls = PipelineCompute::Create(state);
 
 		BufferSpecifications viewsSpecs{};
 		viewsSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		viewsSpecs.Size = 16 * sizeof(ShadowCullingView);
 		viewsSpecs.Layout = BufferLayoutType::StorageBuffer;
-		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "Culling/Frustum/Shadow Views");
+		m_ShadowCullingViewsBuffer = Buffer::Create(viewsSpecs, "Culling/Meshes/Shadow Views");
 
 		viewsSpecs.Size = 16 * sizeof(uint32_t);
-		m_ShadowCullingViewRegionsBuffer = Buffer::Create(viewsSpecs, "Culling/Frustum/Shadow View Regions");
+		m_ShadowCullingViewRegionsBuffer = Buffer::Create(viewsSpecs, "Culling/Meshes/Shadow View Regions");
 
 		m_CulledStaticMeshes.Init(false);
 		m_CulledSkeletalMeshes.Init(true);
 	}
 
-	void FrustumCullingTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
+	void MeshCullingTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
 	{
 		EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Meshes");
 		EG_CPU_TIMING_SCOPED("Frustum Culling Meshes");
@@ -646,7 +646,7 @@ namespace Eagle
 		m_PreparedFrame = RenderManager::GetFrameNumber_RT();
 	}
 
-	void FrustumCullingTask::CullSecondPass(const Ref<CommandBuffer>& cmd)
+	void MeshCullingTask::CullSecondPass(const Ref<CommandBuffer>& cmd)
 	{
 		EG_GPU_TIMING_SCOPED(cmd, "Occlusion Culling Meshes");
 		EG_CPU_TIMING_SCOPED("Occlusion Culling Meshes");
@@ -665,7 +665,7 @@ namespace Eagle
 		}
 	}
 
-	void FrustumCullingTask::CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views, bool bTranslucentCasters)
+	void MeshCullingTask::CullShadowCasters(const Ref<CommandBuffer>& cmd, std::span<const ShadowCullingView> views, bool bTranslucentCasters)
 	{
 		EG_GPU_TIMING_SCOPED(cmd, "Frustum Culling Shadow Casters");
 		EG_CPU_TIMING_SCOPED("Frustum Culling Shadow Casters");
@@ -703,7 +703,7 @@ namespace Eagle
 		}
 	}
 
-	void FrustumCulledMeshes::PerSideData::Data::Init(bool bSkeletalMeshes)
+	void CulledMeshes::PerSideData::Data::Init(bool bSkeletalMeshes)
 	{
 		Result.Init();
 		SecondPassResult.Init();
@@ -715,15 +715,15 @@ namespace Eagle
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		specs.Size = reserveCount * sizeof(MeshData);
 		specs.Layout = BufferLayoutType::StorageBuffer;
-		MeshDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Meshes Data");
+		MeshDatasBuffer = Buffer::Create(specs, "Culling/Meshes/Meshes Data");
 
 		specs.Size = reserveCount * sizeof(CullingMaterialData);
-		MeshMaterialsDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Materials Data");
+		MeshMaterialsDatasBuffer = Buffer::Create(specs, "Culling/Meshes/Materials Data");
 
 		specs.Size = reserveCount * sizeof(uint32_t);
-		ItemMaterialsBuffer = Buffer::Create(specs, "Culling/Frustum/Item Materials");
+		ItemMaterialsBuffer = Buffer::Create(specs, "Culling/Meshes/Item Materials");
 
-		VisibilityBuffer = Buffer::Create(specs, "Culling/Frustum/Visibility");
+		VisibilityBuffer = Buffer::Create(specs, "Culling/Meshes/Visibility");
 		RenderManager::Submit([buffer = VisibilityBuffer](const Ref<CommandBuffer>& cmd)
 		{
 			cmd->FillBuffer(buffer, 0);
@@ -736,26 +736,26 @@ namespace Eagle
 		if (bSkeletalMeshes)
 		{
 			specs.Size = reserveCount * sizeof(SkeletalPushData);
-			SkeletalPushDatasBuffer = Buffer::Create(specs, "Culling/Frustum/Skeletal Push Data");
+			SkeletalPushDatasBuffer = Buffer::Create(specs, "Culling/Meshes/Skeletal Push Data");
 
 			SkeletalPushDatas.reserve(reserveCount);
 		}
 	}
 
-	void FrustumCullingResult::Init()
+	void MeshCullingResult::Init()
 	{
 		BufferSpecifications specs{};
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::IndirectBuffer | BufferUsage::TransferDst;
 		specs.Size = sizeof(uint32_t);
 		specs.Layout = BufferLayoutType::StorageBuffer;
-		DrawCountBuffer = Buffer::Create(specs, "Culling/Frustum/Draw Count");
+		DrawCountBuffer = Buffer::Create(specs, "Culling/Meshes/Draw Count");
 
 		specs.Size = 100 * sizeof(DrawIndexedIndirectCommand);
-		IndirectArgsBuffer = Buffer::Create(specs, "Culling/Frustum/Indirect Args");
+		IndirectArgsBuffer = Buffer::Create(specs, "Culling/Meshes/Indirect Args");
 
 		specs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 		specs.Size = 100 * sizeof(uint32_t);
-		InstanceCountsBuffer = Buffer::Create(specs, "Culling/Frustum/Instance Counts");
+		InstanceCountsBuffer = Buffer::Create(specs, "Culling/Meshes/Instance Counts");
 
 		RenderManager::Submit([buffer = InstanceCountsBuffer](const Ref<CommandBuffer>& cmd)
 		{

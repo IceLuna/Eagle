@@ -18,7 +18,7 @@
 #include "RenderSpritesTask.h"
 #include "RenderTextLitTask.h"
 #include "RenderTextUnlitTask.h"
-#include "FrustumCullingTask.h"
+#include "MeshCullingTask.h"
 #include "LightCullingTask.h"
 
 #include "Eagle/Debug/CPUTimings.h"
@@ -79,7 +79,7 @@ namespace Eagle
 		return result;
 	}
 
-	static bool HasShadowCasters(const FrustumCulledMeshes& meshes, MaterialBlendMode blendMode)
+	static bool HasShadowCasters(const CulledMeshes& meshes, MaterialBlendMode blendMode)
 	{
 		return meshes.SingleSided.BlendModes[uint32_t(blendMode)].GetNumMeshes() > 0 || meshes.DoubleSided.BlendModes[uint32_t(blendMode)].GetNumMeshes() > 0;
 	}
@@ -647,7 +647,7 @@ namespace Eagle
 		}
 
 		std::span views = { (const ShadowCullingView*)m_ShadowCullingViews.Data(), size};
-		m_Renderer.GetFrustumCullingTask()->CullShadowCasters(cmd, views, bTranslucencyShadowsEnabled);
+		m_Renderer.GetMeshCullingTask()->CullShadowCasters(cmd, views, bTranslucencyShadowsEnabled);
 	}
 
 	void ShadowPassTask::PrepareShadowMapsForRendering(const Ref<CommandBuffer>& cmd)

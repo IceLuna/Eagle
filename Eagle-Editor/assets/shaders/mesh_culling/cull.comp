@@ -2,7 +2,7 @@
 
 #include "defines.h"
 #include "utils.h"
-#include "frustum_culling/utils.h"
+#include "mesh_culling/utils.h"
 
 #ifdef EG_SKELETAL
 #include "skeletal_mesh_vertex_input_layout.h"
@@ -187,11 +187,11 @@ uint ReserveInstanceSlots(uint counterIndex, uint count)
     return atomicAdd(g_InstanceCounts[counterIndex], count);
 }
 
-layout(local_size_x = EG_FRUSTUM_CULLING_GROUP_SIZE) in;
+layout(local_size_x = EG_MESH_CULLING_GROUP_SIZE) in;
 
 void main()
 {
-    const uint item = (g_GroupOffset + gl_WorkGroupID.x) * EG_FRUSTUM_CULLING_GROUP_SIZE + gl_LocalInvocationIndex;
+    const uint item = (g_GroupOffset + gl_WorkGroupID.x) * EG_MESH_CULLING_GROUP_SIZE + gl_LocalInvocationIndex;
     if (item >= g_NumItems)
     {
         return;

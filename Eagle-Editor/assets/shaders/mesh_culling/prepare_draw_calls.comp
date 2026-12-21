@@ -2,7 +2,7 @@
 
 #include "defines.h"
 #include "utils.h"
-#include "frustum_culling/utils.h"
+#include "mesh_culling/utils.h"
 
 struct DrawIndexedIndirectCommand
 {
@@ -63,11 +63,11 @@ layout(push_constant) uniform PushData
 #endif
 };
 
-layout(local_size_x = EG_FRUSTUM_CULLING_GROUP_SIZE) in;
+layout(local_size_x = EG_MESH_CULLING_GROUP_SIZE) in;
 
 void main()
 {
-    const uint materialIndex = (g_GroupOffset + gl_WorkGroupID.x) * EG_FRUSTUM_CULLING_GROUP_SIZE + gl_LocalInvocationIndex;
+    const uint materialIndex = (g_GroupOffset + gl_WorkGroupID.x) * EG_MESH_CULLING_GROUP_SIZE + gl_LocalInvocationIndex;
     if (materialIndex >= g_NumMaterials)
     {
         return;

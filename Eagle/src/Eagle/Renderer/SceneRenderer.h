@@ -8,7 +8,7 @@
 #include "Tasks/LightsManagerTask.h"
 #include "Tasks/GeometryManagerTask.h"
 #include "Tasks/SkinCacheTask.h"
-#include "Tasks/FrustumCullingTask.h"
+#include "Tasks/MeshCullingTask.h"
 #include "Tasks/LightCullingTask.h"
 #include "Tasks/DepthPrepassTask.h"
 
@@ -218,9 +218,9 @@ namespace Eagle
 		const auto& GetSkinnedAABBs() const { return m_SkinCacheTask->GetSkinnedAABBs(); }
 		const auto& GetPrevSkinnedVerticesPositions() const { return m_SkinCacheTask->GetPrevSkinnedVerticesPositions(); }
 
-		const auto& GetFrustumCullingTask() const { return m_FrustumCullingTask; }
-		const auto& GetCulledStaticMeshes() const { return m_FrustumCullingTask->GetCulledStaticMeshes(); }
-		const auto& GetCulledSkeletalMeshes() const { return m_FrustumCullingTask->GetCulledSkeletalMeshes(); }
+		const auto& GetMeshCullingTask() const { return m_MeshCullingTask; }
+		const auto& GetCulledStaticMeshes() const { return m_MeshCullingTask->GetCulledStaticMeshes(); }
+		const auto& GetCulledSkeletalMeshes() const { return m_MeshCullingTask->GetCulledSkeletalMeshes(); }
 
 		const auto& GetLightCullingTask() const { return m_LightCullingTask; }
 
@@ -436,7 +436,7 @@ namespace Eagle
 		Ref<RendererTask> m_DOFTask;
 		Ref<RendererTask> m_MotionBlurTask;
 		Ref<ScreenSpaceReflectionsTask> m_ScreenSpaceReflectionsTask;
-		Ref<FrustumCullingTask> m_FrustumCullingTask;
+		Ref<MeshCullingTask> m_MeshCullingTask;
 		Ref<LightCullingTask> m_LightCullingTask;
 		Ref<ScreenSpaceShadowsTask> m_ScreenSpaceShadows;
 		Ref<RendererTask> m_HZBMinTask;
