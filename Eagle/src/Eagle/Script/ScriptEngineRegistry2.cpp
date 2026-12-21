@@ -100,6 +100,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::IsGeometricSpecularAAEnabled_Native", Eagle::Script::Eagle_Renderer_IsGeometricSpecularAAEnabled);
 		mono_add_internal_call("Eagle.Renderer::GetLODDistanceScale_Native", Eagle::Script::Eagle_Renderer_GetLODDistanceScale);
 		mono_add_internal_call("Eagle.Renderer::SetLODDistanceScale_Native", Eagle::Script::Eagle_Renderer_SetLODDistanceScale);
+		mono_add_internal_call("Eagle.Renderer::IsOcclusionCullingEnabled_Native", Eagle::Script::Eagle_Renderer_IsOcclusionCullingEnabled);
+		mono_add_internal_call("Eagle.Renderer::SetOcclusionCullingEnabled_Native", Eagle::Script::Eagle_Renderer_SetOcclusionCullingEnabled);
 		mono_add_internal_call("Eagle.Renderer::GetAO_Native", Eagle::Script::Eagle_Renderer_GetAO);
 		mono_add_internal_call("Eagle.Renderer::SetAO_Native", Eagle::Script::Eagle_Renderer_SetAO);
 		mono_add_internal_call("Eagle.Renderer::SetVSyncEnabled_Native", Eagle::Script::Eagle_Renderer_SetVSyncEnabled);

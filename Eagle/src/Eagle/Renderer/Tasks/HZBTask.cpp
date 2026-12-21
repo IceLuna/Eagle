@@ -25,7 +25,7 @@ namespace Eagle
         EG_CPU_TIMING_SCOPED("HZB generation");
 
         const auto& gbuffer = m_Renderer.GetGBuffer();
-        const auto& hzb = gbuffer.HZB;
+        const auto& hzb = GetHZB();
         const auto& depth = gbuffer.Depth;
 
         // HZB is half-res. mip0 is built from the depth buffer
@@ -52,13 +52,11 @@ namespace Eagle
         {
             pushData.PrevMipLevel = int(mip) - 1; // -1 - the depth buffer
             pushData.PrevSize = mipSize;
-            mipSize = (mip == 0) ? glm::uvec2(hzb->GetSize()) : (mipSize >> 1u);
+            mipSize = (mip == 0) ? glm::uvec2(hzb->GetSize()) : glm::max(mipSize >> 1u, glm::uvec2(1u));
             pushData.Size = mipSize;
 
             const glm::uvec3 groupSize = m_Pipeline->GetWorkGroupSize();
             const glm::uvec2 numGroups = CalcNumGroups(mipSize, groupSize);
-            if (glm::min(numGroups.x, numGroups.y) == 0)
-                break;
 
             if (mip > 0)
                 cmd->TransitionLayout(hzb, m_HZBMipViews[mip - 1], ImageLayoutType::StorageImage, ImageLayoutType::StorageImage);
@@ -92,10 +90,19 @@ namespace Eagle
         m_HZBMipViews.resize(16);
         std::fill(m_HZBMipViews.begin(), m_HZBMipViews.end(), ImageView{});
 
-        const uint32_t mipsCount = m_Renderer.GetGBuffer().HZB->GetMipsCount();
+        const uint32_t mipsCount = GetHZB()->GetMipsCount();
         for (uint32_t mip = 0; mip < mipsCount; ++mip)
             m_HZBMipViews[mip] = ImageView{ mip };
 
         m_Sampler = Sampler::Create(FilterMode::Point, AddressMode::ClampToOpaqueBlack, CompareOperation::Never, 0.f, float(mipsCount - 1), 1.f);
 	}
+
+    const Ref<Image>& HZBTask::GetHZB()
+    {
+        EG_CORE_ASSERT(m_Reduction == HZBReductionMode::Min, "Update the code below from `HZBMin` to `HZBMax` variable");
+
+        const auto& gbuffer = m_Renderer.GetGBuffer();
+        const auto& hzb = (m_Reduction == HZBReductionMode::Min) ? gbuffer.HZBMin : gbuffer.HZBMin;
+        return hzb;
+    }
 }

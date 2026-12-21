@@ -91,6 +91,36 @@ layout(binding = 11) readonly buffer ItemMaterialsBuffer
     uint g_ItemMaterials[]; // Index of the material of each item
 };
 
+// Two-pass occlusion culling. The first pass culls the items that were visible in the last frame.
+// The HZB is built from them, and the second pass culls the rest against it
+#if defined(EG_OCCLUSION_CULLING_FIRST_PASS) || defined(EG_OCCLUSION_CULLING_SECOND_PASS)
+// Before the first pass, whether each item was visible in the last frame. After it, whether the first pass drew it
+layout(binding = 12) buffer VisibilityBuffer
+{
+    uint g_Visibility[];
+};
+#endif
+
+#ifdef EG_OCCLUSION_CULLING_SECOND_PASS
+layout(binding = 9) uniform CameraData
+{
+    mat4 View;
+    mat4 InvViewProj;
+    mat4 ViewProj;
+    mat4 PrevViewProj;
+    mat4 Proj;
+    mat4 InvProj;
+    mat4 PrevProj;
+    mat4 PrevView;
+    mat4 ViewProjUnjittered;
+    mat4 PrevViewProjUnjittered;
+    mat4 ProjUnjittered;
+    mat4 PrevProjUnjittered;
+} g_Camera;
+
+layout(binding = 10) uniform sampler2D g_HZB;
+#endif
+
 layout(push_constant) uniform PushData
 {
 #ifndef EG_SHADOW_CULLING
@@ -107,6 +137,9 @@ layout(push_constant) uniform PushData
 #ifdef EG_SHADOW_CULLING
     uint g_InstancesPerView;
     uint g_ViewOffset;
+#else
+    uint g_InstancesOffset;
+    uvec2 g_ViewportSize;
 #endif
 };
 
@@ -173,7 +206,7 @@ void main()
     const uint slotsPerInstance = bPointLight ? EG_POINT_LIGHT_FACES : 1u;
 #else
     const uint viewIndex = 0;
-    const uint instancesOffset = 0;
+    const uint instancesOffset = g_InstancesOffset;
     const uint slotsPerInstance = 1u;
 #endif
     const uint countersOffset = viewIndex * g_MaxDrawCalls;
@@ -183,6 +216,16 @@ void main()
     {
         g_DrawCallsCounters[viewIndex] = 0;
     }
+
+#ifdef EG_OCCLUSION_CULLING_FIRST_PASS
+    if (g_Visibility[item] == 0u)
+    {
+        return;
+    }
+
+    // Before the first pass, whether each item was visible in the last frame. After it, whether the first pass drew it
+    g_Visibility[item] = 0u;
+#endif
 
     const uint materialIndex = g_ItemMaterials[item]; // LOD0
     const MaterialData materialData = g_MaterialsData[materialIndex];
@@ -239,11 +282,20 @@ void main()
     }
 
     const bool bVisible = DoesCastShadows(instance) && IsShadowCasterVisible(view, model, aabbMin, aabbMax);
+#elif defined(EG_OCCLUSION_CULLING_SECOND_PASS)
+    const bool bVisibleNow = FrustumAABBIntersection(g_Frustum, g_View * model, aabbMin, aabbMax)
+                          && !IsAABBOccluded(g_HZB, g_ViewportSize, g_Camera.ViewProj * model, aabbMin, aabbMax);
+
+    const bool bVisible = bVisibleNow && (g_Visibility[item] == 0u); // If not, the first pass has drawn it
+    g_Visibility[item] = bVisibleNow ? 1u : 0u;
 #else
     const bool bVisible = FrustumAABBIntersection(g_Frustum, g_View * model, aabbMin, aabbMax);
 #endif
     if (bVisible)
     {
         g_CulledInstances[firstSlot + ReserveInstanceSlots(counterIndex, 1u)] = instance;
+#ifdef EG_OCCLUSION_CULLING_FIRST_PASS
+        g_Visibility[item] = 1u;
+#endif
     }
 }

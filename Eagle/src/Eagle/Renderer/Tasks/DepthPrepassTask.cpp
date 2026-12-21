@@ -215,7 +215,7 @@ namespace Eagle
 		}
 	}
 
-	void DepthPrepassTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
+	void DepthPrepassTask::Render(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		if (m_Geometry == DepthPrepassGeometry::None)
 			return;
@@ -230,7 +230,9 @@ namespace Eagle
 			EG_CORE_ASSERT(false, "Depth prepass is rendered before the data of the requested geometry is ready");
 			bWarnedNotReady = true;
 		}
-		const DepthPrepassGeometry geometry = m_Geometry & m_Renderer.GetPreparedGeometry();
+		DepthPrepassGeometry geometry = m_Geometry & m_Renderer.GetPreparedGeometry();
+		if (!HasFlags(pass, CullingPass::First))
+			geometry = geometry & DepthPrepassGeometry::Meshes;
 
 		const Ref<Image>& normals = m_Renderer.GetGBuffer().Normals;
 		const ImageLayout normalsLayout = normals->GetLayout();
@@ -239,11 +241,11 @@ namespace Eagle
 			cmd->TransitionLayout(normals, normalsLayout, ImageReadAccess::PixelShaderRead);
 
 		if (HasFlags(geometry, DepthPrepassGeometry::StaticMeshes))
-			RenderStaticMeshes(cmd);
+			RenderStaticMeshes(cmd, pass);
 		if (HasFlags(geometry, DepthPrepassGeometry::Sprites))
 			RenderSprites(cmd);
 		if (HasFlags(geometry, DepthPrepassGeometry::SkeletalMeshes))
-			RenderSkeletalMeshes(cmd);
+			RenderSkeletalMeshes(cmd, pass);
 		if (HasFlags(geometry, DepthPrepassGeometry::LitTexts))
 			RenderLitTexts(cmd);
 		if (HasFlags(geometry, DepthPrepassGeometry::Billboards))
@@ -257,7 +259,7 @@ namespace Eagle
 			cmd->TransitionLayout(normals, ImageReadAccess::PixelShaderRead, normalsLayout);
 	}
 
-	void DepthPrepassTask::RenderStaticMeshes(const Ref<CommandBuffer>& cmd)
+	void DepthPrepassTask::RenderStaticMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass)
 	{
 		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
 		const auto& culledMeshes = m_Renderer.GetCulledStaticMeshes();
@@ -280,11 +282,11 @@ namespace Eagle
 			pass.Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 1, 0);
 
 			const MaterialBlendMode blendMode = (i == 0) ? MaterialBlendMode::Opaque : MaterialBlendMode::Masked;
-			RenderMeshesTask::DrawCulled(cmd, pass.Pipeline, buffers, culledMeshes, blendMode, stats);
+			RenderMeshesTask::DrawCulled(cmd, pass.Pipeline, buffers, culledMeshes, blendMode, stats, nullptr, cullingPass);
 		}
 	}
 
-	void DepthPrepassTask::RenderSkeletalMeshes(const Ref<CommandBuffer>& cmd)
+	void DepthPrepassTask::RenderSkeletalMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass)
 	{
 		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
 		const auto& culledMeshes = m_Renderer.GetCulledSkeletalMeshes();
@@ -310,7 +312,7 @@ namespace Eagle
 			}
 
 			const MaterialBlendMode blendMode = (i == 0) ? MaterialBlendMode::Opaque : MaterialBlendMode::Masked;
-			RenderSkeletalMeshesTask::DrawCulled(cmd, pass.Pipeline, buffers, culledMeshes, blendMode, stats);
+			RenderSkeletalMeshesTask::DrawCulled(cmd, pass.Pipeline, buffers, culledMeshes, blendMode, stats, nullptr, cullingPass);
 		}
 	}
 

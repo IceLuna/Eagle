@@ -37,6 +37,7 @@ namespace Eagle
 		"Memory consumption: `width * height * layers * 12` bytes";
 	static const char* s_LODDistanceScaleHelpMsg = "Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster). "
 		"0 - the less detailed LODs are always used. Doesn't affect `Force LOD`";
+	static const char* s_OcclusionCullingHelpMsg = "Note: particles use occlusion culling regadless of this feature, since it's easy to do it for them";
 	static const char* s_PhysicsDebugTypeHelpMsg = "When `Live` is selected, the data will be sent directly to PhysX Visual Debugger at runtime. Otherwise, it'll be saved to a file which can be opened later. "
 		"The file is saved into `Saved` folder inside your project";
 	static const char* s_VisualizeTilesHelpMsg = "Visualize which pixels are affected by lights. No color or green indicates low number of lights (low shading complexity). The more red, the higher the number (higher shading complexity)";
@@ -74,7 +75,7 @@ namespace Eagle
 #ifdef EG_GPU_TIMINGS
 	static void DisplayTiming(const GPUTimingData& data, size_t i = 0)
 	{
-		constexpr ImGuiTreeNodeFlags treeFlags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
+		ImGuiTreeNodeFlags treeFlags = ImGuiTreeNodeFlags_SpanAvailWidth | (i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None);
 		constexpr float spacing = 10.f;
 		
 		const std::string timingStr = std::to_string(data.Timing);
@@ -122,7 +123,7 @@ namespace Eagle
 #ifdef EG_CPU_TIMINGS
 	static void DisplayTiming(const CPUTiming::Data& data, size_t i = 0)
 	{
-		constexpr ImGuiTreeNodeFlags treeFlags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
+		ImGuiTreeNodeFlags treeFlags = ImGuiTreeNodeFlags_SpanAvailWidth | (i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None);
 		constexpr float spacing = 10.f;
 		
 		const std::string timingStr = std::to_string(data.Timing);
@@ -1740,6 +1741,12 @@ namespace Eagle
 			options.LODDistanceScale = glm::max(options.LODDistanceScale, 0.f);
 			bSettingsChanged = true;
 			EG_CORE_TRACE("Changed LOD Distance Scale to: {}", options.LODDistanceScale);
+		}
+
+		if (UI::Property("Occlusion Culling", options.bOcclusionCulling, s_OcclusionCullingHelpMsg))
+		{
+			bSettingsChanged = true;
+			EG_CORE_TRACE("Changed Occlusion Culling to: {}", options.bOcclusionCulling);
 		}
 
 		UI::EndPropertyGrid();

@@ -137,7 +137,7 @@ namespace Eagle
 		InitOptionalTask<FogPassTask>(m_FogTask, options, options.FogSettings.bEnable, *this);
 		InitOptionalTask<MotionBlurTask>(m_MotionBlurTask, options, options.MotionBlur.bEnable, *this);
 		InitOptionalTask<ScreenSpaceReflectionsTask>(m_ScreenSpaceReflectionsTask, options, options.ScreenSpaceReflections.bEnable, *this);
-		InitOptionalTask<HZBTask>(m_HZBTask, options, m_Options.InternalState.bGenerateHZB, *this, HZBReductionMode::Max);
+		InitOptionalTask<HZBTask>(m_HZBMinTask, options, m_Options.InternalState.bGenerateHZBMin, *this, HZBReductionMode::Min);
 
 		InitWithOptions();
 	}
@@ -215,16 +215,16 @@ namespace Eagle
 			m_Options_RT = data.Options;
 			InitWithOptions();
 		}
-		if (m_Options_RT.InternalState.bGenerateHZB)
+		if (m_Options_RT.InternalState.bGenerateHZBMin)
 		{
-			if (!m_HZBTask)
+			if (!m_HZBMinTask)
 			{
-				m_HZBTask = MakeRef<HZBTask>(*this, HZBReductionMode::Max);
+				m_HZBMinTask = MakeRef<HZBTask>(*this, HZBReductionMode::Min);
 			}
 		}
 		else
 		{
-			m_HZBTask.reset();
+			m_HZBMinTask.reset();
 		}
 		m_Options_RT.InternalState.CascadesSmoothTransitionAlpha = data.CascadesSmoothTransitionAlpha;
 
@@ -309,15 +309,29 @@ namespace Eagle
 		m_FrustumCullingTask->RecordCommandBuffer(cmd);
 		m_PreparedGeometry |= DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts;
 
+		// With occlusion culling, the meshes are rendered in two passes. The first pass renders the meshes that were visible in the last frame
 		if (m_DepthPrepassTask)
-			m_DepthPrepassTask->RecordCommandBuffer(cmd);
-		m_RenderMeshesTask->RecordCommandBuffer(cmd);
+			m_DepthPrepassTask->Render(cmd, CullingPass::First);
+		m_RenderMeshesTask->Render(cmd, CullingPass::First);
 		m_RenderSpritesTask->RecordCommandBuffer(cmd);
-		m_RenderSkeletalMeshesTask->RecordCommandBuffer(cmd);
+		m_RenderSkeletalMeshesTask->Render(cmd, CullingPass::First);
 		m_RenderLitTextTask->RecordCommandBuffer(cmd);
+
+		// The second pass renders the meshes that became visible. They're culled against the HZB built from the first pass
+		const bool bOcclusionCulling = m_Options_RT.bOcclusionCulling;
+		if (bOcclusionCulling)
+		{
+			m_HZBMinTask->RecordCommandBuffer(cmd);
+			m_FrustumCullingTask->CullSecondPass(cmd);
+			if (m_DepthPrepassTask)
+				m_DepthPrepassTask->Render(cmd, CullingPass::Second);
+			m_RenderMeshesTask->Render(cmd, CullingPass::Second);
+			m_RenderSkeletalMeshesTask->Render(cmd, CullingPass::Second);
+		}
+
 		m_RenderDecalsTask->RecordCommandBuffer(cmd);
-		if (m_HZBTask)
-			m_HZBTask->RecordCommandBuffer(cmd);
+		if (m_HZBMinTask)
+			m_HZBMinTask->RecordCommandBuffer(cmd);
 
 		m_LightCullingTask->RecordCommandBuffer(cmd);
 		m_ShadowPassTask->RecordCommandBuffer(cmd);
@@ -682,6 +696,9 @@ namespace Eagle
 		m_EffectiveOptions.InternalState.bMotionBuffer = bTAAEnabled || m_EffectiveOptions.MotionBlur.bEnable || m_EffectiveOptions.ScreenSpaceReflections.bEnable;
 		m_EffectiveOptions.InternalState.bJitter = bTAAEnabled;
 
+		// Particles & meshes occlusion culling. Particles always use it regardless of meshes occlusion culling feature
+		m_EffectiveOptions.InternalState.bGenerateHZBMin = true;
+
 		m_Options.InternalState = m_EffectiveOptions.InternalState;
 	}
 
@@ -758,8 +775,8 @@ namespace Eagle
 		if (m_ScreenSpaceReflectionsTask)
 			m_ScreenSpaceReflectionsTask->OnResize(m_Size);
 
-		if (m_HZBTask)
-			m_HZBTask->OnResize(m_Size);
+		if (m_HZBMinTask)
+			m_HZBMinTask->OnResize(m_Size);
 
 		RenderManager::SetImmediateDeletionMode(false);
 		RenderManager::ReleasePendingResources();
@@ -855,7 +872,7 @@ namespace Eagle
 		InitOptionalTask<FogPassTask>(m_FogTask, options, options.FogSettings.bEnable, *this);
 		InitOptionalTask<MotionBlurTask>(m_MotionBlurTask, options, options.MotionBlur.bEnable, *this);
 		InitOptionalTask<ScreenSpaceReflectionsTask>(m_ScreenSpaceReflectionsTask, options, options.ScreenSpaceReflections.bEnable, *this);
-		InitOptionalTask<HZBTask>(m_HZBTask, options, options.InternalState.bGenerateHZB, *this, HZBReductionMode::Max);
+		InitOptionalTask<HZBTask>(m_HZBMinTask, options, options.InternalState.bGenerateHZBMin, *this, HZBReductionMode::Min);
 
 		if (options.DepthPrepass.bEnable)
 		{
@@ -946,9 +963,9 @@ namespace Eagle
 			Motion.reset();
 		}
 
-		if (optional.bGenerateHZB)
+		if (optional.bGenerateHZBMin)
 		{
-			if (!HZB)
+			if (!HZBMin)
 			{
 				ImageSpecifications specs{};
 				specs.Format = ImageFormat::R32_Float;
@@ -956,12 +973,12 @@ namespace Eagle
 				specs.MipsCount = UINT_MAX;
 				specs.Usage = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSrc;
 				specs.Layout = ImageLayoutType::StorageImage;
-				HZB = Image::Create(specs, "Culling/HZB");
+				HZBMin = Image::Create(specs, "Culling/HZB_Min");
 			}
 		}
 		else
 		{
-			HZB.reset();
+			HZBMin.reset();
 		}
 	}
 	
@@ -976,8 +993,8 @@ namespace Eagle
 		Flags->Resize(size);
 		if (Motion)
 			Motion->Resize(size);
-		if (HZB)
-			HZB->Resize(GetHZBSize(size));
+		if (HZBMin)
+			HZBMin->Resize(GetHZBSize(size));
 	}
 	
 	void GBuffer::Clear(const Ref<CommandBuffer>& cmd)

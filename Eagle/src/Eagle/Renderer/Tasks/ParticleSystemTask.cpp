@@ -1006,6 +1006,7 @@ namespace Eagle
 		struct PushData
 		{
 			glm::mat4 View;
+			glm::uvec2 ViewportSize;
 			uint32_t PreSimIndex;
 			uint32_t PostSimIndex;
 			uint32_t NumEmitters;
@@ -1016,6 +1017,7 @@ namespace Eagle
 
 		const auto& cullingData = m_Renderer.GetCullingFrustumData();
 		pushData.View = cullingData.View;
+		pushData.ViewportSize = m_Renderer.GetViewportSize();
 		pushData.PreSimIndex = m_PingPong;
 		pushData.PostSimIndex = 1u - m_PingPong;
 		pushData.NumEmitters = m_NumEmitters;
@@ -1032,6 +1034,8 @@ namespace Eagle
 		m_PrepareData->SetBuffer(m_ParticleEventsBuffer, 0, 6);
 		m_PrepareData->SetBuffer(m_EventSpawnOffsetsBuffer, 0, 7);
 		m_PrepareData->SetBuffer(m_TimeScalesBuffer, 0, 8);
+		m_PrepareData->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 9);
+		m_PrepareData->SetImageSampler(m_Renderer.GetGBuffer().HZBMin, Sampler::PointSamplerClamp, 0, 10);
 
 		cmd->TransitionLayout(m_DrawArgs, m_DrawArgs->GetLayout(), BufferLayoutType::StorageBuffer);
 		cmd->TransitionLayout(m_DispatchArgs, m_DispatchArgs->GetLayout(), BufferLayoutType::StorageBuffer);

@@ -998,6 +998,12 @@ namespace Eagle
             get { return GetLODDistanceScale_Native(); }
         }
 
+        public static bool OcclusionCulling
+        {
+            set { SetOcclusionCullingEnabled_Native(value); }
+            get { return IsOcclusionCullingEnabled_Native(); }
+        }
+
         public static bool bVSync
         {
             set { SetVSyncEnabled_Native(value); }
@@ -1196,6 +1202,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetLODDistanceScale_Native(float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool IsOcclusionCullingEnabled_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetOcclusionCullingEnabled_Native(bool value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern AmbientOcclusion GetAO_Native();

@@ -24,10 +24,10 @@ namespace Eagle
 		InitPipeline();
 	}
 
-	void RenderMeshesTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
+	void RenderMeshesTask::Render(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
-		RenderOpaque(cmd);
-		RenderMasked(cmd);
+		RenderOpaque(cmd, pass);
+		RenderMasked(cmd, pass);
 	}
 
 	void RenderMeshesTask::InitPipeline()
@@ -143,7 +143,7 @@ namespace Eagle
 	}
 	
 	void RenderMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const StaticMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData)
+		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData, CullingPass pass)
 	{
 		const auto& ivb = meshes.InstanceBuffer;
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];
@@ -155,20 +155,23 @@ namespace Eagle
 		cmd->BeginGraphics(pipeline);
 		cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
 
+		const auto draw = [&](const FrustumCullingResult& result)
+		{
+			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, ivb, result.MaxDrawCalls,
+				0, 0, buffers.VertexBuffer);
+			++stats.DrawCalls;
+		};
+
 		if (singleSided.GetNumMeshes() > 0)
 		{
 			cmd->SetGraphicsCullMode(CullMode::Back);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, singleSided.Result.IndirectArgsBuffer, singleSided.Result.DrawCountBuffer, ivb, singleSided.Result.MaxDrawCalls,
-				0, 0, buffers.VertexBuffer);
-			++stats.DrawCalls;
+			meshes.ForEachResult(singleSided, pass, draw);
 		}
 
 		if (doubleSided.GetNumMeshes() > 0)
 		{
 			cmd->SetGraphicsCullMode(CullMode::None);
-			cmd->DrawIndexedInstancedIndirectCount(buffers.PositionBuffer, buffers.IndexBuffer, doubleSided.Result.IndirectArgsBuffer, doubleSided.Result.DrawCountBuffer, ivb, doubleSided.Result.MaxDrawCalls,
-				0, 0, buffers.VertexBuffer);
-			++stats.DrawCalls;
+			meshes.ForEachResult(doubleSided, pass, draw);
 		}
 
 		cmd->EndGraphics();
@@ -202,7 +205,7 @@ namespace Eagle
 		}
 	}
 
-	void RenderMeshesTask::RenderOpaque(const Ref<CommandBuffer>& cmd)
+	void RenderMeshesTask::RenderOpaque(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		const auto& culledMeshes = m_Renderer.GetCulledStaticMeshes();
 		const auto& ivb = culledMeshes.InstanceBuffer;
@@ -234,10 +237,10 @@ namespace Eagle
 
 		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
 		auto& stats = m_Renderer.GetStats();
-		DrawCulled(cmd, m_OpaquePipeline, buffers, culledMeshes, MaterialBlendMode::Opaque, stats);
+		DrawCulled(cmd, m_OpaquePipeline, buffers, culledMeshes, MaterialBlendMode::Opaque, stats, nullptr, pass);
 	}
 
-	void RenderMeshesTask::RenderMasked(const Ref<CommandBuffer>& cmd)
+	void RenderMeshesTask::RenderMasked(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		const auto& culledMeshes = m_Renderer.GetCulledStaticMeshes();
 		const auto& ivb = culledMeshes.InstanceBuffer;
@@ -269,6 +272,6 @@ namespace Eagle
 
 		auto& stats = m_Renderer.GetStats();
 		const auto& buffers = m_Renderer.GetStaticMeshesBuffers();
-		DrawCulled(cmd, m_MaskedPipeline, buffers, culledMeshes, MaterialBlendMode::Masked, stats);
+		DrawCulled(cmd, m_MaskedPipeline, buffers, culledMeshes, MaterialBlendMode::Masked, stats, nullptr, pass);
 	}
 }

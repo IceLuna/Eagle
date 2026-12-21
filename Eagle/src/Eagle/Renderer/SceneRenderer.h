@@ -38,6 +38,8 @@ namespace Eagle
 	class Camera;
 
 	class ParticleSystemTask;
+	class RenderMeshesTask;
+	class RenderSkeletalMeshesTask;
 	class RenderLinesTask;
 	class RenderLines2DTask;
 	class RenderTrianglesTask;
@@ -69,7 +71,7 @@ namespace Eagle
 		Ref<Image> ObjectID;
 		Ref<Image> Depth;
 		Ref<Image> Motion;
-		Ref<Image> HZB;
+		Ref<Image> HZBMin;
 
 		void Init(const glm::uvec3& size);
 		void InitOptional(const SceneRendererInternalState& optional, const glm::uvec3& size);
@@ -400,8 +402,8 @@ namespace Eagle
 	private:
 		Ref<SkinCacheTask> m_SkinCacheTask;
 		Ref<GeometryManagerTask> m_GeometryManagerTask;
-		Ref<RendererTask> m_RenderMeshesTask;
-		Ref<RendererTask> m_RenderSkeletalMeshesTask;
+		Ref<RenderMeshesTask> m_RenderMeshesTask;
+		Ref<RenderSkeletalMeshesTask> m_RenderSkeletalMeshesTask;
 		Ref<RendererTask> m_RenderSpritesTask;
 		Ref<RenderDecalsTask> m_RenderDecalsTask;
 		Ref<RenderTextLitTask> m_RenderLitTextTask;
@@ -437,7 +439,7 @@ namespace Eagle
 		Ref<FrustumCullingTask> m_FrustumCullingTask;
 		Ref<LightCullingTask> m_LightCullingTask;
 		Ref<ScreenSpaceShadowsTask> m_ScreenSpaceShadows;
-		Ref<RendererTask> m_HZBTask;
+		Ref<RendererTask> m_HZBMinTask;
 		Ref<OutlineTask> m_OutlineTask;
 		Ref<DepthPrepassTask> m_DepthPrepassTask;
 		

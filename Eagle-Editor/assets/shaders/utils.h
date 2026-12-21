@@ -458,6 +458,41 @@ bool FrustumAABBIntersection(CullingFrustum frustum, mat4 vsTransform, vec3 aabb
     return true;
 }
 
+// Returns true if the AABB is behind every pixel that it covers in the HZB
+bool IsAABBOccluded(sampler2D hzb, uvec2 viewportSize, mat4 mvp, vec3 aabbMin, vec3 aabbMax)
+{
+    vec2 ndcMin = vec2(1e30f);
+    vec2 ndcMax = vec2(-1e30f);
+    float closestDepth = 0.f;
+    for (uint i = 0; i < 8; ++i)
+    {
+        const vec3 corner = vec3((i & 1u) != 0u ? aabbMax.x : aabbMin.x, (i & 2u) != 0u ? aabbMax.y : aabbMin.y, (i & 4u) != 0u ? aabbMax.z : aabbMin.z);
+        const vec4 clip = mvp * vec4(corner, 1.f);
+        if (clip.w <= 0.f)
+            return false;
+
+        const vec3 ndc = clip.xyz / clip.w;
+        ndcMin = min(ndcMin, ndc.xy);
+        ndcMax = max(ndcMax, ndc.xy);
+        closestDepth = max(closestDepth, ndc.z);
+    }
+
+    const ivec2 size = ivec2(viewportSize);
+    const ivec2 pixelMin = min(ivec2(clamp(ndcMin * 0.5f + 0.5f, 0.f, 1.f) * vec2(size)), size - 1);
+    const ivec2 pixelMax = min(ivec2(clamp(ndcMax * 0.5f + 0.5f, 0.f, 1.f) * vec2(size)), size - 1);
+
+    const ivec2 extent = pixelMax - pixelMin + 1;
+    const int hzbLevels = textureQueryLevels(hzb) - 1;
+    const int level = min(max(findMSB(max(extent.x, extent.y) - 1), 0), hzbLevels);
+    const ivec2 levelSize = textureSize(hzb, level);
+    const ivec2 texelMin = min(pixelMin >> (level + 1), levelSize - 1);
+    const ivec2 texelMax = min(pixelMax >> (level + 1), levelSize - 1);
+
+    const float farthestDepth = min(min(texelFetch(hzb, texelMin, level).r, texelFetch(hzb, ivec2(texelMax.x, texelMin.y), level).r),
+                                    min(texelFetch(hzb, ivec2(texelMin.x, texelMax.y), level).r, texelFetch(hzb, texelMax, level).r));
+    return closestDepth < farthestDepth;
+}
+
 ShadowCasterBox MakeShadowCasterBox(mat4 model, vec3 aabbMin, vec3 aabbMax)
 {
     const vec3 localCenter = (aabbMin + aabbMax) * 0.5f;

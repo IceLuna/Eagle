@@ -55,14 +55,28 @@ namespace Eagle
 		uint32_t VerticesOffset = 0;
 	};
 
+	// With occlusion culling, the meshes are culled for the camera in two passes.
+	// The first pass culls the meshes that were visible in the last frame.
+	// The HZB is built from them, and the second pass culls the rest against it
+	enum class CullingPass : uint32_t
+	{
+		First  = 1 << 0,
+		Second = 1 << 1,
+
+		All = First | Second
+	};
+	DECLARE_FLAGS(CullingPass);
+
 	struct FrustumCulledMeshes
 	{
 		struct PerSideData
 		{
 			struct Data
 			{
-				FrustumCullingResult Result; // Culled against the camera frustum
+				FrustumCullingResult Result; // Culled against the camera frustum. With occlusion culling, it's the first pass
+				FrustumCullingResult SecondPassResult; // Occlusion culling only. Draw calls for the second pass
 				FrustumCullingResult ShadowResult; // Shadow casters culled against the views passed to `FrustumCullingTask::CullShadowCasters`
+				Ref<Buffer> VisibilityBuffer; // Occlusion culling only. Whether each item was visible in the last frame
 
 				// These hold input data that's required for the frustum culling pass.
 				// They're prepared by `FrustumCulling` pass once at the start of the frame, no need to modify them.
@@ -97,20 +111,36 @@ namespace Eagle
 		// Note: for point lights, an instance is stored once per cube face it's visible in, and its object ID is replaced with the face index
 		Ref<Buffer> ShadowInstanceBuffer;
 
+		bool bSecondPassCulled = false;
+
 		void Init(bool bSkeletalMeshes)
 		{
 			SingleSided.Init(bSkeletalMeshes);
 			DoubleSided.Init(bSkeletalMeshes);
 		}
+
+		template<typename Func>
+		void ForEachResult(const PerSideData::Data& data, CullingPass pass, Func&& func) const
+		{
+			if (HasFlags(pass, CullingPass::First))
+				func(data.Result);
+			if (HasFlags(pass, CullingPass::Second) && bSecondPassCulled)
+				func(data.SecondPassResult);
+		}
 	};
 
-	// Performs frustum culling of static/skeletal meshes against the main camera's frustum.
+	// Performs frustum & occlusion culling of static/skeletal meshes against the main camera's frustum.
 	// Shadow casters can be culled against lights by calling `CullShadowCasters()`
 	class FrustumCullingTask : public RendererTask
 	{
 	public:
 		FrustumCullingTask(SceneRenderer& renderer);
+
+		// Note: with occlusion culling, it's the first pass
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
+
+		// Occlusion culling only. Culls the meshes that weren't visible in the last frame against the HZB (built from the meshes of the first pass)
+		void CullSecondPass(const Ref<CommandBuffer>& cmd);
 
 		// Culls shadow casting static/skeletal meshes against each of `views`. Results are stored in `ShadowResult` & `ShadowInstanceBuffer` of the culled meshes,
 		// where the index of a view in `views` is its index in the results.
@@ -136,9 +166,14 @@ namespace Eagle
 		Ref<PipelineCompute> m_StaticShadowBuildDrawCalls;
 		Ref<PipelineCompute> m_SkeletalShadowBuildDrawCalls;
 
+		// [0] - the first pass, [1] - the second pass
+		std::array<Ref<PipelineCompute>, 2> m_StaticOcclusionCulling;
+		std::array<Ref<PipelineCompute>, 2> m_SkeletalOcclusionCulling;
+
 		Ref<Buffer> m_ShadowCullingViewsBuffer;
 		Ref<Buffer> m_ShadowCullingViewRegionsBuffer;
 		std::vector<uint32_t> m_ShadowCullingViewFirstRegions; // Index of the first instance region of each view
 		uint64_t m_PreparedFrame = UINT64_MAX;
+		bool m_bOcclusionCulling = false;
 	};
 }

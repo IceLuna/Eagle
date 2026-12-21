@@ -504,6 +504,25 @@ namespace Eagle
 		sceneRenderer->SetOptions(options);
 	}
 
+	bool Script::Eagle_Renderer_IsOcclusionCullingEnabled()
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		const auto& options = sceneRenderer->GetOptions();
+
+		return options.bOcclusionCulling;
+	}
+
+	void Script::Eagle_Renderer_SetOcclusionCullingEnabled(bool bEnabled)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+
+		options.bOcclusionCulling = bEnabled;
+		sceneRenderer->SetOptions(options);
+	}
+
 	AmbientOcclusion Script::Eagle_Renderer_GetAO()
 	{
 		const auto& scene = Scene::GetCurrentScene();

@@ -5,6 +5,7 @@
 #include "Eagle/Renderer/VidWrappers/PipelineGraphics.h"
 
 #include "GeometryManagerTask.h"
+#include "FrustumCullingTask.h"
 
 namespace Eagle
 {
@@ -16,7 +17,8 @@ namespace Eagle
 	public:
 		RenderSkeletalMeshesTask(SceneRenderer& renderer);
 
-		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
+		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override { Render(cmd, CullingPass::All); }
+		void Render(const Ref<CommandBuffer>& cmd, CullingPass pass);
 		void OnResize(glm::uvec2 size) override
 		{
 			m_OpaquePipeline->Resize(size.x, size.y);
@@ -39,7 +41,7 @@ namespace Eagle
 
 		
 		static void DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-			MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData = nullptr);
+			MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData = nullptr, CullingPass pass = CullingPass::All);
 		static void DrawShadowCasters(const Ref<CommandBuffer>& cmd, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
 			MaterialBlendMode blendMode, RenderStats& stats, uint32_t viewIndex, const void* vertexPushData = nullptr, CullMode singleSidedCullMode = CullMode::Front);
 
@@ -47,8 +49,8 @@ namespace Eagle
 
 	private:
 		void InitPipeline();
-		void RenderOpaque(const Ref<CommandBuffer>& cmd);
-		void RenderMasked(const Ref<CommandBuffer>& cmd);
+		void RenderOpaque(const Ref<CommandBuffer>& cmd, CullingPass pass);
+		void RenderMasked(const Ref<CommandBuffer>& cmd, CullingPass pass);
 
 	private:
 		Ref<PipelineGraphics> m_OpaquePipeline;

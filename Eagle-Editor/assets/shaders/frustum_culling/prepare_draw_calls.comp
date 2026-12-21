@@ -58,6 +58,8 @@ layout(push_constant) uniform PushData
 #ifdef EG_SHADOW_CULLING
     uint g_InstancesPerView;
     uint g_ViewOffset;
+#else
+    uint g_InstancesOffset;
 #endif
 };
 
@@ -79,7 +81,7 @@ void main()
     const uint slotsPerInstance = bPointLight ? EG_POINT_LIGHT_FACES : 1u;
 #else
     const uint viewIndex = 0;
-    const uint instancesOffset = 0;
+    const uint instancesOffset = g_InstancesOffset;
     const uint slotsPerInstance = 1u;
 #endif
     const uint drawCallsOffset = viewIndex * g_MaxDrawCalls;

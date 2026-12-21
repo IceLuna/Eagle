@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RendererTask.h"
+#include "FrustumCullingTask.h"
 #include "Eagle/Renderer/VidWrappers/PipelineGraphics.h"
 
 namespace Eagle
@@ -55,7 +56,9 @@ namespace Eagle
 	public:
 		DepthPrepassTask(SceneRenderer& renderer, const DepthPrepassConfig& config);
 
-		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
+		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override { Render(cmd, CullingPass::All); }
+		// Note: only meshes have the second pass. The rest is rendered with the first one
+		void Render(const Ref<CommandBuffer>& cmd, CullingPass pass);
 		void OnResize(glm::uvec2 size) override;
 
 		void SetConfig(const DepthPrepassConfig& config);
@@ -85,8 +88,8 @@ namespace Eagle
 		void InitPass(GeometryIndex geometry, bool bMasked);
 		void BindTextures(Pass& pass);
 
-		void RenderStaticMeshes(const Ref<CommandBuffer>& cmd);
-		void RenderSkeletalMeshes(const Ref<CommandBuffer>& cmd);
+		void RenderStaticMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass);
+		void RenderSkeletalMeshes(const Ref<CommandBuffer>& cmd, CullingPass cullingPass);
 		void RenderSprites(const Ref<CommandBuffer>& cmd);
 		void RenderLitTexts(const Ref<CommandBuffer>& cmd);
 		void RenderUnlitTexts(const Ref<CommandBuffer>& cmd);

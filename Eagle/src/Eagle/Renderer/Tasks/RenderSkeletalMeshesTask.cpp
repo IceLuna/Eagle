@@ -28,10 +28,10 @@ namespace Eagle
 		InitPipeline();
 	}
 
-	void RenderSkeletalMeshesTask::RecordCommandBuffer(const Ref<CommandBuffer>& cmd)
+	void RenderSkeletalMeshesTask::Render(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
-		RenderOpaque(cmd);
-		RenderMasked(cmd);
+		RenderOpaque(cmd, pass);
+		RenderMasked(cmd, pass);
 	}
 
 	void RenderSkeletalMeshesTask::InitPipeline()
@@ -143,7 +143,7 @@ namespace Eagle
 	}
 
 	void RenderSkeletalMeshesTask::DrawCulled(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, const SkeletalMeshGeometryData& buffers, const FrustumCulledMeshes& meshes,
-		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData)
+		MaterialBlendMode blendMode, RenderStats& stats, const void* vertexPushData, CullingPass pass)
 	{
 		const auto& singleSided = meshes.SingleSided.BlendModes[uint32_t(blendMode)];
 		const auto& doubleSided = meshes.DoubleSided.BlendModes[uint32_t(blendMode)];
@@ -155,18 +155,22 @@ namespace Eagle
 		if (vertexPushData)
 			cmd->SetGraphicsRootConstants(vertexPushData, nullptr);
 
+		const auto draw = [&](const FrustumCullingResult& result)
+		{
+			cmd->DrawIndexedInstancedIndirectCount(s_NullBuffer, buffers.IndexBuffer, result.IndirectArgsBuffer, result.DrawCountBuffer, s_NullBuffer, result.MaxDrawCalls);
+			++stats.DrawCalls;
+		};
+
 		if (singleSided.GetNumMeshes() > 0)
 		{
 			cmd->SetGraphicsCullMode(CullMode::Back);
-			cmd->DrawIndexedInstancedIndirectCount(s_NullBuffer, buffers.IndexBuffer, singleSided.Result.IndirectArgsBuffer, singleSided.Result.DrawCountBuffer, s_NullBuffer, singleSided.Result.MaxDrawCalls);
-			++stats.DrawCalls;
+			meshes.ForEachResult(singleSided, pass, draw);
 		}
 
 		if (doubleSided.GetNumMeshes())
 		{
 			cmd->SetGraphicsCullMode(CullMode::None);
-			cmd->DrawIndexedInstancedIndirectCount(s_NullBuffer, buffers.IndexBuffer, doubleSided.Result.IndirectArgsBuffer, doubleSided.Result.DrawCountBuffer, s_NullBuffer, doubleSided.Result.MaxDrawCalls);
-			++stats.DrawCalls;
+			meshes.ForEachResult(doubleSided, pass, draw);
 		}
 
 		cmd->EndGraphics();
@@ -200,7 +204,7 @@ namespace Eagle
 		}
 	}
 
-	void RenderSkeletalMeshesTask::RenderOpaque(const Ref<CommandBuffer>& cmd)
+	void RenderSkeletalMeshesTask::RenderOpaque(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		const auto& culledMeshes = m_Renderer.GetCulledSkeletalMeshes();
 		const auto& ivb = culledMeshes.InstanceBuffer;
@@ -236,10 +240,10 @@ namespace Eagle
 		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
 		auto& stats = m_Renderer.GetStats();
 
-		DrawCulled(cmd, m_OpaquePipeline, buffers, culledMeshes, MaterialBlendMode::Opaque, stats);
+		DrawCulled(cmd, m_OpaquePipeline, buffers, culledMeshes, MaterialBlendMode::Opaque, stats, nullptr, pass);
 	}
 
-	void RenderSkeletalMeshesTask::RenderMasked(const Ref<CommandBuffer>& cmd)
+	void RenderSkeletalMeshesTask::RenderMasked(const Ref<CommandBuffer>& cmd, CullingPass pass)
 	{
 		const auto& culledMeshes = m_Renderer.GetCulledSkeletalMeshes();
 		const auto& ivb = culledMeshes.InstanceBuffer;
@@ -274,6 +278,6 @@ namespace Eagle
 
 		const auto& buffers = m_Renderer.GetSkeletalMeshesBuffers();
 		auto& stats = m_Renderer.GetStats();
-		DrawCulled(cmd, m_MaskedPipeline, buffers, culledMeshes, MaterialBlendMode::Masked, stats);
+		DrawCulled(cmd, m_MaskedPipeline, buffers, culledMeshes, MaterialBlendMode::Masked, stats, nullptr, pass);
 	}
 }

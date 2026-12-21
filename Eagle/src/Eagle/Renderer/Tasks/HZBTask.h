@@ -17,6 +17,7 @@ namespace Eagle
 	private:
         void InitPipeline();
         void InitMips();
+		const Ref<Image>& GetHZB();
 
 	private:
         Ref<PipelineCompute> m_Pipeline;
