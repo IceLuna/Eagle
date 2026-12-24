@@ -142,12 +142,10 @@ vec3 Lighting(in ShaderMaterial material, vec2 uv)
     vec3 shadingNormal = geometryNormal;
     if (material.NormalTextureIndex != EG_INVALID_INDEX)
     {
-        shadingNormal = ReadTexture(material.NormalTextureIndex, uv).rgb;
-        shadingNormal = normalize(shadingNormal * 2.0 - 1.0);
         mat3 tbn = i_TBN;
         if (!gl_FrontFacing)
             tbn[2] = -tbn[2]; // Flip the normal
-        shadingNormal = normalize(tbn * shadingNormal);
+        shadingNormal = ApplyNormalMap(tbn, ReadTexture(material.NormalTextureIndex, uv).rgb, geometryNormal);
     }
 
     const uvec2 tileID = uvec2(gl_FragCoord.xy) / EG_LIGHT_CULLING_TILE_SIZE;
@@ -183,6 +181,22 @@ vec3 Lighting(in ShaderMaterial material, vec2 uv)
 
             const SpotLight spotLight = g_SpotLights[lightIndex];
             Lo += CalculateSpotLightRadiance(spotLight, worldPos, geometryNormal, shadingNormal, albedo, V, F0, metalness, roughness);
+        }
+    }
+
+    // RectLights
+    const uint rectLightsBucketsCount = g_RectLightsCount > 0 ? min(EG_LIGHTS_BUCKET_COUNT, ((g_RectLightsCount - 1) / EG_LIGHT_BUCKET_SIZE) + 1) : 0u;
+    for (uint bucket = 0; bucket < rectLightsBucketsCount; bucket++)
+    {
+        uint bucketBits = g_RectLightsBuckets[bucketStartIndex + bucket];
+        while(bucketBits > 0)
+        {
+            const uint bucketLightIndex = findLSB(bucketBits);
+            const uint lightIndex = EG_LIGHT_BUCKET_SIZE * bucket + bucketLightIndex;
+            bucketBits ^= (1 << bucketLightIndex);
+
+            const RectLight rectLight = g_RectLights[lightIndex];
+            Lo += CalculateRectLightRadiance(rectLight, worldPos, shadingNormal, albedo, V, F0, metalness, roughness);
         }
     }
 

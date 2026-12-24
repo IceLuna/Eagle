@@ -93,6 +93,10 @@ namespace Eagle
 		static const Ref<Texture2D>& GetBlueNoise();
 		static float GetBlueNoisePhase();
 
+		// Look-up tables of rectangular area lights
+		static const Ref<Texture2D>& GetLTC1();
+		static const Ref<Texture2D>& GetLTC2();
+
 		static GPUTimingsContainer GetTimings();
 #ifdef EG_GPU_TIMINGS
 		static void RegisterGPUTiming(const Ref<RHIGPUTiming>& timing, std::string_view name);

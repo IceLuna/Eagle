@@ -118,10 +118,8 @@ void main()
 #ifdef DECAL_NORMALS
 	vec3 geometryNormal;
 	{
-		vec3 shadingNormal = ReadTexture(material.NormalTextureIndex, decalUV).rgb;
-		shadingNormal = normalize(shadingNormal * 2.0 - 1.0);
-
-		shadingNormal = normalize(ComputeTBN(worldPos, decalUV, geometryNormal) * shadingNormal);
+		const mat3 tbn = ComputeTBN(worldPos, decalUV, geometryNormal);
+		const vec3 shadingNormal = ApplyNormalMap(tbn, ReadTexture(material.NormalTextureIndex, decalUV).rgb, geometryNormal);
 
 		// Geometry normals (.xy) are masked out by the pipeline (GBuffer keeps the original values)
 		outGeometryShadingNormals = vec4(0.f, 0.f, EncodeNormal(shadingNormal));

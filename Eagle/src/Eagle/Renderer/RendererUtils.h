@@ -1293,7 +1293,7 @@ namespace Eagle
         // Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster).
         // 0 - the less detailed LODs are always used
         float LODDistanceScale = 1.f;
-        bool bOcclusionCulling = false;
+        bool bOcclusionCulling = true;
 
         SceneRendererInternalState InternalState; // Internal
 

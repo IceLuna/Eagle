@@ -50,7 +50,11 @@
 #define EG_BINDING_SSAO                             17
 #define EG_BINDING_BENT_NORMALS                     18
 #define EG_BINDING_SCREEN_SPACE_SHADOWS             19
-#define EG_BINDING_CSM_SHADOW_MAPS                  20
+#define EG_BINDING_RECT_LIGHTS                      20
+#define EG_BINDING_RECT_LIGHT_TILE_BUCKETS          21
+#define EG_BINDING_LTC1                             22
+#define EG_BINDING_LTC2                             23
+#define EG_BINDING_CSM_SHADOW_MAPS                  24
 #define EG_BINDING_CSMC_SHADOW_MAPS                 EG_BINDING_CSM_SHADOW_MAPS + EG_CASCADES_COUNT
 
 #define EG_SM_DISTRIBUTION_TEXTURE_SIZE 16
@@ -61,6 +65,11 @@
 #define EG_FOG_NOISE_DETAIL_SCALE 2.73f // Frequency of the detail layer relative to the base one
 #define EG_FOG_NOISE_DETAIL_SPEED 1.5f  // Speed of the detail layer relative to the base one, so that the shape of the fog evolves as it moves
 #define EG_FOG_NOISE_DETAIL_WEIGHT 0.4f
+
+// Linearly Transformed Cosines
+#define EG_LTC_LUT_SIZE  64.f
+#define EG_LTC_LUT_SCALE ((EG_LTC_LUT_SIZE - 1.f) / EG_LTC_LUT_SIZE)
+#define EG_LTC_LUT_BIAS  (0.5f / EG_LTC_LUT_SIZE)
 
 #define EG_PI     3.1415926535
 #define EG_INV_PI 0.3183098861

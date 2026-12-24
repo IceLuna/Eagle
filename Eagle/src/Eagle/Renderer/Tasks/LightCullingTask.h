@@ -52,18 +52,22 @@ namespace Eagle
 
 		const auto& GetCulledPointLights() const { return m_CulledPointLights; }
 		const auto& GetCulledSpotLights() const { return m_CulledSpotLights; }
+		const auto& GetCulledRectLights() const { return m_CulledRectLights; }
 
 		const ShadowMapSlots& GetPointLightShadowMapSlots() const { return m_PointLightShadowMapSlots; }
 		const ShadowMapSlots& GetSpotLightShadowMapSlots() const { return m_SpotLightShadowMapSlots; }
 
 		const Ref<Buffer>& GetCulledPointLightsBuffer() const { return m_CulledPointLightsBuffer; }
 		const Ref<Buffer>& GetCulledSpotLightsBuffer() const { return m_CulledSpotLightsBuffer; }
+		const Ref<Buffer>& GetCulledRectLightsBuffer() const { return m_CulledRectLightsBuffer; }
 		const Ref<Buffer>& GetLightsCountersBuffer() const { return m_CountersBuffer; }
 
 		const Ref<Buffer>& GetTiles_Opaque_PL() const { return m_Tiles_Opaque_PL; }
 		const Ref<Buffer>& GetTiles_Opaque_SL() const { return m_Tiles_Opaque_SL; }
 		const Ref<Buffer>& GetTiles_Translucent_PL() const { return m_Tiles_Translucent_PL; }
 		const Ref<Buffer>& GetTiles_Translucent_SL() const { return m_Tiles_Translucent_SL; }
+		const Ref<Buffer>& GetTiles_Opaque_RL() const { return m_Tiles_Opaque_RL; }
+		const Ref<Buffer>& GetTiles_Translucent_RL() const { return m_Tiles_Translucent_RL; }
 
 		uint32_t GetTilesBufferWidth() const { return m_TilesBufferWidth; }
 
@@ -78,15 +82,19 @@ namespace Eagle
 
 		Ref<Buffer> m_CulledPointLightsBuffer;
 		Ref<Buffer> m_CulledSpotLightsBuffer;
-		Ref<Buffer> m_CountersBuffer; // Stores two counters: how many culled point & spot lights we have to process
+		Ref<Buffer> m_CulledRectLightsBuffer;
+		Ref<Buffer> m_CountersBuffer; // Stores three counters: how many culled point, spot & rect lights we have to process
 
 		Ref<Buffer> m_Tiles_Opaque_PL;
 		Ref<Buffer> m_Tiles_Opaque_SL;
 		Ref<Buffer> m_Tiles_Translucent_PL;
 		Ref<Buffer> m_Tiles_Translucent_SL;
+		Ref<Buffer> m_Tiles_Opaque_RL;
+		Ref<Buffer> m_Tiles_Translucent_RL;
 
 		std::vector<LightsManagerTask::PointLight> m_CulledPointLights;
 		std::vector<LightsManagerTask::SpotLight> m_CulledSpotLights;
+		std::vector<LightsManagerTask::RectLight> m_CulledRectLights;
 
 		ShadowMapSlots m_PointLightShadowMapSlots;
 		ShadowMapSlots m_SpotLightShadowMapSlots;

@@ -34,11 +34,24 @@ readonly buffer SpotLightsBucketsBuffer
 	uint g_SpotLightsBuckets[];
 };
 
+layout(set = EG_SCENE_SET, binding = EG_BINDING_RECT_LIGHTS)
+readonly buffer RectLightsBuffer
+{
+	RectLight g_RectLights[];
+};
+
+layout(set = EG_SCENE_SET, binding = EG_BINDING_RECT_LIGHT_TILE_BUCKETS)
+readonly buffer RectLightsBucketsBuffer
+{
+	uint g_RectLightsBuckets[];
+};
+
 layout(set = EG_SCENE_SET, binding = EG_BINDING_LIGHTS_COUNT)
 uniform LightsCounterBuffer
 {
 	uint g_PointLightsCount;
 	uint g_SpotLightsCount;
+	uint g_RectLightsCount;
 };
 
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT)
@@ -52,6 +65,8 @@ layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 2) uniform s
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 3) uniform sampler2D         g_BRDFLUT;
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 4) uniform sampler3D         g_SmDistribution;
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 5) uniform sampler2DShadow   g_DirShadowMaps[EG_CASCADES_COUNT];
+layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC1)                  uniform sampler2D         g_LTC1;
+layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC2)                  uniform sampler2D         g_LTC2;
 layout(set = 3, binding = 0)                                           uniform samplerCubeShadow g_PointShadowMaps[];
 layout(set = 4, binding = 0)                                           uniform sampler2DShadow   g_SpotShadowMaps[];
 

@@ -99,6 +99,7 @@ namespace Eagle
 		static Ref<Texture2D> PointLightIcon;
 		static Ref<Texture2D> DirectionalLightIcon;
 		static Ref<Texture2D> SpotLightIcon;
+		static Ref<Texture2D> RectLightIcon;
 
 	protected:
 		Texture2DSpecifications m_Specs;

@@ -119,6 +119,13 @@ bool SphereInsidePlane(Sphere sphere, Plane plane)
     return dot(plane.N, sphere.c) - plane.d < -sphere.r;
 }
 
+// Check to see if an AABB is fully behind (inside the negative halfspace of) a plane.
+// The AABB's corner that's the furthest along the plane's normal must be behind it
+bool AABBInsidePlane(AABB aabb, Plane plane)
+{
+    return dot(plane.N, aabb.c) - plane.d < -dot(aabb.e, abs(plane.N));
+}
+
 // Check to see if a cone if fully behind (inside the negative halfspace of) a plane.
 // Source: Real-time collision detection, Christer Ericson (2005)
 bool ConeInsidePlane(Cone cone, Plane plane)
@@ -284,6 +291,19 @@ Sphere SphereFromSpotLight(const SpotLight& light, mat4 view)
     return sphere;
 }
 
+#ifndef __cplusplus
+Sphere SphereFromRectLight(RectLight light, mat4 view)
+#else
+Sphere SphereFromRectLight(const RectLight& light, mat4 view)
+#endif
+{
+    Sphere sphere;
+    sphere.c = vec3(view * vec4(light.Position, 1));
+    sphere.r = light.BoundingRadius;
+
+    return sphere;
+}
+
 // Constructs the depth mask for the sphere that represents the area (depth range) it affects
 uint GetSphereDepthMask(Sphere sphere, float minDepthVS, float rcpDepthRange)
 {
@@ -335,6 +355,25 @@ bool SpotIntersectsAABB(SpotLight light, AABB aabb, mat4 view)
     bool frontCull = v1Len > sphereRadius + light.Distance;
     bool backCull = v1Len < -sphereRadius;
     return !(angleCull || frontCull || backCull);
+}
+
+#ifndef __cplusplus
+bool RectLightIntersectsAABB(RectLight light, Sphere sphere, AABB aabb, mat4 view)
+#else
+bool RectLightIntersectsAABB(const RectLight& light, Sphere sphere, AABB aabb, mat4 view)
+#endif
+{
+    if (!SphereIntersectsAABB(sphere, aabb))
+        return false;
+
+    if (light.bTwoSided != 0u)
+        return true;
+
+    // A one-sided light only lights what's in front of its plane
+    Plane plane;
+    plane.N = normalize(mat3(view) * cross(light.HalfHeight, light.HalfWidth));
+    plane.d = dot(plane.N, sphere.c);
+    return !AABBInsidePlane(aabb, plane);
 }
 
 #endif // EG_LIGHT_CULLING_UTILS

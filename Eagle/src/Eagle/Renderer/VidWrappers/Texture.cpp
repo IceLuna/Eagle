@@ -18,6 +18,7 @@ namespace Eagle
 	Ref<Texture2D> Texture2D::PointLightIcon;
 	Ref<Texture2D> Texture2D::DirectionalLightIcon;
 	Ref<Texture2D> Texture2D::SpotLightIcon;
+	Ref<Texture2D> Texture2D::RectLightIcon;
 
 	Texture::~Texture()
 	{

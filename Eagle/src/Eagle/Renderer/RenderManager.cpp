@@ -14,6 +14,7 @@
 #include "VidWrappers/Texture.h"
 
 #include "Eagle/Utils/BlueNoise.h"
+#include "Eagle/Utils/LTC.h"
 #include "Eagle/Utils/Timer.h"
 
 #include "Platform/Vulkan/VulkanSwapchain.h"
@@ -81,6 +82,8 @@ namespace Eagle
 		Ref<Texture2D> HilbertCurve;
 		Ref<Texture2D> WhiteNoise;
 		Ref<Texture2D> BlueNoise;
+		Ref<Texture2D> LTC1;
+		Ref<Texture2D> LTC2;
 		glm::vec2 HaltonSequence[s_JitterSize];
 
 		uint32_t CurrentRenderingFrameIndex = 0;
@@ -385,6 +388,15 @@ namespace Eagle
 		s_RendererData->BlueNoise = Texture2D::Create("Engine/Noise/Blue Noise", ImageFormat::R8G8B8A8_UNorm, glm::uvec2(size), bluenoise, specs);
 	}
 
+	static void InitLTC()
+	{
+		Texture2DSpecifications specs{};
+		specs.FilterMode = FilterMode::Bilinear;
+		specs.AddressMode = AddressMode::Clamp;
+		s_RendererData->LTC1 = Texture2D::Create("Engine/LTC/LTC1", ImageFormat::R16G16B16A16_Float, glm::uvec2(Utils::LTCSize), Utils::LTC1, specs);
+		s_RendererData->LTC2 = Texture2D::Create("Engine/LTC/LTC2", ImageFormat::R16G16B16A16_Float, glm::uvec2(Utils::LTCSize), Utils::LTC2, specs);
+	}
+
 	void RenderManager::Init()
 	{
 		bImmediateDeletionMode = false;
@@ -443,6 +455,7 @@ namespace Eagle
 			Texture2D::PointLightIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/pointlight.png");
 			Texture2D::DirectionalLightIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/directionallight.png");
 			Texture2D::SpotLightIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/spotlight.png");
+			Texture2D::RectLightIcon = Texture2D::Create(Application::GetCorePath() / "assets/textures/Editor/rectlight.png");
 		}
 
 		BufferSpecifications dummyBufferSpecs;
@@ -511,6 +524,7 @@ namespace Eagle
 		InitHilbertCurve();
 		InitBlueNoise();
 		InitWhiteNoise();
+		InitLTC();
 
 		s_RendererData->DummyIBL = TextureCube::Create(Texture2D::BlackTexture, 1, 1, false, "Engine/Dummy IBL");
 
@@ -651,6 +665,16 @@ namespace Eagle
 		return s_RendererData->WhiteNoise;
 	}
 
+	const Ref<Texture2D>& RenderManager::GetLTC1()
+	{
+		return s_RendererData->LTC1;
+	}
+
+	const Ref<Texture2D>& RenderManager::GetLTC2()
+	{
+		return s_RendererData->LTC2;
+	}
+
 	float RenderManager::GetBlueNoisePhase()
 	{
 		return (s_RendererData->FrameNumber & 0xFF) * 1.6180339887f;
@@ -679,6 +703,7 @@ namespace Eagle
 		Texture2D::PointLightIcon.reset();
 		Texture2D::DirectionalLightIcon.reset();
 		Texture2D::SpotLightIcon.reset();
+		Texture2D::RectLightIcon.reset();
 		Buffer::Dummy.reset();
 
 		Sampler::PointSampler.reset();

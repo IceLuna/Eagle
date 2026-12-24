@@ -44,6 +44,11 @@ namespace Eagle
 		spotLightsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
 		spotLightsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
 
+		BufferSpecifications rectLightsBufferSpecs;
+		rectLightsBufferSpecs.Size = s_BaseRectLightsBufferSize;
+		rectLightsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
+		rectLightsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
+
 		BufferSpecifications directionalLightBufferSpecs;
 		directionalLightBufferSpecs.Size = sizeof(DirectionalLight);
 		directionalLightBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
@@ -56,6 +61,7 @@ namespace Eagle
 
 		m_PointLightsBuffer = Buffer::Create(pointLightsBufferSpecs, "Lights/Point Lights");
 		m_SpotLightsBuffer = Buffer::Create(spotLightsBufferSpecs, "Lights/Spot Lights");
+		m_RectLightsBuffer = Buffer::Create(rectLightsBufferSpecs, "Lights/Rect Lights");
 		m_DirectionalLightBuffer = Buffer::Create(directionalLightBufferSpecs, "Lights/Directional Light");
 		m_MatricesBuffer = Buffer::Create(matricesBufferSpecs, "Lights/Matrices");
 	}
@@ -154,6 +160,48 @@ namespace Eagle
 			thisRef->m_SpotLightViews = std::move(lightViews);
 			thisRef->bHasVolumetricSpotLights = bHasVolumetric;
 			thisRef->bSpotLightsDirty = true;
+		});
+	}
+
+	void LightsManagerTask::SetRectLights(const std::vector<const RectLightComponent*>& rectLights)
+	{
+		std::vector<RectLight> tempData;
+		tempData.reserve(rectLights.size());
+
+		bool bHasVolumetric = false;
+		for (auto& rectLight : rectLights)
+		{
+			const glm::vec2 halfSize = rectLight->GetWorldSize() * 0.5f;
+			const float range = rectLight->GetRange();
+			if (halfSize.x <= 0.f || halfSize.y <= 0.f || range <= 0.f)
+				continue;
+
+			const float area = glm::max(4.f * halfSize.x * halfSize.y, 1e-6f);
+			const bool bVolumetric = rectLight->IsVolumetricLight();
+			bHasVolumetric |= bVolumetric;
+
+			auto& light = tempData.emplace_back();
+			light.Position = rectLight->GetWorldTransform().Location;
+			light.HalfWidth = rectLight->GetRightVector() * halfSize.x;
+			light.HalfHeight = rectLight->GetUpVector() * halfSize.y;
+			light.Range = range;
+			light.BoundingRadius = range + glm::length(halfSize);
+			light.VolumetricFogIntensity = glm::max(rectLight->GetVolumetricFogIntensity(), 0.0f);
+			light.bTwoSided = uint32_t(rectLight->IsTwoSided());
+			light.SetIsVolumetric(bVolumetric);
+
+			// The radiance is intensity / area, so that a light doesn't emit more as it gets larger
+			light.LightColor = rectLight->GetLightColor() * (rectLight->GetIntensity() / area);
+
+			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
+		}
+
+		RenderManager::Submit([task = shared_from_this(), rectLights = std::move(tempData), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		{
+			auto thisRef = Cast<LightsManagerTask>(task);
+			thisRef->m_RectLights = std::move(rectLights);
+			thisRef->bHasVolumetricRectLights = bHasVolumetric;
+			thisRef->bRectLightsDirty = true;
 		});
 	}
 
@@ -347,6 +395,19 @@ namespace Eagle
 				cmd->Write(m_SpotLightsBuffer, m_SpotLights.data(), spotLightsDataSize, 0, m_SpotLightsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
 			}
 			bSpotLightsDirty = false;
+		}
+
+		if (bRectLightsDirty)
+		{
+			const size_t rectLightsDataSize = m_RectLights.size() * sizeof(RectLight);
+			if (rectLightsDataSize > m_RectLightsBuffer->GetSize())
+				m_RectLightsBuffer->Resize((rectLightsDataSize * 3) / 2);
+
+			if (rectLightsDataSize)
+			{
+				cmd->Write(m_RectLightsBuffer, m_RectLights.data(), rectLightsDataSize, 0, m_RectLightsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+			}
+			bRectLightsDirty = false;
 		}
 
 		if (bHasDirectionalLight)

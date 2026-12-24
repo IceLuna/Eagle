@@ -159,6 +159,106 @@ vec3 EvaluatePBR(vec3 albedo, vec3 incoming, vec3 V, vec3 N, vec3 F0, float meta
 	return (kD * diffuseBRDF + specularBRDF) * radiance * NdotL;
 }
 
+// https://github.com/selfshadow/ltc_code/blob/master/webgl/shaders/ltc/ltc_quad.fs
+vec3 LTC_IntegrateEdgeVec(vec3 v1, vec3 v2)
+{
+	const float x = dot(v1, v2);
+	const float y = abs(x);
+
+	// Fitted approximation of `theta / sin(theta) / (2 * PI)`, where `theta = acos(y)`
+	const float a = 0.8543985f + (0.4965155f + 0.0145206f * y) * y;
+	const float b = 3.4175940f + (4.1616724f + y) * y;
+	const float v = a / b;
+
+	const float theta_sintheta = (x > 0.f) ? v : 0.5f * inversesqrt(max(1.f - x * x, 1e-7f)) - v;
+
+	return cross(v1, v2) * theta_sintheta;
+}
+
+// Integrates the cosine distribution transformed by `Minv` over the rectangle
+// https://github.com/selfshadow/ltc_code/blob/master/webgl/shaders/ltc/ltc_quad.fs
+// @outDirection. The average direction of the incoming light (in the space transformed by `Minv`)
+float LTC_Evaluate(mat3 Minv, vec3 L[4], bool bBehind, sampler2D ltc2, out vec3 outDirection)
+{
+	const vec3 L0 = normalize(Minv * L[0]);
+	const vec3 L1 = normalize(Minv * L[1]);
+	const vec3 L2 = normalize(Minv * L[2]);
+	const vec3 L3 = normalize(Minv * L[3]);
+
+	const vec3 vsum = LTC_IntegrateEdgeVec(L0, L1) + LTC_IntegrateEdgeVec(L1, L2) + LTC_IntegrateEdgeVec(L2, L3) + LTC_IntegrateEdgeVec(L3, L0);
+	const float len = length(vsum);
+	float z = vsum.z / max(len, EG_FLT_SMALL);
+	if (bBehind)
+		z = -z;
+
+	outDirection = (bBehind ? -vsum : vsum) / max(len, EG_FLT_SMALL);
+
+	const vec2 uv = vec2(z * 0.5f + 0.5f, len) * EG_LTC_LUT_SCALE + EG_LTC_LUT_BIAS;
+	return len * texture(ltc2, uv).w;
+}
+
+float LTC_Evaluate(mat3 Minv, vec3 L[4], bool bBehind, sampler2D ltc2)
+{
+	vec3 unused;
+	return LTC_Evaluate(Minv, L, bBehind, ltc2, unused);
+}
+
+vec3 EvaluateRectLightPBR(vec3 albedo, vec3 worldPos, vec3 V, vec3 N, vec3 F0, float metallness, float roughness, vec3 radiance,
+	vec3 center, vec3 halfWidth, vec3 halfHeight, bool bTwoSided, sampler2D ltc1, sampler2D ltc2)
+{
+	const bool bBehind = dot(worldPos - center, cross(halfHeight, halfWidth)) < 0.f;
+	if (bBehind && !bTwoSided)
+		return vec3(0.f);
+
+	vec3 T1 = V - N * dot(V, N);
+	const float T1Length2 = dot(T1, T1);
+	if (T1Length2 > EG_FLT_SMALL)
+	{
+		T1 *= inversesqrt(T1Length2);
+	}
+	else
+	{
+		const vec3 up = abs(N.z) < 0.999f ? vec3(0.f, 0.f, 1.f) : vec3(1.f, 0.f, 0.f);
+		T1 = normalize(cross(up, N));
+	}
+	const vec3 T2 = cross(N, T1);
+	const mat3 toShadingBasis = transpose(mat3(T1, T2, N));
+
+	const vec3 toCenter = center - worldPos;
+	vec3 L[4];
+	L[0] = toShadingBasis * (toCenter - halfWidth - halfHeight);
+	L[1] = toShadingBasis * (toCenter + halfWidth - halfHeight);
+	L[2] = toShadingBasis * (toCenter + halfWidth + halfHeight);
+	L[3] = toShadingBasis * (toCenter - halfWidth + halfHeight);
+
+	const float NdotV = clamp(dot(N, V), 0.f, 1.f);
+	const vec2 uv = vec2(roughness, sqrt(1.f - NdotV)) * EG_LTC_LUT_SCALE + EG_LTC_LUT_BIAS;
+	const vec4 t1 = texture(ltc1, uv);
+	const vec4 t2 = texture(ltc2, uv);
+	const mat3 Minv = mat3(
+		vec3(t1.x, 0.f, t1.y),
+		vec3(0.f,  1.f, 0.f),
+		vec3(t1.z, 0.f, t1.w)
+	);
+
+	// GGX norm & Fresnel are applied separately (Schlick)
+	const vec3 specularAlbedo = F0 * t2.x + (1.f - F0) * t2.y;
+	const vec3 specular = LTC_Evaluate(Minv, L, bBehind, ltc2) * specularAlbedo;
+
+	// Diffuse
+	vec3 lightDir;
+	const float formFactor = LTC_Evaluate(mat3(1.f), L, bBehind, ltc2, lightDir);
+	const vec3 viewDir = toShadingBasis * V;
+	const vec3 H = lightDir + viewDir;
+	const float VdotH = clamp(dot(viewDir, H) * inversesqrt(max(dot(H, H), EG_FLT_SMALL)), 0.f, 1.f);
+	const float NdotL = clamp(lightDir.z, 0.f, 1.f);
+	const vec3 diffuse = formFactor * EG_PI * BRDF_Diffuse(albedo, roughness, VdotH, NdotL, NdotV);
+
+	const vec3 kD = (1.f - specularAlbedo) * (1.f - metallness);
+
+	return (kD * diffuse + specular) * radiance;
+}
+
 vec3 EvaluateIBLSpecular(vec3 radiance, vec3 F, vec3 F0, vec2 brdf)
 {
 	const float E_o = brdf.x + brdf.y;

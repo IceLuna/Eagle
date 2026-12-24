@@ -28,6 +28,7 @@ namespace Eagle
 
 	class PointLightComponent;
 	class SpotLightComponent;
+	class RectLightComponent;
 	class DirectionalLightComponent;
 
 	class Texture2D;
@@ -117,6 +118,7 @@ namespace Eagle
 		void SetSprites(const std::vector<const SpriteComponent*>& sprites) { m_GeometryManagerTask->SetSprites(sprites); }
 		void SetPointLights(const std::vector<const PointLightComponent*>& pointLights) { m_LightsManagerTask->SetPointLights(pointLights); }
 		void SetSpotLights(const std::vector<const SpotLightComponent*>& spotLights) { m_LightsManagerTask->SetSpotLights(spotLights); }
+		void SetRectLights(const std::vector<const RectLightComponent*>& rectLights) { m_LightsManagerTask->SetRectLights(rectLights); }
 		void SetTexts(const std::vector<const TextComponent*>& texts) { m_GeometryManagerTask->SetTexts(texts); }
 		void SetTexts2D(const std::vector<const Text2DComponent*>& texts);
 		void SetImages2D(const std::vector<const Image2DComponent*>& images);
@@ -226,6 +228,7 @@ namespace Eagle
 
 		const auto& GetPointLights() const { return m_LightsManagerTask->GetPointLights(); }
 		const auto& GetSpotLights() const { return m_LightsManagerTask->GetSpotLights(); }
+		const auto& GetRectLights() const { return m_LightsManagerTask->GetRectLights(); }
 		const auto& GetPointLightIDs() const { return m_LightsManagerTask->GetPointLightIDs(); }
 		const auto& GetSpotLightIDs() const { return m_LightsManagerTask->GetSpotLightIDs(); }
 		const auto& GetCulledPointLights() const { return m_LightCullingTask->GetCulledPointLights(); }
@@ -238,6 +241,7 @@ namespace Eagle
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_LightsManagerTask->GetPointLightsBuffer(); }
 		const Ref<Buffer>& GetSpotLightsBuffer() const { return m_LightsManagerTask->GetSpotLightsBuffer(); }
+		const Ref<Buffer>& GetRectLightsBuffer() const { return m_LightsManagerTask->GetRectLightsBuffer(); }
 		const Ref<Buffer>& GetDirectionalLightBuffer() const { return m_LightsManagerTask->GetDirectionalLightBuffer(); }
 		const Ref<Buffer>& GetLightMatricesBuffer() const { return m_LightsManagerTask->GetLightMatricesBuffer(); }
 

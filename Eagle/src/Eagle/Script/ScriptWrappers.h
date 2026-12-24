@@ -150,6 +150,16 @@ namespace Eagle::Script
 	void Eagle_SpotLightComponent_SetOuterCutoffAngle(GUID entityID, float inOuterCutoffAngle);
 	void Eagle_SpotLightComponent_SetDistance(GUID entityID, float inDistance);
 
+	// RectLight Component
+	float Eagle_RectLightComponent_GetWidth(GUID entityID);
+	void Eagle_RectLightComponent_SetWidth(GUID entityID, float value);
+	float Eagle_RectLightComponent_GetHeight(GUID entityID);
+	void Eagle_RectLightComponent_SetHeight(GUID entityID, float value);
+	float Eagle_RectLightComponent_GetRange(GUID entityID);
+	void Eagle_RectLightComponent_SetRange(GUID entityID, float value);
+	bool Eagle_RectLightComponent_GetTwoSided(GUID entityID);
+	void Eagle_RectLightComponent_SetTwoSided(GUID entityID, bool value);
+
 	// DirectionalLightComponent
 	void Eagle_DirectionalLightComponent_GetAmbient(GUID entityID, glm::vec3* outAmbient);
 	void Eagle_DirectionalLightComponent_SetAmbient(GUID entityID, glm::vec3* inAmbient);

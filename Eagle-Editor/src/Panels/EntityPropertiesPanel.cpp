@@ -175,6 +175,7 @@ namespace Eagle
 		case SelectedComponent::PointLightComponent: return &m_Entity.GetComponent<PointLightComponent>();
 		case SelectedComponent::DirectionalLightComponent: return &m_Entity.GetComponent<DirectionalLightComponent>();
 		case SelectedComponent::SpotLightComponent: return &m_Entity.GetComponent<SpotLightComponent>();
+		case SelectedComponent::RectLightComponent: return &m_Entity.GetComponent<RectLightComponent>();
 		case SelectedComponent::CharacterControllerComponent: return &m_Entity.GetComponent<CharacterControllerComponent>();
 		case SelectedComponent::BoxColliderComponent: return &m_Entity.GetComponent<BoxColliderComponent>();
 		case SelectedComponent::SphereColliderComponent: return &m_Entity.GetComponent<SphereColliderComponent>();
@@ -209,6 +210,7 @@ namespace Eagle
 			case SelectedComponent::PointLightComponent: return m_Entity.HasComponent<PointLightComponent>();
 			case SelectedComponent::DirectionalLightComponent: return m_Entity.HasComponent<DirectionalLightComponent>();
 			case SelectedComponent::SpotLightComponent: return m_Entity.HasComponent<SpotLightComponent>();
+			case SelectedComponent::RectLightComponent: return m_Entity.HasComponent<RectLightComponent>();
 			case SelectedComponent::ScriptComponent: return m_Entity.HasComponent<ScriptComponent>();
 			case SelectedComponent::CharacterControllerComponent: return m_Entity.HasComponent<CharacterControllerComponent>();
 			case SelectedComponent::RigidBodyComponent: return m_Entity.HasComponent<RigidBodyComponent>();
@@ -306,6 +308,7 @@ namespace Eagle
 			EG_ADD_COMPONENT_MENU_ITEM(PointLightComponent, "Point Light");
 			EG_ADD_COMPONENT_MENU_ITEM(DirectionalLightComponent, "Directional Light");
 			EG_ADD_COMPONENT_MENU_ITEM(SpotLightComponent, "Spot Light");
+			EG_ADD_COMPONENT_MENU_ITEM(RectLightComponent, "Rect Light");
 
 #undef EG_ADD_COMPONENT_MENU_ITEM
 
@@ -355,6 +358,7 @@ namespace Eagle
 				EG_DRAW_COMPONENT_LINE("Point Light", PointLightComponent, SelectedComponent::PointLightComponent);
 				EG_DRAW_COMPONENT_LINE("Directional Light", DirectionalLightComponent, SelectedComponent::DirectionalLightComponent);
 				EG_DRAW_COMPONENT_LINE("Spot Light", SpotLightComponent, SelectedComponent::SpotLightComponent);
+				EG_DRAW_COMPONENT_LINE("Rect Light", RectLightComponent, SelectedComponent::RectLightComponent);
 				EG_DRAW_COMPONENT_LINE("Particle System", ParticleSystemComponent, SelectedComponent::ParticleSystemComponent);
 				EG_DRAW_COMPONENT_LINE("Decal", DecalComponent, SelectedComponent::DecalComponent);
 				EG_DRAW_COMPONENT_LINE("Navigation Mesh", NavigationMeshComponent, SelectedComponent::NavigationMeshComponent);
@@ -1470,6 +1474,94 @@ namespace Eagle
 					if (UI::PropertyDrag("Volumetric Fog Intensity", fogIntensity, 0.1f, 0.f, 0.f, "Requires `Is Volumetric` to be enabled"))
 					{
 						spotLight.SetVolumetricFogIntensity(fogIntensity);
+						bEntityChanged = true;
+					}
+
+					if (!bVolumetricsEnabled)
+						UI::PopItemDisabled();
+
+					UI::EndPropertyGrid();
+				});
+				break;
+			}
+
+			case SelectedComponent::RectLightComponent:
+			{
+				DrawComponentTransformNode(entity, entity.GetComponent<RectLightComponent>());
+				DrawComponent<RectLightComponent>("Rect Light", entity, [&entity, this](RectLightComponent& rectLight)
+				{
+					glm::vec3 lightColor = rectLight.GetLightColor();
+					float intensity = rectLight.GetIntensity();
+					float fogIntensity = rectLight.GetVolumetricFogIntensity();
+					float width = rectLight.GetWidth();
+					float height = rectLight.GetHeight();
+					float range = rectLight.GetRange();
+					bool bTwoSided = rectLight.IsTwoSided();
+					bool bVisualize = rectLight.VisualizeEnabled();
+					bool bAffectsWorld = rectLight.DoesAffectWorld();
+					bool bVolumetric = rectLight.IsVolumetricLight();
+
+					UI::BeginPropertyGrid("RectLightComponent");
+					if (UI::PropertyColor("Light Color", lightColor))
+					{
+						rectLight.SetLightColor(lightColor);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Intensity", intensity, 0.1f))
+					{
+						rectLight.SetIntensity(intensity);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Width", width, 0.05f))
+					{
+						rectLight.SetWidth(width);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Height", height, 0.05f))
+					{
+						rectLight.SetHeight(height);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Attenuation Range", range, 0.1f, 0.f, 0.f, s_AttenuationRadiusHelpMsg))
+					{
+						rectLight.SetRange(range);
+						bEntityChanged = true;
+					}
+
+					if (UI::Property("Two Sided", bTwoSided, "If enabled, the light is emitted to both sides of the rectangle. Otherwise, along the forward vector only"))
+					{
+						rectLight.SetTwoSided(bTwoSided);
+						bEntityChanged = true;
+					}
+
+					if (UI::Property("Affects world", bAffectsWorld))
+					{
+						rectLight.SetAffectsWorld(bAffectsWorld);
+						bEntityChanged = true;
+					}
+
+					if (UI::Property("Visualize", bVisualize))
+					{
+						rectLight.SetVisualizeEnabled(bVisualize);
+						bEntityChanged = true;
+					}
+
+					if (!bVolumetricsEnabled)
+						UI::PushItemDisabled();
+
+					if (UI::Property("Is Volumetric", bVolumetric, s_IsVolumetricLightHelpMsg))
+					{
+						rectLight.SetIsVolumetricLight(bVolumetric);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Volumetric Fog Intensity", fogIntensity, 0.1f, 0.f, 0.f, "Requires `Is Volumetric` to be enabled"))
+					{
+						rectLight.SetVolumetricFogIntensity(fogIntensity);
 						bEntityChanged = true;
 					}
 

@@ -45,6 +45,7 @@ uniform LightsCounterBuffer
 {
 	uint g_PointLightsCount;
 	uint g_SpotLightsCount;
+	uint g_RectLightsCount;
 };
 
 layout(set = 1, binding = 5)
@@ -68,6 +69,18 @@ layout(set = 1, binding = 7)
 readonly buffer LightMatricesBuffer
 {
 	mat4 g_LightMatrices[];
+};
+
+layout(set = 1, binding = 8)
+readonly buffer RectLightsBuffer
+{
+    RectLight g_RectLights[];
+};
+
+layout(set = 1, binding = 9)
+readonly buffer RectLightsBucketsBuffer
+{
+	uint g_RectLightsBuckets[];
 };
 
 layout(set = 2, binding = 0) uniform sampler2DShadow   g_DirShadowMaps[EG_CASCADES_COUNT];
@@ -208,6 +221,26 @@ void main()
                 g_SpotShadowMapsColored[nonuniformEXT(shadowMapIndex)], g_SpotShadowMapsColoredDepth[nonuniformEXT(shadowMapIndex)],
 #endif
                 worldPos, g_CameraPos, s_VolumetricSamples, g_VolumetricMaxDistance, rayOffset, bCastsShadows);
+        }
+    }
+
+    // RectLights
+    const uint rectLightsBucketsCount = g_RectLightsCount > 0 ? min(EG_LIGHTS_BUCKET_COUNT, ((g_RectLightsCount - 1) / EG_LIGHT_BUCKET_SIZE) + 1) : 0u;
+    for (uint bucket = 0; bucket < rectLightsBucketsCount; bucket++)
+    {
+        uint bucketBits = g_RectLightsBuckets[bucketStartIndex + bucket];
+        while(bucketBits > 0)
+        {
+            const uint bucketLightIndex = findLSB(bucketBits);
+            const uint lightIndex = EG_LIGHT_BUCKET_SIZE * bucket + bucketLightIndex;
+            bucketBits ^= (1 << bucketLightIndex);
+
+            const RectLight rectLight = g_RectLights[lightIndex];
+	        const bool bVolumetricLight = rectLight.VolumetricFogIntensity < 0;
+	        if (!bVolumetricLight)
+		        continue;
+
+            Lo += RectLight_Volumetric(rectLight, worldPos, g_CameraPos, s_VolumetricSamples, g_VolumetricMaxDistance, rayOffset);
         }
     }
 

@@ -781,6 +781,82 @@ namespace Eagle
 			}
 		}
 
+		// Debug rect lights. The rectangle, the emission direction & the lit volume
+		{
+			for (auto& lightEntityID : m_RectLightsDebug)
+			{
+				Entity entity((entt::entity)lightEntityID, this);
+				if (!entity.HasComponent<RectLightComponent>())
+					continue;
+
+				const auto& light = entity.GetComponent<RectLightComponent>();
+				const glm::vec3& center = light.GetWorldTransform().Location;
+				const glm::vec2 halfSize = light.GetWorldSize() * 0.5f;
+				const glm::vec3 halfWidth = light.GetRightVector() * halfSize.x;
+				const glm::vec3 halfHeight = light.GetUpVector() * halfSize.y;
+				const glm::vec3 color = glm::vec3(0.75f, 0.75f, 0.f);
+
+				const glm::vec3 p0 = center - halfWidth - halfHeight;
+				const glm::vec3 p1 = center + halfWidth - halfHeight;
+				const glm::vec3 p2 = center + halfWidth + halfHeight;
+				const glm::vec3 p3 = center - halfWidth + halfHeight;
+				Utils::AddLine(m_DebugLinesToDraw, p0, p1, color);
+				Utils::AddLine(m_DebugLinesToDraw, p1, p2, color);
+				Utils::AddLine(m_DebugLinesToDraw, p2, p3, color);
+				Utils::AddLine(m_DebugLinesToDraw, p3, p0, color);
+
+				const glm::vec3 range = light.GetForwardVector() * light.GetRange();
+				Utils::AddLine(m_DebugLinesToDraw, center, center + range, color);
+				if (light.IsTwoSided())
+					Utils::AddLine(m_DebugLinesToDraw, center, center - range, color);
+
+				// The lit volume. The points within the range of the rectangle (in front of it, if it's one-sided), i.e. the rectangle grown by the range.
+				// It's outlined in the rectangle's plane, and on each lit side: a face parallel to the rectangle, joined to the plane by quarter circles at the corners
+				if (light.GetRange() <= 0.f)
+					continue;
+
+				const glm::vec3 volumeColor = glm::vec3(0.f, 1.f, 0.f);
+				const glm::vec3 corners[4] = { p0, p1, p2, p3 };
+				const glm::vec3 right = light.GetRightVector() * light.GetRange();
+				const glm::vec3 up = light.GetUpVector() * light.GetRange();
+				// Each corner's outward directions along the width & the height
+				const glm::vec3 cornerRight[4] = { -right, right, right, -right };
+				const glm::vec3 cornerUp[4] = { -up, -up, up, up };
+
+				// From `c + a` to `c + b`. `a` & `b` are orthogonal and of the same length
+				auto drawQuarterCircle = [this, &volumeColor](const glm::vec3& c, const glm::vec3& a, const glm::vec3& b)
+				{
+					constexpr uint32_t segments = 8u;
+					for (uint32_t i = 0; i < segments; ++i)
+					{
+						const float a0 = Utils::s_PI * 0.5f * float(i) / segments;
+						const float a1 = Utils::s_PI * 0.5f * float(i + 1) / segments;
+						Utils::AddLine(m_DebugLinesToDraw, c + a * glm::cos(a0) + b * glm::sin(a0), c + a * glm::cos(a1) + b * glm::sin(a1), volumeColor);
+					}
+				};
+
+				for (uint32_t i = 0; i < 4u; ++i)
+				{
+					const uint32_t next = (i + 1u) % 4u;
+					const glm::vec3 edgeOutward = (i % 2u == 0u) ? cornerUp[i] : cornerRight[i]; // The edges are: bottom, right, top, left
+					Utils::AddLine(m_DebugLinesToDraw, corners[i] + edgeOutward, corners[next] + edgeOutward, volumeColor);
+					drawQuarterCircle(corners[i], cornerRight[i], cornerUp[i]);
+				}
+
+				const uint32_t sidesCount = light.IsTwoSided() ? 2u : 1u;
+				for (uint32_t side = 0; side < sidesCount; ++side)
+				{
+					const glm::vec3 offset = (side == 0u) ? range : -range;
+					for (uint32_t i = 0; i < 4u; ++i)
+					{
+						Utils::AddLine(m_DebugLinesToDraw, corners[i] + offset, corners[(i + 1u) % 4u] + offset, volumeColor);
+						drawQuarterCircle(corners[i], offset, cornerRight[i]);
+						drawQuarterCircle(corners[i], offset, cornerUp[i]);
+					}
+				}
+			}
+		}
+
 		// Debug reverb boxes distance
 		{
 			for (auto& reverbEntityID : m_ReverbDebugBoxes)

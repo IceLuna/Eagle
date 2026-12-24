@@ -2,6 +2,7 @@
 #define EG_LIGHT_UTILS
 
 #include "common_structures.h"
+#include "utils.h"
 #include "shadow_maps/shadows_utils.h"
 
 vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,
@@ -98,6 +99,18 @@ vec3 CalculateSpotLightRadiance(SpotLight spotLight, vec3 worldPos, vec3 geometr
 #else
     return spotLightLo * visibility;
 #endif
+}
+
+vec3 CalculateRectLightRadiance(RectLight rectLight, vec3 worldPos, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,
+    float metalness, float roughness)
+{
+    vec3 closestPoint;
+    const float attenuation = RectLight_GetRangeAttenuation(rectLight, worldPos, closestPoint);
+    if (IS_ZERO(attenuation))
+        return vec3(0);
+
+    return EvaluateRectLightPBR(albedo, worldPos, V, shadingNormal, F0, metalness, roughness, rectLight.LightColor * attenuation,
+        rectLight.Position, rectLight.HalfWidth, rectLight.HalfHeight, rectLight.bTwoSided != 0, g_LTC1, g_LTC2);
 }
 
 vec3 CalculateDirectionalLightRadiance(DirectionalLight light, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,

@@ -68,9 +68,12 @@ namespace Eagle
 		specs.Size = reserveCount * sizeof(LightsManagerTask::SpotLight);
 		m_CulledSpotLightsBuffer = Buffer::Create(specs, "Culling/Lights/Spot Lights");
 
+		specs.Size = reserveCount * sizeof(LightsManagerTask::RectLight);
+		m_CulledRectLightsBuffer = Buffer::Create(specs, "Culling/Lights/Rect Lights");
+
 		specs.Layout = BufferReadAccess::Uniform;
 		specs.Usage = BufferUsage::UniformBuffer | BufferUsage::TransferDst;
-		specs.Size = 2 * sizeof(uint32_t);
+		specs.Size = 3 * sizeof(uint32_t);
 		m_CountersBuffer = Buffer::Create(specs, "Culling/Lights/Counters");
 
 		InitPipelines();
@@ -84,6 +87,7 @@ namespace Eagle
 
 		const auto& origPLBuffer = m_Renderer.GetPointLightsBuffer();
 		const auto& origSLBuffer = m_Renderer.GetSpotLightsBuffer();
+		const auto& origRLBuffer = m_Renderer.GetRectLightsBuffer();
 
 		if (const size_t reqSize = origPLBuffer->GetSize(); reqSize > m_CulledPointLightsBuffer->GetSize())
 		{
@@ -92,6 +96,10 @@ namespace Eagle
 		if (const size_t reqSize = origSLBuffer->GetSize(); reqSize > m_CulledSpotLightsBuffer->GetSize())
 		{
 			m_CulledSpotLightsBuffer->Resize(reqSize);
+		}
+		if (const size_t reqSize = origRLBuffer->GetSize(); reqSize > m_CulledRectLightsBuffer->GetSize())
+		{
+			m_CulledRectLightsBuffer->Resize(reqSize);
 		}
 
 		CullForCameraView(cmd);
@@ -126,6 +134,7 @@ namespace Eagle
 
 		m_CulledPointLights.clear();
 		m_CulledSpotLights.clear();
+		m_CulledRectLights.clear();
 
 		// Point lights
 		{
@@ -176,6 +185,16 @@ namespace Eagle
 			}
 		}
 
+		// Rect lights
+		{
+			for (const auto& light : m_Renderer.GetRectLights())
+			{
+				const ::Sphere sphere = SphereFromRectLight((::RectLight&)light, view);
+				if (SphereInsideFrustum(sphere, frustum, nearClipVS, maxDepthVS) && RectLightIntersectsAABB((::RectLight&)light, sphere, aabb, view))
+					m_CulledRectLights.push_back(light);
+			}
+		}
+
 		m_PointLightShadowMapSlots.Update();
 		m_SpotLightShadowMapSlots.Update();
 
@@ -184,11 +203,15 @@ namespace Eagle
 		if (!m_CulledSpotLights.empty())
 			cmd->Write(m_CulledSpotLightsBuffer, m_CulledSpotLights.data(), sizeof(SpotLight) * m_CulledSpotLights.size(), 0, m_CulledSpotLightsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
 
-		const uint32_t counters[2] = {
+		if (!m_CulledRectLights.empty())
+			cmd->Write(m_CulledRectLightsBuffer, m_CulledRectLights.data(), sizeof(RectLight) * m_CulledRectLights.size(), 0, m_CulledRectLightsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+
+		const uint32_t counters[3] = {
 			(uint32_t)m_CulledPointLights.size(),
-			(uint32_t)m_CulledSpotLights.size()
+			(uint32_t)m_CulledSpotLights.size(),
+			(uint32_t)m_CulledRectLights.size()
 		};
-		cmd->Write(m_CountersBuffer, counters, sizeof(uint32_t) * 2, 0, m_CountersBuffer->GetLayout(), BufferReadAccess::Uniform);
+		cmd->Write(m_CountersBuffer, counters, sizeof(counters), 0, m_CountersBuffer->GetLayout(), BufferReadAccess::Uniform);
 	}
 
 	void LightCullingTask::Cull(const Ref<CommandBuffer>& cmd)
@@ -214,19 +237,22 @@ namespace Eagle
 		if (bVisualizeTiles)
 		{
 			cmd->TransitionLayout(output, outputLayout, ImageLayoutType::StorageImage);
-			m_TileCulling->SetImage(output, 0, 5);
+			m_TileCulling->SetImage(output, 0, 6);
 		}
 
 		m_TileCulling->SetBuffer(m_CulledPointLightsBuffer, 0, 0);
 		m_TileCulling->SetBuffer(m_CulledSpotLightsBuffer, 0, 1);
-		m_TileCulling->SetBuffer(m_CountersBuffer, 0, 2);
-		m_TileCulling->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 3);
-		m_TileCulling->SetImageSampler(depth, Sampler::PointSampler, 0, 4);
+		m_TileCulling->SetBuffer(m_CulledRectLightsBuffer, 0, 2);
+		m_TileCulling->SetBuffer(m_CountersBuffer, 0, 3);
+		m_TileCulling->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 0, 4);
+		m_TileCulling->SetImageSampler(depth, Sampler::PointSampler, 0, 5);
 
 		m_TileCulling->SetBuffer(m_Tiles_Opaque_PL, 1, 0);
 		m_TileCulling->SetBuffer(m_Tiles_Opaque_SL, 1, 1);
 		m_TileCulling->SetBuffer(m_Tiles_Translucent_PL, 1, 2);
 		m_TileCulling->SetBuffer(m_Tiles_Translucent_SL, 1, 3);
+		m_TileCulling->SetBuffer(m_Tiles_Opaque_RL, 1, 4);
+		m_TileCulling->SetBuffer(m_Tiles_Translucent_RL, 1, 5);
 
 		constexpr uint32_t tileSize = EG_LIGHT_CULLING_TILE_SIZE;
 		const glm::uvec3 groupSize = glm::uvec3(tileSize, tileSize, 1);
@@ -237,6 +263,8 @@ namespace Eagle
 		cmd->Barrier(m_Tiles_Opaque_SL);
 		cmd->Barrier(m_Tiles_Translucent_PL);
 		cmd->Barrier(m_Tiles_Translucent_SL);
+		cmd->Barrier(m_Tiles_Opaque_RL);
+		cmd->Barrier(m_Tiles_Translucent_RL);
 		cmd->TransitionLayout(depth, ImageReadAccess::NonPixelShaderRead, depthLayout);
 		if (bVisualizeTiles)
 		{
@@ -262,6 +290,8 @@ namespace Eagle
 			m_Tiles_Opaque_SL = Buffer::Create(specs, "Culling/Lights/Opaque Spot Lights Tiles");
 			m_Tiles_Translucent_PL = Buffer::Create(specs, "Culling/Lights/Translucent Point Lights Tiles");
 			m_Tiles_Translucent_SL = Buffer::Create(specs, "Culling/Lights/Translucent Spot Lights Tiles");
+			m_Tiles_Opaque_RL = Buffer::Create(specs, "Culling/Lights/Opaque Rect Lights Tiles");
+			m_Tiles_Translucent_RL = Buffer::Create(specs, "Culling/Lights/Translucent Rect Lights Tiles");
 			return;
 		}
 
@@ -269,6 +299,8 @@ namespace Eagle
 		m_Tiles_Opaque_SL->Resize(totalSize);
 		m_Tiles_Translucent_PL->Resize(totalSize);
 		m_Tiles_Translucent_SL->Resize(totalSize);
+		m_Tiles_Opaque_RL->Resize(totalSize);
+		m_Tiles_Translucent_RL->Resize(totalSize);
 	}
 
 	void LightCullingTask::InitPipelines()

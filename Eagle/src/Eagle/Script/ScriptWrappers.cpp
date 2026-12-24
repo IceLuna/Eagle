@@ -1534,6 +1534,99 @@ namespace Eagle
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set spot light distance. Entity is null");
 	}
 
+	//--------------RectLight Component--------------
+	float Script::Eagle_RectLightComponent_GetWidth(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<RectLightComponent>().GetWidth();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get rect light width. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_RectLightComponent_SetWidth(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RectLightComponent>().SetWidth(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set rect light width. Entity is null");
+	}
+
+	float Script::Eagle_RectLightComponent_GetHeight(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<RectLightComponent>().GetHeight();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get rect light height. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_RectLightComponent_SetHeight(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RectLightComponent>().SetHeight(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set rect light height. Entity is null");
+	}
+
+	float Script::Eagle_RectLightComponent_GetRange(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<RectLightComponent>().GetRange();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get rect light range. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_RectLightComponent_SetRange(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RectLightComponent>().SetRange(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set rect light range. Entity is null");
+	}
+
+	bool Script::Eagle_RectLightComponent_GetTwoSided(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<RectLightComponent>().IsTwoSided();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get whether rect light is two sided. Entity is null");
+			return false;
+		}
+	}
+
+	void Script::Eagle_RectLightComponent_SetTwoSided(GUID entityID, bool value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RectLightComponent>().SetTwoSided(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set whether rect light is two sided. Entity is null");
+	}
+
 	//--------------DirectionalLight Component--------------
 	void Script::Eagle_DirectionalLightComponent_GetAmbient(GUID entityID, glm::vec3* outAmbient)
 	{

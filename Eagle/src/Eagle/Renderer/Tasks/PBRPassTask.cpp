@@ -85,6 +85,8 @@ namespace Eagle
 		m_Pipeline->SetBuffer(lightCulling->GetCulledSpotLightsBuffer(), EG_SCENE_SET, EG_BINDING_SPOT_LIGHTS);
 		m_Pipeline->SetBuffer(lightCulling->GetTiles_Opaque_PL(), EG_SCENE_SET, EG_BINDING_POINT_LIGHT_TILE_BUCKETS);
 		m_Pipeline->SetBuffer(lightCulling->GetTiles_Opaque_SL(), EG_SCENE_SET, EG_BINDING_SPOT_LIGHT_TILE_BUCKETS);
+		m_Pipeline->SetBuffer(lightCulling->GetCulledRectLightsBuffer(), EG_SCENE_SET, EG_BINDING_RECT_LIGHTS);
+		m_Pipeline->SetBuffer(lightCulling->GetTiles_Opaque_RL(), EG_SCENE_SET, EG_BINDING_RECT_LIGHT_TILE_BUCKETS);
 		m_Pipeline->SetBuffer(lightCulling->GetLightsCountersBuffer(), EG_SCENE_SET, EG_BINDING_LIGHTS_COUNT);
 		m_Pipeline->SetBuffer(m_Renderer.GetDirectionalLightBuffer(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT);
 		m_Pipeline->SetImageSampler(gbuffer.Albedo, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_ALBEDO_ROUGHNESS_TEXTURE);
@@ -95,6 +97,8 @@ namespace Eagle
 		m_Pipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_IRRADIANCE_MAP);
 		m_Pipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_PREFILTER_MAP);
 		m_Pipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_BRDF_LUT);
+		m_Pipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
+		m_Pipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);
 		m_Pipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), EG_SCENE_SET, EG_BINDING_CAMERA_VIEW);
 		m_Pipeline->SetImageSampler(smDistribution, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_SM_DISTRIBUTION);
 		m_Pipeline->SetImageSampler(ssaoImage, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_SSAO);

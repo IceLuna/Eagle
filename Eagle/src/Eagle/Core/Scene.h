@@ -35,6 +35,7 @@ namespace Eagle
 	class PhysicsActor;
 	class PointLightComponent;
 	class SpotLightComponent;
+	class RectLightComponent;
 	class TextureCube;
 	class DirectionalLightComponent;
 	class StaticMeshComponent;
@@ -105,6 +106,7 @@ namespace Eagle
 
 			bool bPointLightsDirty = true;
 			bool bSpotLightsDirty = true;
+			bool bRectLightsDirty = true;
 			bool bDirLightsDirty = true;
 
 			bool bTextDirty = true;
@@ -129,6 +131,7 @@ namespace Eagle
 				bSpriteTransformsDirty = bDirty;
 				bPointLightsDirty = bDirty;
 				bSpotLightsDirty = bDirty;
+				bRectLightsDirty = bDirty;
 				bDirLightsDirty = bDirty;
 				bTextDirty = bDirty;
 				bText2DDirty = bDirty;
@@ -506,6 +509,7 @@ namespace Eagle
 		size_t GetSkeletalMeshesCount() const { return m_SkeletalMeshes.size(); }
 		size_t GetPointLightsCount() const { return m_PointLights.size(); }
 		size_t GetSpotLightsCount() const { return m_SpotLights.size(); }
+		size_t GetRectLightsCount() const { return m_RectLights.size(); }
 		size_t GetDirLightsCount() const { return m_DirectionalLights.size(); }
 		size_t GetShadowCastingPointLightsCount() const;
 		size_t GetShadowCastingSpotLightsCount() const;
@@ -580,6 +584,8 @@ namespace Eagle
 		void OnPointLightRemoved(entt::registry& r, entt::entity e);
 		void OnSpotLightAdded(entt::registry& r, entt::entity e);
 		void OnSpotLightRemoved(entt::registry& r, entt::entity e);
+		void OnRectLightAdded(entt::registry& r, entt::entity e);
+		void OnRectLightRemoved(entt::registry& r, entt::entity e);
 		void OnTextAddedRemoved(entt::registry& r, entt::entity e);
 		void OnText2DAddedRemoved(entt::registry& r, entt::entity e);
 		void OnImage2DAddedRemoved(entt::registry& r, entt::entity e);
@@ -679,6 +685,25 @@ namespace Eagle
 					else
 					{
 						m_SpotLightsDebugRadii.erase(component.Parent.GetID());
+					}
+				}
+			}
+
+			if constexpr (std::is_base_of<RectLightComponent, T>::value)
+			{
+				if (notification == Notification::OnStateChanged || notification == Notification::OnTransformChanged)
+				{
+					m_DirtyFlags.bRectLightsDirty = true;
+				}
+				else if (notification == Notification::OnDebugStateChanged)
+				{
+					if (component.VisualizeEnabled())
+					{
+						m_RectLightsDebug.emplace(component.Parent.GetID());
+					}
+					else
+					{
+						m_RectLightsDebug.erase(component.Parent.GetID());
 					}
 				}
 			}
@@ -878,6 +903,7 @@ namespace Eagle
 		ankerl::unordered_dense::map<GUID, Entity> m_AliveEntities;
 		std::vector<const PointLightComponent*> m_PointLights;
 		std::vector<const SpotLightComponent*> m_SpotLights;
+		std::vector<const RectLightComponent*> m_RectLights;
 		std::vector<const DirectionalLightComponent*> m_DirectionalLights;
 		ankerl::unordered_dense::map<entt::entity, bool> m_EntitiesToDestroy; // Key - entity to destroy; Value - whether to destroy its children
 
@@ -974,6 +1000,7 @@ namespace Eagle
 		// entt::entity. Can't store Entity (forward declaration)
 		std::unordered_set<uint32_t> m_PointLightsDebugRadii;
 		std::unordered_set<uint32_t> m_SpotLightsDebugRadii;
+		std::unordered_set<uint32_t> m_RectLightsDebug;
 		std::unordered_set<uint32_t> m_DirLightsDebugDirection;
 		std::unordered_set<uint32_t> m_CharacterControllerDebug;
 		std::unordered_set<uint32_t> m_ReverbDebugBoxes;

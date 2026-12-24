@@ -161,6 +161,7 @@ namespace Eagle
 		SceneAddAndCopyComponent<PointLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<DirectionalLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SpotLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
+		SceneAddAndCopyComponent<RectLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SpriteComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<StaticMeshComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SkeletalMeshComponent>(this, m_Registry, other->m_Registry, createdEntities);
@@ -939,6 +940,19 @@ namespace Eagle
 					m_SpotLights.push_back(&component);
 			}
 		}
+
+		if (m_DirtyFlags.bRectLightsDirty)
+		{
+			auto view = m_Registry.view<RectLightComponent>();
+			m_RectLights.clear();
+
+			for (auto entity : view)
+			{
+				auto& component = view.get<RectLightComponent>(entity);
+				if (component.DoesAffectWorld())
+					m_RectLights.push_back(&component);
+			}
+		}
 	}
 
 	void Scene::GatherSkeletalMeshes()
@@ -1419,6 +1433,8 @@ namespace Eagle
 			m_SceneRenderer->SetPointLights(m_PointLights);
 		if (m_DirtyFlags.bSpotLightsDirty)
 			m_SceneRenderer->SetSpotLights(m_SpotLights);
+		if (m_DirtyFlags.bRectLightsDirty)
+			m_SceneRenderer->SetRectLights(m_RectLights);
 		m_SceneRenderer->SetDirectionalLight(m_DirectionalLights.empty() ? nullptr : m_DirectionalLights[0]);
 		if (m_DirtyFlags.bStaticMeshesDirty)
 			m_SceneRenderer->SetMeshes(m_Meshes);
@@ -1480,6 +1496,13 @@ namespace Eagle
 				transform.Scale3D = glm::vec3(0.25f);
 
 				m_SceneRenderer->AddAdditionalBillboard(transform, Texture2D::SpotLightIcon, (int)spot->Parent.GetID());
+			}
+			for (auto& rect : m_RectLights)
+			{
+				transform = rect->GetWorldTransform();
+				transform.Scale3D = glm::vec3(0.25f);
+
+				m_SceneRenderer->AddAdditionalBillboard(transform, Texture2D::RectLightIcon, (int)rect->Parent.GetID());
 			}
 			for (const auto& dir : m_DirectionalLights)
 			{
@@ -2288,6 +2311,22 @@ namespace Eagle
 		m_SpotLightsDebugRadii.erase(entity.GetID());
 	}
 
+	void Scene::OnRectLightAdded(entt::registry& r, entt::entity e)
+	{
+		m_DirtyFlags.bRectLightsDirty = true;
+	}
+
+	void Scene::OnRectLightRemoved(entt::registry& r, entt::entity e)
+	{
+		Entity entity(e, this);
+		auto& light = entity.GetComponent<RectLightComponent>();
+		if (light.DoesAffectWorld())
+		{
+			m_DirtyFlags.bRectLightsDirty = true;
+		}
+		m_RectLightsDebug.erase(entity.GetID());
+	}
+
 	void Scene::OnTextAddedRemoved(entt::registry& r, entt::entity e)
 	{
 		m_DirtyFlags.bTextDirty = true;
@@ -2369,6 +2408,8 @@ namespace Eagle
 		m_Registry.on_destroy<PointLightComponent>().connect<&Scene::OnPointLightRemoved>(*this);
 		m_Registry.on_construct<SpotLightComponent>().connect<&Scene::OnSpotLightAdded>(*this);
 		m_Registry.on_destroy<SpotLightComponent>().connect<&Scene::OnSpotLightRemoved>(*this);
+		m_Registry.on_construct<RectLightComponent>().connect<&Scene::OnRectLightAdded>(*this);
+		m_Registry.on_destroy<RectLightComponent>().connect<&Scene::OnRectLightRemoved>(*this);
 		m_Registry.on_construct<TextComponent>().connect<&Scene::OnTextAddedRemoved>(*this);
 		m_Registry.on_destroy<TextComponent>().connect<&Scene::OnTextAddedRemoved>(*this);
 		m_Registry.on_construct<Text2DComponent>().connect<&Scene::OnText2DAddedRemoved>(*this);
@@ -2419,6 +2460,7 @@ namespace Eagle
 		EntityCopyComponent<PointLightComponent>(source, dest);
 		EntityCopyComponent<DirectionalLightComponent>(source, dest);
 		EntityCopyComponent<SpotLightComponent>(source, dest);
+		EntityCopyComponent<RectLightComponent>(source, dest);
 		EntityCopyComponent<SpriteComponent>(source, dest);
 		EntityCopyComponent<StaticMeshComponent>(source, dest);
 		EntityCopyComponent<SkeletalMeshComponent>(source, dest);

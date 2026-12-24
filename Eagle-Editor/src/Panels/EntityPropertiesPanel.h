@@ -19,6 +19,7 @@ namespace Eagle
 		PointLightComponent,
 		DirectionalLightComponent,
 		SpotLightComponent,
+		RectLightComponent,
 		ScriptComponent,
 		CharacterControllerComponent,
 		RigidBodyComponent,

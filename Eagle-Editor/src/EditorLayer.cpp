@@ -2746,13 +2746,14 @@ namespace Eagle
 				const float spacing = ImGui::GetStyle().FramePadding.x;
 				const size_t pointLightsCount = m_CurrentScene->GetPointLightsCount();
 				const size_t spotLightsCount = m_CurrentScene->GetSpotLightsCount();
+				const size_t rectLightsCount = m_CurrentScene->GetRectLightsCount();
 				const size_t dirLightsCount = m_CurrentScene->GetDirLightsCount();
 				const size_t shadowCastingPointLightsCount = m_CurrentScene->GetShadowCastingPointLightsCount();
 				const size_t shadowCastingSpotLightsCount = m_CurrentScene->GetShadowCastingSpotLightsCount();
 				const size_t shadowCastingDirLightsCount = m_CurrentScene->GetShadowCastingDirLightsCount();
 				const bool bHasIBL = m_CurrentScene->HasIBL();
 
-				const size_t totalLights = pointLightsCount + spotLightsCount + dirLightsCount + (bHasIBL ? 1 : 0);
+				const size_t totalLights = pointLightsCount + spotLightsCount + rectLightsCount + dirLightsCount + (bHasIBL ? 1 : 0);
 				const size_t totalShadowCastingLights = shadowCastingPointLightsCount + shadowCastingSpotLightsCount + shadowCastingDirLightsCount;
 
 				ImGui::Text("CPU Draw Calls");
@@ -2769,6 +2770,7 @@ namespace Eagle
 				ImGui::Separator();
 				ImGui::Text("Point Lights: %d (%d shadow casting)", pointLightsCount, shadowCastingPointLightsCount);
 				ImGui::Text("Spot Lights: %d (%d shadow casting)", spotLightsCount, shadowCastingSpotLightsCount);
+				ImGui::Text("Rect Lights: %d", rectLightsCount);
 				ImGui::Text("Directional Lights: %d (%d shadow casting)", dirLightsCount, shadowCastingDirLightsCount);
 				ImGui::Text("IBL: %d", bHasIBL ? 1 : 0);
 				ImGui::Separator();

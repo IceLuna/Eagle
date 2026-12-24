@@ -69,6 +69,13 @@ vec2 EncodeNormal(vec3 normal)
     return pack_normal_octahedron(normal);
 }
 
+vec3 ApplyNormalMap(mat3 tbn, vec3 normalMap, vec3 fallbackNormal)
+{
+    const vec3 normal = tbn * (normalMap * 2.f - 1.f);
+    const float length2 = dot(normal, normal);
+    return length2 > EG_FLT_SMALL ? normal * inversesqrt(length2) : fallbackNormal;
+}
+
 vec3 DecodeNormal(vec2 normal)
 {
     return unpack_normal_octahedron(normal);
@@ -671,6 +678,23 @@ vec3 Color_SRGBToLinear(vec3 color)
     vec3 y = pow(max(vec3(0), (color + 0.055) / 1.055), vec3(gamma));
 
     return vec3(color.r <= t ? x.r : y.r, color.g <= t ? x.g : y.g, color.b <= t ? x.b : y.b);
+}
+
+// @outClosestPoint. The point of the rectangle that's closest to `pos`
+float RectLight_GetRangeAttenuation(RectLight light, vec3 pos, out vec3 outClosestPoint)
+{
+    const vec3 toPos = pos - light.Position;
+    const float u = clamp(dot(toPos, light.HalfWidth) / max(dot(light.HalfWidth, light.HalfWidth), EG_FLT_SMALL), -1.f, 1.f);
+    const float v = clamp(dot(toPos, light.HalfHeight) / max(dot(light.HalfHeight, light.HalfHeight), EG_FLT_SMALL), -1.f, 1.f);
+    outClosestPoint = light.Position + light.HalfWidth * u + light.HalfHeight * v;
+
+    const vec3 toClosestPoint = outClosestPoint - pos;
+    const float distance2 = dot(toClosestPoint, toClosestPoint);
+    const float range2 = light.Range * light.Range;
+    if (distance2 >= range2)
+        return 0.f;
+
+    return EG_SQUARE(clamp(1.f - EG_SQUARE(distance2 / range2), 0.f, 1.f));
 }
 
 float ApplyGeometricSpecularAntiAliasing(vec3 geomNormal, float roughness)

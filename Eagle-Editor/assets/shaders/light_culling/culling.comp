@@ -13,13 +13,19 @@ layout(binding = 1) readonly buffer SpotLightsBuffer
 	SpotLight g_SpotLights[];
 };
 
-layout(binding = 2) uniform LightsCounterBuffer
+layout(binding = 2) readonly buffer RectLightsBuffer
+{
+	RectLight g_RectLights[];
+};
+
+layout(binding = 3) uniform LightsCounterBuffer
 {
 	uint g_PointLightsCount;
 	uint g_SpotLightsCount;
+	uint g_RectLightsCount;
 };
 
-layout(binding = 3) uniform CameraMatrices
+layout(binding = 4) uniform CameraMatrices
 {
     mat4 g_View;
     mat4 g_InvViewProj;
@@ -29,9 +35,9 @@ layout(binding = 3) uniform CameraMatrices
     mat4 g_InvProj;
 };
 
-layout(binding = 4) uniform sampler2D g_Depth;
+layout(binding = 5) uniform sampler2D g_Depth;
 #ifdef EG_DEBUG_LIGHT_CULLING
-layout(binding = 5, r11f_g11f_b10f) uniform image2D g_DebugOutput;
+layout(binding = 6, r11f_g11f_b10f) uniform image2D g_DebugOutput;
 #endif
 
 layout (set = 1, binding = 0) buffer PointLightsOpaqueBuffer
@@ -50,6 +56,14 @@ layout (set = 1, binding = 3) buffer SpotLightsTranslucentBuffer
 {
     uint g_Buckets_SL_Translucent[];
 };
+layout (set = 1, binding = 4) buffer RectLightsOpaqueBuffer
+{
+    uint g_Buckets_RL_Opaque[];
+};
+layout (set = 1, binding = 5) buffer RectLightsTranslucentBuffer
+{
+    uint g_Buckets_RL_Translucent[];
+};
 
 layout(push_constant) uniform PushData
 {
@@ -66,6 +80,8 @@ shared uint s_PointLights_Opaque[EG_LIGHTS_BUCKET_COUNT];
 shared uint s_SpotLights_Opaque[EG_LIGHTS_BUCKET_COUNT];
 shared uint s_PointLights_Translucent[EG_LIGHTS_BUCKET_COUNT];
 shared uint s_SpotLights_Translucent[EG_LIGHTS_BUCKET_COUNT];
+shared uint s_RectLights_Opaque[EG_LIGHTS_BUCKET_COUNT];
+shared uint s_RectLights_Translucent[EG_LIGHTS_BUCKET_COUNT];
 
 #ifdef EG_DEBUG_LIGHT_CULLING
 shared uint s_DebugNumLights;
@@ -128,6 +144,32 @@ void AddSpotLight_Translucent(uint lightIndex)
     }
 }
 
+void AddRectLight_Opaque(uint lightIndex)
+{
+    const uint bucketIndex = lightIndex / EG_LIGHT_BUCKET_SIZE;
+    const uint bitIndex = lightIndex % EG_LIGHT_BUCKET_SIZE;
+
+    if (bucketIndex < EG_LIGHTS_BUCKET_COUNT)
+    {
+        atomicOr(s_RectLights_Opaque[bucketIndex], 1 << bitIndex);
+
+#ifdef EG_DEBUG_LIGHT_CULLING
+        atomicAdd(s_DebugNumLights, 1);
+#endif
+    }
+}
+
+void AddRectLight_Translucent(uint lightIndex)
+{
+    const uint bucketIndex = lightIndex / EG_LIGHT_BUCKET_SIZE;
+    const uint bitIndex = lightIndex % EG_LIGHT_BUCKET_SIZE;
+
+    if (bucketIndex < EG_LIGHTS_BUCKET_COUNT)
+    {
+        atomicOr(s_RectLights_Translucent[bucketIndex], 1 << bitIndex);
+    }
+}
+
 #define GROUP_SIZE 8
 #define GRANULARITY (EG_LIGHT_CULLING_TILE_SIZE / GROUP_SIZE)
 layout(local_size_x = GROUP_SIZE, local_size_y = GROUP_SIZE) in;
@@ -146,6 +188,8 @@ void main()
         s_SpotLights_Opaque[i] = 0;
         s_PointLights_Translucent[i] = 0;
         s_SpotLights_Translucent[i] = 0;
+        s_RectLights_Opaque[i] = 0;
+        s_RectLights_Translucent[i] = 0;
     }
 
 	if (threadIndex == 0)
@@ -265,6 +309,26 @@ void main()
         }
     }
 
+    {
+        for (uint i = threadIndex; i < g_RectLightsCount; i += GROUP_SIZE * GROUP_SIZE)
+        {
+            const RectLight light = g_RectLights[i];
+            const Sphere sphere = SphereFromRectLight(light, g_View);
+            if (SphereInsideFrustum(sphere, frustum, nearClipVS, maxDepthVS))
+            {
+                AddRectLight_Translucent(i);
+
+                if (RectLightIntersectsAABB(light, sphere, aabb, g_View))
+                {
+                    if ((depthMask & GetSphereDepthMask(sphere, minDepthVS, rcpDepthRange)) != 0)
+                    {
+                        AddRectLight_Opaque(i);
+                    }
+                }
+            }
+        }
+    }
+
     barrier();
 
     const uint tileIndex = (groupID.x + groupID.y * g_TilesBufferWidth) * EG_LIGHTS_BUCKET_COUNT;
@@ -274,6 +338,8 @@ void main()
         g_Buckets_SL_Opaque[tileIndex + i] = s_SpotLights_Opaque[i];
         g_Buckets_PL_Translucent[tileIndex + i] = s_PointLights_Translucent[i];
         g_Buckets_SL_Translucent[tileIndex + i] = s_SpotLights_Translucent[i];
+        g_Buckets_RL_Opaque[tileIndex + i] = s_RectLights_Opaque[i];
+        g_Buckets_RL_Translucent[tileIndex + i] = s_RectLights_Translucent[i];
     }
 
 #ifdef EG_DEBUG_LIGHT_CULLING

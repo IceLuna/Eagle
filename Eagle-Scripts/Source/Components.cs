@@ -681,6 +681,86 @@ namespace Eagle
         internal static extern void SetDistance_Native(in GUID entityID, ref float distance);
     }
 
+    public class RectLightComponent : LightComponent
+    {
+        public RectLightComponent()
+        {
+            m_Type = typeof(RectLightComponent);
+        }
+
+        public float Width
+        {
+            get
+            {
+                return GetWidth_Native(Parent.ID);
+            }
+            set
+            {
+                SetWidth_Native(Parent.ID, value);
+            }
+        }
+
+        public float Height
+        {
+            get
+            {
+                return GetHeight_Native(Parent.ID);
+            }
+            set
+            {
+                SetHeight_Native(Parent.ID, value);
+            }
+        }
+
+        public float Range
+        {
+            get
+            {
+                return GetRange_Native(Parent.ID);
+            }
+            set
+            {
+                SetRange_Native(Parent.ID, value);
+            }
+        }
+
+        public bool bTwoSided
+        {
+            get
+            {
+                return GetTwoSided_Native(Parent.ID);
+            }
+            set
+            {
+                SetTwoSided_Native(Parent.ID, value);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetWidth_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetWidth_Native(in GUID entityID, float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetHeight_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetHeight_Native(in GUID entityID, float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetRange_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetRange_Native(in GUID entityID, float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern bool GetTwoSided_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetTwoSided_Native(in GUID entityID, bool value);
+    }
+
     public class StaticMeshComponent : SceneComponent
     {
         public StaticMeshComponent()

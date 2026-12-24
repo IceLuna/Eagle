@@ -171,6 +171,21 @@ struct SpotLight
 	uint ShadowMapIndex;
 };
 
+struct RectLight
+{
+	vec3 Position;
+	float BoundingRadius; // Radius of the sphere around `Position`. Used for culling
+
+	vec3 HalfWidth; // `Right vector` * `half of the width`
+	float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
+
+	vec3 HalfHeight; // `Up vector` * `half of the height`
+	float Range; // Distance from the closest point
+
+	vec3 LightColor; // `Color` * `Intensity` / `Area`
+	uint bTwoSided;
+};
+
 struct ShadowCullingView
 {
 	vec4 Planes[6]; // World space. xyz - normal, w - distance

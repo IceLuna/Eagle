@@ -98,6 +98,22 @@ void main()
         }
     }
 
+    // RectLights
+    const uint rectLightsBucketsCount = g_RectLightsCount > 0 ? min(EG_LIGHTS_BUCKET_COUNT, ((g_RectLightsCount - 1) / EG_LIGHT_BUCKET_SIZE) + 1) : 0u;
+    for (uint bucket = 0; bucket < rectLightsBucketsCount; bucket++)
+    {
+        uint bucketBits = g_RectLightsBuckets[bucketStartIndex + bucket];
+        while(bucketBits > 0)
+        {
+            const uint bucketLightIndex = findLSB(bucketBits);
+            const uint lightIndex = EG_LIGHT_BUCKET_SIZE * bucket + bucketLightIndex;
+            bucketBits ^= (1 << bucketLightIndex);
+
+            const RectLight rectLight = g_RectLights[lightIndex];
+            Lo += CalculateRectLightRadiance(rectLight, worldPos, shadingNormal, albedo, V, F0, metalness, roughness);
+        }
+    }
+
     // Directional light
 #ifdef EG_ENABLE_CSM_VISUALIZATION
     vec3 cascadeVisualizationColor = vec3(0.f);

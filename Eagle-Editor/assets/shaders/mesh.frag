@@ -46,9 +46,7 @@ void main()
 		if (!gl_FrontFacing)
 			tbn[2] = -tbn[2]; // Flip the normal
 
-		vec3 shadingNormal = ReadTexture(material.NormalTextureIndex, uv).rgb;
-		shadingNormal = normalize(shadingNormal * 2.0 - 1.0);
-		shadingNormal = normalize(tbn * shadingNormal);
+		const vec3 shadingNormal = ApplyNormalMap(tbn, ReadTexture(material.NormalTextureIndex, uv).rgb, geomNormal);
 		packedShadingNormal = EncodeNormal(shadingNormal);
 	}
 

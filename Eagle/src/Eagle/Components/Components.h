@@ -541,6 +541,130 @@ namespace Eagle
 		bool m_VisualizeDistanceEnabled = false;
 	};
 
+	class RectLightComponent : public LightComponent
+	{
+	public:
+		RectLightComponent(const Entity& entity) : LightComponent(entity) { m_bCastsShadows = false; }
+
+		RectLightComponent(const RectLightComponent&) = delete;
+		RectLightComponent(RectLightComponent&& other) = default;
+		RectLightComponent& operator=(RectLightComponent&& other) = default;
+
+		RectLightComponent& operator=(const RectLightComponent& other)
+		{
+			if (this == &other)
+				return *this;
+
+			LightComponent::operator=(other);
+			m_Width = other.m_Width;
+			m_Height = other.m_Height;
+			m_Range = other.m_Range;
+			m_bTwoSided = other.m_bTwoSided;
+			m_VisualizeEnabled = other.m_VisualizeEnabled;
+
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnDebugStateChanged);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+			return *this;
+		}
+
+		void SetWorldTransform(const Transform& worldTransform) override
+		{
+			LightComponent::SetWorldTransform(worldTransform);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnTransformChanged);
+		}
+
+		void SetRelativeTransform(const Transform& relativeTransform) override
+		{
+			LightComponent::SetRelativeTransform(relativeTransform);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnTransformChanged);
+		}
+
+		void SetLightColor(const glm::vec3& lightColor) override
+		{
+			m_LightColor = lightColor;
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetAffectsWorld(bool bAffects) override
+		{
+			m_bAffectsWorld = bAffects;
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetIntensity(float intensity) override
+		{
+			m_Intensity = glm::max(0.f, intensity);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetVolumetricFogIntensity(float intensity) override
+		{
+			m_VolumetricFogIntensity = glm::max(0.f, intensity);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetIsVolumetricLight(bool bVolumetric) override
+		{
+			m_bVolumetricLight = bVolumetric;
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		float GetWidth() const { return m_Width; }
+
+		void SetWidth(float width)
+		{
+			m_Width = glm::max(0.f, width);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		float GetHeight() const { return m_Height; }
+
+		void SetHeight(float height)
+		{
+			m_Height = glm::max(0.f, height);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		glm::vec2 GetWorldSize() const
+		{
+			const glm::vec3& scale = GetWorldTransform().Scale3D;
+			return glm::abs(glm::vec2(m_Width * scale.x, m_Height * scale.y));
+		}
+
+		float GetRange() const { return m_Range; }
+
+		void SetRange(float range)
+		{
+			m_Range = glm::max(0.f, range);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		bool IsTwoSided() const { return m_bTwoSided; }
+
+		void SetTwoSided(bool bTwoSided)
+		{
+			m_bTwoSided = bTwoSided;
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetVisualizeEnabled(bool bEnabled)
+		{
+			if (m_VisualizeEnabled != bEnabled)
+			{
+				m_VisualizeEnabled = bEnabled;
+				Parent.SignalComponentChanged<RectLightComponent>(Notification::OnDebugStateChanged);
+			}
+		}
+		bool VisualizeEnabled() const { return m_VisualizeEnabled; }
+
+	private:
+		float m_Width = 1.f;
+		float m_Height = 1.f;
+		float m_Range = 10.f;
+		bool m_bTwoSided = false;
+		bool m_VisualizeEnabled = false;
+	};
+
 	class SpriteComponent : public SceneComponent
 	{
 	public:

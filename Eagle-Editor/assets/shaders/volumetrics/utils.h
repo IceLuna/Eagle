@@ -2,6 +2,7 @@
 #define EG_VOLUMETRICS_UTILS
 
 #include "defines.h"
+#include "utils.h"
 #include "shadow_maps/shadows_utils.h"
 
 // Used resources for volumetric:
@@ -294,6 +295,94 @@ vec3 PointLight_Volumetric(in PointLight light, samplerCubeShadow shadowMap,
 			result += weight * visibility;
 #endif
 		}
+	}
+
+	return result * deltaStep * light.LightColor * abs(light.VolumetricFogIntensity);
+}
+
+float TriangleSolidAngle(vec3 a, vec3 b, vec3 c)
+{
+	const float numerator = abs(dot(a, cross(b, c)));
+	const float denominator = 1.f + dot(a, b) + dot(b, c) + dot(c, a);
+	return numerator > 0.f ? 2.f * atan(numerator, denominator) : 0.f;
+}
+
+vec3 RectLight_Volumetric(in RectLight light, vec3 worldPos, vec3 cameraPos, uint scatteringSamples, float scatteringZFar, float rayOffset)
+{
+	const vec3 camToFrag = worldPos - cameraPos;
+	const float camToFragLen = length(camToFrag);
+	const vec3 camDir = camToFrag / camToFragLen;
+	float t0, t1;
+
+	if (!SphereIntersect(
+		cameraPos,
+		camDir,
+		light.Position,
+		EG_SQUARE(light.BoundingRadius),
+		t0, t1))
+	{
+		return vec3(0);
+	}
+
+	const vec3 lightDir = normalize(cross(light.HalfHeight, light.HalfWidth));
+	const bool bTwoSided = light.bTwoSided != 0;
+
+	// A one-sided light only lights the samples in front of it, so the ray is clipped to that half-space.
+	// The ray is `startDistance + t * cosAngle` away from the light's plane
+	if (!bTwoSided)
+	{
+		const float startDistance = dot(cameraPos - light.Position, lightDir);
+		const float cosAngle = dot(camDir, lightDir);
+		if (cosAngle > 0.f)
+			t0 = max(t0, -startDistance / cosAngle);
+		else if (cosAngle < 0.f)
+			t1 = min(t1, -startDistance / cosAngle);
+		else if (startDistance < 0.f)
+			return vec3(0); // Parallel and behind the plane
+	}
+
+	t0 = max(t0, 0.f);
+	t1 = min(t1, min(camToFragLen, scatteringZFar));
+	if (t0 >= t1)
+	{
+		return vec3(0);
+	}
+
+	const float deltaStep = (t1 - t0) / float(scatteringSamples);
+
+	float result = 0.f;
+	for (uint i = 0; i < scatteringSamples; ++i)
+	{
+		const float t = t0 + (float(i) + rayOffset) * deltaStep;
+		const vec3 currentPos = cameraPos + camDir * t;
+
+		const vec3 toCenter = light.Position - currentPos;
+		const bool bBehind = dot(toCenter, lightDir) > 0.f;
+		if (bBehind && !bTwoSided)
+			continue;
+
+		vec3 closestPoint;
+		const float attenuation = RectLight_GetRangeAttenuation(light, currentPos, closestPoint);
+		if (IS_ZERO(attenuation))
+			continue;
+
+		const vec3 c0 = normalize(toCenter - light.HalfWidth - light.HalfHeight);
+		const vec3 c1 = normalize(toCenter + light.HalfWidth - light.HalfHeight);
+		const vec3 c2 = normalize(toCenter + light.HalfWidth + light.HalfHeight);
+		const vec3 c3 = normalize(toCenter - light.HalfWidth + light.HalfHeight);
+		const float solidAngle = TriangleSolidAngle(c0, c1, c2) + TriangleSolidAngle(c0, c2, c3);
+
+		const vec3 incoming = closestPoint - currentPos;
+		const float distance2 = dot(incoming, incoming);
+		const vec3 normIncoming = distance2 > 0.f ? (incoming * inversesqrt(distance2)) : (bBehind ? lightDir : -lightDir);
+
+#ifdef EG_VOLUMETRIC_FOG
+		float fog = SampleFog(currentPos);
+#else
+		float fog = 1.f;
+#endif
+
+		result += Transmittance(t) * fog * attenuation * solidAngle * PhaseFunction(g_FogAnisotropy, dot(normIncoming, camDir));
 	}
 
 	return result * deltaStep * light.LightColor * abs(light.VolumetricFogIntensity);

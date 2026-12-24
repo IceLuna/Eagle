@@ -7,6 +7,7 @@ namespace Eagle
 {
 	class PointLightComponent;
 	class SpotLightComponent;
+	class RectLightComponent;
 	class DirectionalLightComponent;
 	class Buffer;
 	
@@ -107,11 +108,38 @@ namespace Eagle
 			bool IsVolumetric() const { return (*((uint32_t*)(&VolumetricFogIntensity)) & 0x80000000) != 0; }
 		};
 
+		struct RectLight
+		{
+			glm::vec3 Position;
+			float BoundingRadius; // Radius of the sphere around `Position`. Used for culling
+
+			glm::vec3 HalfWidth; // `Right vector` * `half of the width`
+			float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
+
+			glm::vec3 HalfHeight; // `Up vector` * `half of the height`
+			float Range; // Distance from the closest point
+
+			glm::vec3 LightColor;
+			uint32_t bTwoSided;
+
+			void SetIsVolumetric(bool bVolumetric)
+			{
+				uint32_t* value = (uint32_t*)&VolumetricFogIntensity;
+				if (bVolumetric)
+					*value = (*value) | 0x80000000;
+				else
+					*value = (*value) & (~0x80000000);
+			}
+
+			bool IsVolumetric() const { return (*((uint32_t*)(&VolumetricFogIntensity)) & 0x80000000) != 0; }
+		};
+
 	public:
 		LightsManagerTask(SceneRenderer& renderer);
 
 		void SetPointLights(const std::vector<const PointLightComponent*>& pointLights);
 		void SetSpotLights(const std::vector<const SpotLightComponent*>& spotLights);
+		void SetRectLights(const std::vector<const RectLightComponent*>& rectLights);
 		void SetDirectionalLight(const DirectionalLightComponent* directionalLightComponent);
 
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
@@ -119,6 +147,7 @@ namespace Eagle
 
 		const std::vector<PointLight>& GetPointLights() const { return m_PointLights; }
 		const std::vector<SpotLight>& GetSpotLights() const { return m_SpotLights; }
+		const std::vector<RectLight>& GetRectLights() const { return m_RectLights; }
 		const std::vector<uint32_t>& GetPointLightIDs() const { return m_PointLightIDs; }
 		const std::vector<uint32_t>& GetSpotLightIDs() const { return m_SpotLightIDs; }
 		const DirectionalLight& GetDirectionalLight() const { return m_DirectionalLight; }
@@ -128,10 +157,11 @@ namespace Eagle
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_PointLightsBuffer; }
 		const Ref<Buffer>& GetSpotLightsBuffer() const { return m_SpotLightsBuffer; }
+		const Ref<Buffer>& GetRectLightsBuffer() const { return m_RectLightsBuffer; }
 		const Ref<Buffer>& GetDirectionalLightBuffer() const { return m_DirectionalLightBuffer; }
 		const Ref<Buffer>& GetLightMatricesBuffer() const { return m_MatricesBuffer; }
 
-		bool HasVolumetricLights() const { return bHasVolumetricPointLights || bHasVolumetricSpotLights || bHasVolumetricDirectionalLights; }
+		bool HasVolumetricLights() const { return bHasVolumetricPointLights || bHasVolumetricSpotLights || bHasVolumetricRectLights || bHasVolumetricDirectionalLights; }
 
 	private:
 		void UploadLightBuffers(const Ref<CommandBuffer>& cmd);
@@ -140,6 +170,7 @@ namespace Eagle
 	private:
 		std::vector<PointLight> m_PointLights;
 		std::vector<SpotLight> m_SpotLights;
+		std::vector<RectLight> m_RectLights;
 		std::vector<uint32_t> m_PointLightIDs; // Entity IDs of `m_PointLights`
 		std::vector<uint32_t> m_SpotLightIDs; // Entity IDs of `m_SpotLights`
 		DirectionalLight m_DirectionalLight{};
@@ -153,20 +184,24 @@ namespace Eagle
 
 		Ref<Buffer> m_PointLightsBuffer;
 		Ref<Buffer> m_SpotLightsBuffer;
+		Ref<Buffer> m_RectLightsBuffer;
 		Ref<Buffer> m_DirectionalLightBuffer;
 		Ref<Buffer> m_MatricesBuffer;
 
 		bool bPointLightsDirty = true;
 		bool bSpotLightsDirty = true;
+		bool bRectLightsDirty = true;
 		bool bHasDirectionalLight = false;
 		bool b16BitShadowMaps = false;
 
 		bool bHasVolumetricPointLights = false;
 		bool bHasVolumetricSpotLights = false;
+		bool bHasVolumetricRectLights = false;
 		bool bHasVolumetricDirectionalLights = false;
 
 		static constexpr size_t s_BaseLightsCount = 10;
 		static constexpr size_t s_BasePointLightsBufferSize = s_BaseLightsCount * sizeof(PointLight);
 		static constexpr size_t s_BaseSpotLightsBufferSize = s_BaseLightsCount * sizeof(SpotLight);
+		static constexpr size_t s_BaseRectLightsBufferSize = s_BaseLightsCount * sizeof(RectLight);
 	};
 }

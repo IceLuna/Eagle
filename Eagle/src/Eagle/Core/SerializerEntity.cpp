@@ -541,6 +541,59 @@ namespace Eagle
 				spotLightComponent.SetIsVolumetricLight(node.as<bool>());
 		}
 
+		void SerializeRectLightComponent(YAML::Emitter& out, Entity entity, const char* key)
+		{
+			auto& rectLightComponent = entity.GetComponent<RectLightComponent>();
+
+			out << YAML::Key << key;
+			out << YAML::BeginMap; //RectLightComponent
+
+			Serializer::SerializeRelativeTransform(out, rectLightComponent.GetRelativeTransform());
+
+			out << YAML::Key << "LightColor" << YAML::Value << rectLightComponent.GetLightColor();
+			out << YAML::Key << "Intensity" << YAML::Value << rectLightComponent.GetIntensity();
+			out << YAML::Key << "VolumetricFogIntensity" << YAML::Value << rectLightComponent.GetVolumetricFogIntensity();
+			out << YAML::Key << "Width" << YAML::Value << rectLightComponent.GetWidth();
+			out << YAML::Key << "Height" << YAML::Value << rectLightComponent.GetHeight();
+			out << YAML::Key << "Range" << YAML::Value << rectLightComponent.GetRange();
+			out << YAML::Key << "TwoSided" << YAML::Value << rectLightComponent.IsTwoSided();
+			out << YAML::Key << "AffectsWorld" << YAML::Value << rectLightComponent.DoesAffectWorld();
+			out << YAML::Key << "Visualize" << YAML::Value << rectLightComponent.VisualizeEnabled();
+			out << YAML::Key << "IsVolumetric" << YAML::Value << rectLightComponent.IsVolumetricLight();
+
+			out << YAML::EndMap; //RectLightComponent
+		}
+
+		void DeserializeRectLightComponent(Entity deserializedEntity, YAML::Node rectLightComponentNode)
+		{
+			auto& rectLightComponent = deserializedEntity.AddComponent<RectLightComponent>();
+
+			Transform relativeTransform;
+			Serializer::DeserializeRelativeTransform(rectLightComponentNode, relativeTransform);
+			rectLightComponent.SetRelativeTransform(relativeTransform);
+
+			if (auto node = rectLightComponentNode["LightColor"])
+				rectLightComponent.SetLightColor(node.as<glm::vec3>());
+			if (auto node = rectLightComponentNode["Intensity"])
+				rectLightComponent.SetIntensity(node.as<float>());
+			if (auto node = rectLightComponentNode["VolumetricFogIntensity"])
+				rectLightComponent.SetVolumetricFogIntensity(node.as<float>());
+			if (auto node = rectLightComponentNode["Width"])
+				rectLightComponent.SetWidth(node.as<float>());
+			if (auto node = rectLightComponentNode["Height"])
+				rectLightComponent.SetHeight(node.as<float>());
+			if (auto node = rectLightComponentNode["Range"])
+				rectLightComponent.SetRange(node.as<float>());
+			if (auto node = rectLightComponentNode["TwoSided"])
+				rectLightComponent.SetTwoSided(node.as<bool>());
+			if (auto node = rectLightComponentNode["AffectsWorld"])
+				rectLightComponent.SetAffectsWorld(node.as<bool>());
+			if (auto node = rectLightComponentNode["Visualize"])
+				rectLightComponent.SetVisualizeEnabled(node.as<bool>());
+			if (auto node = rectLightComponentNode["IsVolumetric"])
+				rectLightComponent.SetIsVolumetricLight(node.as<bool>());
+		}
+
 		void SerializeScriptComponent(YAML::Emitter& out, Entity entity, const char* key)
 		{
 			auto& scriptComponent = entity.GetComponent<ScriptComponent>();
@@ -1708,6 +1761,7 @@ namespace Eagle
 			EG_SERIALIZED_COMPONENT(PointLightComponent),
 			EG_SERIALIZED_COMPONENT(DirectionalLightComponent),
 			EG_SERIALIZED_COMPONENT(SpotLightComponent),
+			EG_SERIALIZED_COMPONENT(RectLightComponent),
 			EG_SERIALIZED_COMPONENT(ScriptComponent),
 			EG_SERIALIZED_COMPONENT(RigidBodyComponent),
 			EG_SERIALIZED_COMPONENT(BoxColliderComponent),
