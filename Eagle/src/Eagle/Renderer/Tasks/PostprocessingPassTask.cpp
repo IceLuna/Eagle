@@ -4,6 +4,7 @@
 #include "Eagle/Renderer/SceneRenderer.h"
 #include "Eagle/Renderer/VidWrappers/RenderCommandManager.h"
 #include "Eagle/Renderer/VidWrappers/Image.h"
+#include "Eagle/Renderer/VidWrappers/Texture.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
@@ -19,6 +20,7 @@ namespace Eagle
 		bChromaticAberration = lens.bEnableChromaticAberration;
 		bVignette = lens.bEnableVignette;
 		bFilmGrain = lens.bEnableFilmGrain;
+		bDithering = options.bDithering;
 
 		InitTonemappingPipeline();
 		InitAutoexposureResources();
@@ -84,6 +86,7 @@ namespace Eagle
 			bChromaticAberration == lens.bEnableChromaticAberration &&
 			bVignette == lens.bEnableVignette &&
 			bFilmGrain == lens.bEnableFilmGrain &&
+			bDithering == settings.bDithering &&
 			m_Tonemapping == settings.Tonemapping)
 		{
 			return;
@@ -94,6 +97,7 @@ namespace Eagle
 		bChromaticAberration = lens.bEnableChromaticAberration;
 		bVignette = lens.bEnableVignette;
 		bFilmGrain = lens.bEnableFilmGrain;
+		bDithering = settings.bDithering;
 
 		InitAutoexposureResources();
 		InitLensPipeline();
@@ -111,6 +115,9 @@ namespace Eagle
 		const bool bUsesLens = ShouldUseLens();
 		ShaderDefines defines;
 		defines["OUTPUT_FORMAT"] = bUsesLens ? "r11f_g11f_b10f" : "rgba8";
+		// Only the pass that writes the 8-bit output is dithered
+		if (bDithering && !bUsesLens)
+			defines["EG_DITHERING"] = "";
 
 		ShaderSpecializationInfo constants;
 		constants.MapEntries.push_back({ 0, 0, sizeof(uint32_t) });
@@ -170,6 +177,8 @@ namespace Eagle
 			defines["EG_VIGNETTE"] = "";
 		if (bFilmGrain)
 			defines["EG_FILM_GRAIN"] = "";
+		if (bDithering)
+			defines["EG_DITHERING"] = "";
 
 		PipelineComputeState state{};
 		state.ComputeShader = Shader::Create("lens/lens.comp", ShaderType::Compute, defines);
@@ -263,6 +272,7 @@ namespace Eagle
 			float WhitePoint;
 			glm::ivec2 Size;
 			float AgXSaturation;
+			float BlueNoisePhase;
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
@@ -279,10 +289,13 @@ namespace Eagle
 		pushData.AgXPower = options.AgXTonemappingParams.Power;
 		pushData.AgXOffset = options.AgXTonemappingParams.Offset;
 		pushData.AgXSaturation = options.AgXTonemappingParams.Saturation;
+		pushData.BlueNoisePhase = RenderManager::GetBlueNoisePhase();
 
 		m_TonemappingPipeline->SetImage(input, 0, 0);
 		m_TonemappingPipeline->SetImage(output, 0, 1);
 		m_TonemappingPipeline->SetBuffer(m_Exposure, 0, 2);
+		if (bDithering && !ShouldUseLens())
+			m_TonemappingPipeline->SetImageSampler(RenderManager::GetBlueNoise()->GetImage(), Sampler::PointSampler, 0, 3);
 
 		cmd->Dispatch(m_TonemappingPipeline, numGroups.x, numGroups.y, 1, &pushData);
 
@@ -306,6 +319,7 @@ namespace Eagle
 			float FilmGrainScale;
 			float FilmGrainAmount;
 			uint32_t GrainSeed;
+			float BlueNoisePhase;
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
@@ -320,9 +334,12 @@ namespace Eagle
 		pushData.FilmGrainScale = lens.FilmGrainScale;
 		pushData.FilmGrainAmount = lens.FilmGrainAmount;
 		pushData.GrainSeed = CalcGrainSeed(ts, lens.FilmGrainSeedUpdateRate);
+		pushData.BlueNoisePhase = RenderManager::GetBlueNoisePhase();
 
 		m_LensPipeline->SetImageSampler(input, Sampler::BilinearSamplerClamp, 0, 0);
 		m_LensPipeline->SetImage(output, 0, 1);
+		if (bDithering)
+			m_LensPipeline->SetImageSampler(RenderManager::GetBlueNoise()->GetImage(), Sampler::PointSampler, 0, 2);
 
 		cmd->Dispatch(m_LensPipeline, numGroups.x, numGroups.y, 1, &pushData);
 

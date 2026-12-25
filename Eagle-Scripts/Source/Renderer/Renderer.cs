@@ -1004,6 +1004,13 @@ namespace Eagle
             get { return IsOcclusionCullingEnabled_Native(); }
         }
 
+        // Hides the banding of smooth gradients in the 8-bit output by adding a bit of blue noise
+        public static bool Dithering
+        {
+            set { SetDitheringEnabled_Native(value); }
+            get { return IsDitheringEnabled_Native(); }
+        }
+
         public static bool bVSync
         {
             set { SetVSyncEnabled_Native(value); }
@@ -1208,6 +1215,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetOcclusionCullingEnabled_Native(bool value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool IsDitheringEnabled_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetDitheringEnabled_Native(bool value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern AmbientOcclusion GetAO_Native();

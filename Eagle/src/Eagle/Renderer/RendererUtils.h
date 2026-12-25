@@ -1294,6 +1294,7 @@ namespace Eagle
         // 0 - the less detailed LODs are always used
         float LODDistanceScale = 1.f;
         bool bOcclusionCulling = true;
+        bool bDithering = true; // Hides the banding of smooth gradients in the 8-bit output by adding a bit of blue noise
 
         SceneRendererInternalState InternalState; // Internal
 
@@ -1336,6 +1337,7 @@ namespace Eagle
                 bGeometricSpecularAA == other.bGeometricSpecularAA &&
                 LODDistanceScale == other.LODDistanceScale &&
                 bOcclusionCulling == other.bOcclusionCulling &&
+                bDithering == other.bDithering &&
                 BloomSettings == other.BloomSettings;
         }
 

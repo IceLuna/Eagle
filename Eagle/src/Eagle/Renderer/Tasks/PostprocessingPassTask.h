@@ -50,6 +50,7 @@ namespace Eagle
 		bool bChromaticAberration = false;
 		bool bVignette = false;
 		bool bFilmGrain = false;
+		bool bDithering = true;
 
 		uint32_t m_FilmSeed = 0;
 		float m_SeedTimer = 0.0f;

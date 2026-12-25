@@ -12,6 +12,7 @@ layout(push_constant) uniform PushData
     float g_WhitePoint;
     ivec2 g_Size;
     float AgXSaturation;
+    float g_BlueNoisePhase;
 };
 
 layout(binding = 0, r11f_g11f_b10f) uniform readonly image2D g_Color;
@@ -21,6 +22,9 @@ layout(binding = 2) readonly buffer Exposure
     float g_Exposure;
     float g_AverageLuminance;
 };
+#ifdef EG_DITHERING
+layout(binding = 3) uniform sampler2D g_BlueNoise;
+#endif
 
 layout(constant_id = 0) const uint g_TonemappingMethod = TONE_MAPPING_AgX;
 
@@ -43,6 +47,9 @@ void main()
     color = ApplyTonemapping(g_TonemappingMethod, color, g_Exposure, g_WhitePoint, g_PhotolinearScale, agx);
     if (g_TonemappingMethod != TONE_MAPPING_PHOTO_LINEAR)
         color = ApplyGamma(color, g_InvGamma);
+#ifdef EG_DITHERING
+    color = ApplyDithering(color, pixelCoords, g_BlueNoise, g_BlueNoisePhase);
+#endif
 
     imageStore(g_Output, pixelCoords, vec4(color, 1.f));
 }

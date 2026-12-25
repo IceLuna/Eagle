@@ -523,6 +523,25 @@ namespace Eagle
 		sceneRenderer->SetOptions(options);
 	}
 
+	bool Script::Eagle_Renderer_IsDitheringEnabled()
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		const auto& options = sceneRenderer->GetOptions();
+
+		return options.bDithering;
+	}
+
+	void Script::Eagle_Renderer_SetDitheringEnabled(bool bEnabled)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+
+		options.bDithering = bEnabled;
+		sceneRenderer->SetOptions(options);
+	}
+
 	AmbientOcclusion Script::Eagle_Renderer_GetAO()
 	{
 		const auto& scene = Scene::GetCurrentScene();

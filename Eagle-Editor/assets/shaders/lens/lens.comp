@@ -1,4 +1,7 @@
 #include "defines.h"
+#ifdef EG_DITHERING
+#include "postprocessing/utils.h"
+#endif
 
 #define FFX_GPU 1
 #define FFX_GLSL 1
@@ -13,10 +16,14 @@ layout(push_constant) uniform PushData
 	float g_GrainScale;
 	float g_GrainAmount;
     uint g_GrainSeed;
+    float g_BlueNoisePhase;
 };
 
 layout(binding = 0) uniform sampler2D g_Color;
 layout(binding = 1, rgba8) uniform writeonly image2D g_Output;
+#ifdef EG_DITHERING
+layout(binding = 2) uniform sampler2D g_BlueNoise;
+#endif
 
 FfxFloat32 FfxLensSampleR(FfxFloat32x2 fPxPos)
 {
@@ -97,6 +104,9 @@ FfxFloat32 ChromAb()
 
 void StoreLensOutput(FfxInt32x2 iPxPos, FfxFloat32x3 fColor)
 {
+#ifdef EG_DITHERING
+    fColor = ApplyDithering(fColor, iPxPos, g_BlueNoise, g_BlueNoisePhase);
+#endif
     imageStore(g_Output, iPxPos, vec4(fColor, 1.0f));
 }
 

@@ -23,6 +23,19 @@ vec3 ApplyGamma(vec3 color, float gamma)
     return pow(color, vec3(gamma));
 }
 
+vec3 ApplyDithering(vec3 color, ivec2 pixelCoords, sampler2D blueNoise, float phase)
+{
+    const vec3 u = fract(texelFetch(blueNoise, pixelCoords % textureSize(blueNoise, 0), 0).rgb + phase);
+
+    // Uniform [0, 1) -> triangular (-1, 1)
+    const vec3 t = u * 2.f - 1.f;
+    const vec3 noise = sign(t) * (1.f - sqrt(1.f - abs(t)));
+
+    // Less than half a step next to black & white, so that they stay exact (otherwise clamping would make them brighter/darker on average)
+    const vec3 amplitude = clamp(min(color, 1.f - color) * 255.f + 0.49f, 0.f, 1.f);
+    return color + noise * amplitude / 255.f;
+}
+
 vec3 ReinhardTonemap(vec3 color)
 {
     return color / (vec3(1.f) + color);

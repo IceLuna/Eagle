@@ -61,6 +61,8 @@ namespace Eagle
 		FilmGrainScale,
 		FilmGrainAmount,
 		FilmGrainSeedUpdateRate,
+
+		DitheringEnable,
 	};
 
 	// When expanded, new `Sequence*Channel` needs to be created for the type (such as `BoolCurve`)

@@ -1663,6 +1663,7 @@ namespace Eagle
 			UI::PopItemDisabled();
 
 		bSettingsChanged |= UI::ComboEnum<TonemappingMethod>("Tonemapping", options.Tonemapping);
+		bSettingsChanged |= UI::Property("Dithering", options.bDithering, "Hides the banding of smooth gradients by adding a bit of blue noise");
 
 		if (UI::Property("In-game object picking", options.bEnableObjectPicking, "You can disable it through C# when it's not needed to improve performance and reduce memory usage"))
 		{

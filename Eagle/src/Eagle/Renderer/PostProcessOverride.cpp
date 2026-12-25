@@ -123,6 +123,8 @@ namespace Eagle
 			EG_PP_FLOAT(FilmGrainScale, "Film Grain", "Scale", Lens.FilmGrainScale, 0.01f, 0.f, 0.f, ""),
 			EG_PP_FLOAT(FilmGrainAmount, "Film Grain", "Amount", Lens.FilmGrainAmount, 0.01f, 0.f, 0.f, ""),
 			EG_PP_FLOAT(FilmGrainSeedUpdateRate, "Film Grain", "Seed Update Rate", Lens.FilmGrainSeedUpdateRate, 0.005f, 0.f, 0.f, "How often (in seconds) the grain pattern changes"),
+
+			EG_PP_BOOL(DitheringEnable, "Dithering", "Enable", bDithering, "Hides the banding of smooth gradients by adding a bit of blue noise"),
 		};
 
 #undef EG_PP_BOOL
