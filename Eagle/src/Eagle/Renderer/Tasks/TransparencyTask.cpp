@@ -44,7 +44,7 @@ namespace Eagle
 		defines["EG_OIT_LAYERS"] = layersString;
 
 		SetVisualizeCascades(options.bVisualizeCascades);
-		SetSoftShadowsEnabled(options.bEnableSoftShadows);
+		SetPCSSEnabled(options.bEnablePCSS);
 		SetCSMSmoothTransitionEnabled(options.bEnableCSMSmoothTransition);
 		SetFogEnabled(options.FogSettings.bEnable);
 		SetGeometicSpecularAAEnabled(options.bGeometricSpecularAA);
@@ -112,7 +112,7 @@ namespace Eagle
 		const bool bLayersChanged = m_Layers != settings.TransparencyLayers;
 		bool bReloadShader = bLayersChanged;
 		bReloadShader |= SetVisualizeCascades(settings.bVisualizeCascades);
-		bReloadShader |= SetSoftShadowsEnabled(settings.bEnableSoftShadows);
+		bReloadShader |= SetPCSSEnabled(settings.bEnablePCSS);
 		bReloadShader |= SetCSMSmoothTransitionEnabled(settings.bEnableCSMSmoothTransition);
 		bReloadShader |= SetFogEnabled(settings.FogSettings.bEnable);
 		bReloadShader |= SetGeometicSpecularAAEnabled(settings.bGeometricSpecularAA);
@@ -300,7 +300,7 @@ namespace Eagle
 		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
 		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
 		
-		const Ref<Image>& smDistribution = bSoftShadows ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
+		const Ref<Image>& smDistribution = bPCSS ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
 		const Ref<LightCullingTask>& lightCulling = m_Renderer.GetLightCullingTask();
 
 		m_MeshesColorPipeline->SetBuffer(m_Renderer.GetLightMatricesBuffer(), EG_SCENE_SET, EG_BINDING_LIGHT_MATRICES);
@@ -322,6 +322,13 @@ namespace Eagle
 		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
 		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
+
+		if (bPCSS)
+		{
+			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
+			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
+		}
 
 		auto& stats = m_Renderer.GetStats();
 		RenderMeshesTask::DrawCulled(cmd, m_MeshesColorPipeline, buffers, culledMeshes, MaterialBlendMode::Translucent, stats);
@@ -350,7 +357,7 @@ namespace Eagle
 		const auto& iblAsset = m_Renderer.GetSkybox();
 		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
 		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
-		const Ref<Image>& smDistribution = bSoftShadows ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
+		const Ref<Image>& smDistribution = bPCSS ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
 		const Ref<LightCullingTask>& lightCulling = m_Renderer.GetLightCullingTask();
 
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetLightMatricesBuffer(), EG_SCENE_SET, EG_BINDING_LIGHT_MATRICES);
@@ -372,6 +379,13 @@ namespace Eagle
 		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
 		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
+
+		if (bPCSS)
+		{
+			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
+			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
+		}
 
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_OITBuffer, 5, 0);
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetCameraMatricesBuffer(), 5, 1);
@@ -435,6 +449,13 @@ namespace Eagle
 		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
 		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
+
+		if (bPCSS)
+		{
+			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
+			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
+		}
 
 		auto& stats = m_Renderer.GetStats();
 		if (!singleSided.Translucent.IsEmpty())
@@ -501,6 +522,13 @@ namespace Eagle
 		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
 		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
+
+		if (bPCSS)
+		{
+			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
+			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
+		}
 
 		const auto& viewProj = m_Renderer.GetViewProjection();
 		auto& stats = m_Renderer.GetStats();
@@ -954,18 +982,18 @@ namespace Eagle
 		m_OITBuffer = Buffer::Create(specs, "Transparency/OIT");
 	}
 	
-	bool TransparencyTask::SetSoftShadowsEnabled(bool bEnable)
+	bool TransparencyTask::SetPCSSEnabled(bool bEnable)
 	{
-		bSoftShadows = bEnable;
+		bPCSS = bEnable;
 		auto& defines = m_ShaderDefines;
-		auto it = defines.find("EG_SOFT_SHADOWS");
+		auto it = defines.find("EG_PCSS");
 
 		bool bUpdate = false;
 		if (bEnable)
 		{
 			if (it == defines.end())
 			{
-				defines["EG_SOFT_SHADOWS"] = "";
+				defines["EG_PCSS"] = "";
 				bUpdate = true;
 			}
 		}

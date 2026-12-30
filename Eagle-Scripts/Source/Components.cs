@@ -565,7 +565,20 @@ namespace Eagle
             }
             set
             {
-                SetRadius_Native(Parent.ID, ref value);
+                SetRadius_Native(Parent.ID, value);
+            }
+        }
+
+        // The bigger it is, the softer its shadows are (when PCSS is enabled)
+        public float SourceRadius
+        {
+            get
+            {
+                return GetSourceRadius_Native(Parent.ID);
+            }
+            set
+            {
+                SetSourceRadius_Native(Parent.ID, value);
             }
         }
 
@@ -573,7 +586,13 @@ namespace Eagle
         internal static extern float GetRadius_Native(in GUID entityID);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetRadius_Native(in GUID entityID, ref float intensity);
+        internal static extern void SetRadius_Native(in GUID entityID, float radius);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetSourceRadius_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetSourceRadius_Native(in GUID entityID, float value);
     }
 
     public class DirectionalLightComponent : LightComponent
@@ -608,6 +627,19 @@ namespace Eagle
             }
         }
 
+        // Angle subtended by the light's source in degree. The bigger it is, the softer its shadows are (when PCSS is enabled)
+        public float SourceAngle
+        {
+            get
+            {
+                return GetSourceAngle_Native(Parent.ID);
+            }
+            set
+            {
+                SetSourceAngle_Native(Parent.ID, value);
+            }
+        }
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void GetAmbient_Native(in GUID entityID, out Color3 outAmbient);
 
@@ -619,6 +651,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void SetCastsScreenSpaceShadows_Native(GUID entityID, bool bCasts);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetSourceAngle_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetSourceAngle_Native(in GUID entityID, float value);
     }
 
     public class SpotLightComponent : LightComponent
@@ -636,7 +674,7 @@ namespace Eagle
             }
             set
             {
-                SetInnerCutoffAngle_Native(Parent.ID, ref value);
+                SetInnerCutoffAngle_Native(Parent.ID, value);
             }
         }
         public float OuterCutoffAngle
@@ -647,7 +685,7 @@ namespace Eagle
             }
             set
             {
-                SetOuterCutoffAngle_Native(Parent.ID, ref value);
+                SetOuterCutoffAngle_Native(Parent.ID, value);
             }
         }
         public float Distance
@@ -658,7 +696,20 @@ namespace Eagle
             }
             set
             {
-                SetDistance_Native(Parent.ID, ref value);
+                SetDistance_Native(Parent.ID, value);
+            }
+        }
+
+        // The bigger it is, the softer its shadows are (when PCSS is enabled)
+        public float SourceRadius
+        {
+            get
+            {
+                return GetSourceRadius_Native(Parent.ID);
+            }
+            set
+            {
+                SetSourceRadius_Native(Parent.ID, value);
             }
         }
 
@@ -672,13 +723,19 @@ namespace Eagle
         internal static extern float GetDistance_Native(in GUID entityID);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetInnerCutoffAngle_Native(in GUID entityID, ref float innerCutoffAngle);
+        internal static extern void SetInnerCutoffAngle_Native(in GUID entityID, float innerCutoffAngle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetOuterCutoffAngle_Native(in GUID entityID, ref float outerCutoffAngle);
+        internal static extern void SetOuterCutoffAngle_Native(in GUID entityID, float outerCutoffAngle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetDistance_Native(in GUID entityID, ref float distance);
+        internal static extern void SetDistance_Native(in GUID entityID, float distance);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetSourceRadius_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetSourceRadius_Native(in GUID entityID, float value);
     }
 
     public class RectLightComponent : LightComponent

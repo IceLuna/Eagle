@@ -4,6 +4,9 @@
 #include "common_structures.h"
 #include "utils.h"
 #include "shadow_maps/shadows_utils.h"
+#ifdef EG_PCSS
+#include "pcss/pcss.h"
+#endif
 
 vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,
     float metalness, float roughness)
@@ -36,9 +39,9 @@ vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geom
             const float NdotL = clamp(dot(normIncoming, geometryNormal), 0.0, 1.0);
 
             const vec3 samplePos = GetPointLightSamplePosition(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, worldPos, geometryNormal, NdotL);
-            visibility = PointLight_ShadowCalculation(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], samplePos, pointLight.ShadowNearPlane, pointLight.Radius);
+            visibility = PointLight_ShadowCalculation(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, samplePos, geometryNormal);
 #ifdef EG_TRANSLUCENT_SHADOWS
-            coloredVisibility = PointLight_ColoredShadowCalculation(g_PointShadowMapsColored[nonuniformEXT(shadowMapIndex)], -incoming);
+            coloredVisibility = PointLight_ColoredShadowCalculation(g_PointShadowMapsColored[nonuniformEXT(shadowMapIndex)], pointLight, -incoming, geometryNormal);
 #endif
         }
     }
@@ -83,13 +86,12 @@ vec3 CalculateSpotLightRadiance(SpotLight spotLight, vec3 worldPos, vec3 geometr
         const uint shadowMapIndex = spotLight.ShadowMapIndex;
         if (shadowMapIndex < EG_MAX_LIGHT_SHADOW_MAPS)
         {
-            float lightRadiusUV = 0;
             mat4 lightVP = g_LightMatrices[spotLight.ViewProjOffset];
-            const vec3 lightSpacePos = GetSpotLightSpacePosition(g_SpotShadowMaps[nonuniformEXT(shadowMapIndex)], spotLight, lightVP, worldPos, geometryNormal, normIncoming, lightRadiusUV);
+            const vec3 lightSpacePos = GetSpotLightSpacePosition(g_SpotShadowMaps[nonuniformEXT(shadowMapIndex)], spotLight, lightVP, worldPos, geometryNormal, normIncoming);
 
-            visibility = SpotLight_ShadowCalculation(g_SpotShadowMaps[nonuniformEXT(shadowMapIndex)], lightSpacePos, lightRadiusUV);
+            visibility = SpotLight_ShadowCalculation(g_SpotShadowMaps[nonuniformEXT(shadowMapIndex)], spotLight, lightVP, lightSpacePos, geometryNormal);
 #ifdef EG_TRANSLUCENT_SHADOWS
-            coloredVisibility = SpotLight_ColoredShadowCalculation(g_SpotShadowMapsColored[nonuniformEXT(shadowMapIndex)], lightSpacePos);
+            coloredVisibility = SpotLight_ColoredShadowCalculation(g_SpotShadowMapsColored[nonuniformEXT(shadowMapIndex)], spotLight, lightVP, lightSpacePos, geometryNormal);
 #endif
         }
     }
@@ -144,11 +146,10 @@ vec3 CalculateDirectionalLightRadiance(DirectionalLight light, vec3 worldPos, ve
         {
             const mat4 viewProj = g_LightMatrices[light.ViewProjOffset + layer];
 
-            float lightRadiusUV = 0.0;
-            const vec3 lightSpacePos = GetDirectionalLightSamplePosition(g_DirShadowMaps[nonuniformEXT(layer)], viewProj, worldPos, geometryNormal, incoming, lightRadiusUV);
-            visibility = DirLight_ShadowCalculation(g_DirShadowMaps[nonuniformEXT(layer)], lightSpacePos, lightRadiusUV, layer);
+            const vec3 lightSpacePos = GetDirectionalLightSamplePosition(g_DirShadowMaps[nonuniformEXT(layer)], viewProj, worldPos, geometryNormal, incoming);
+            visibility = DirLight_ShadowCalculation(g_DirShadowMaps[nonuniformEXT(layer)], light, viewProj, lightSpacePos, geometryNormal, layer);
 #ifdef EG_TRANSLUCENT_SHADOWS
-            coloredVisibility = DirLight_ColoredShadowCalculation(g_DirShadowMapsColored[nonuniformEXT(layer)], lightSpacePos);
+            coloredVisibility = DirLight_ColoredShadowCalculation(g_DirShadowMapsColored[nonuniformEXT(layer)], light, viewProj, lightSpacePos, geometryNormal, layer);
 #endif
 
 #ifdef EG_CSM_SMOOTH_TRANSITION
@@ -163,12 +164,12 @@ vec3 CalculateDirectionalLightRadiance(DirectionalLight light, vec3 worldPos, ve
 
                     const mat4 nextViewProj = g_LightMatrices[light.ViewProjOffset + layer];
 
-                    const vec3 lightSpacePos = GetDirectionalLightSamplePosition(g_DirShadowMaps[nonuniformEXT(layer)], nextViewProj, worldPos, geometryNormal, incoming, lightRadiusUV);
-                    const float nextVisibility = DirLight_ShadowCalculation(g_DirShadowMaps[nonuniformEXT(layer)], lightSpacePos, lightRadiusUV, layer);
+                    const vec3 lightSpacePos = GetDirectionalLightSamplePosition(g_DirShadowMaps[nonuniformEXT(layer)], nextViewProj, worldPos, geometryNormal, incoming);
+                    const float nextVisibility = DirLight_ShadowCalculation(g_DirShadowMaps[nonuniformEXT(layer)], light, nextViewProj, lightSpacePos, geometryNormal, layer);
                     visibility = mix(visibility, nextVisibility, blendFactor);
 
 #ifdef EG_TRANSLUCENT_SHADOWS
-                    const vec3 nextColoredVisibility = DirLight_ColoredShadowCalculation(g_DirShadowMapsColored[nonuniformEXT(layer)], lightSpacePos);
+                    const vec3 nextColoredVisibility = DirLight_ColoredShadowCalculation(g_DirShadowMapsColored[nonuniformEXT(layer)], light, nextViewProj, lightSpacePos, geometryNormal, layer);
                     coloredVisibility = mix(coloredVisibility, nextColoredVisibility, blendFactor);
 #endif
                 }

@@ -243,6 +243,7 @@ namespace Eagle
 
 			LightComponent::operator=(other);
 			m_Radius = other.m_Radius;
+			m_SourceRadius = other.m_SourceRadius;
 			m_VisualizeRadiusEnabled = other.m_VisualizeRadiusEnabled;
 			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnStateChanged);
 			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnDebugStateChanged);
@@ -293,6 +294,14 @@ namespace Eagle
 
 		float GetRadius() const { return m_Radius; }
 
+		void SetSourceRadius(float radius)
+		{
+			m_SourceRadius = glm::max(0.f, radius);
+			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnStateChanged);
+		}
+
+		float GetSourceRadius() const { return m_SourceRadius; }
+
 		void SetVisualizeRadiusEnabled(bool bEnabled)
 		{
 			if (m_VisualizeRadiusEnabled != bEnabled)
@@ -318,6 +327,7 @@ namespace Eagle
 
 	private:
 		float m_Radius = 1.f;
+		float m_SourceRadius = 0.05f;
 		bool m_VisualizeRadiusEnabled = false;
 	};
 
@@ -339,6 +349,7 @@ namespace Eagle
 			LightComponent::operator=(other);
 
 			m_Ambient = other.m_Ambient;
+			m_SourceAngle = other.m_SourceAngle;
 			bVisualizeDirection = other.bVisualizeDirection;
 			m_bCastsScreenSpaceShadows = other.m_bCastsScreenSpaceShadows;
 			Parent.SignalComponentChanged<DirectionalLightComponent>(Notification::OnStateChanged);
@@ -390,6 +401,14 @@ namespace Eagle
 
 		const glm::vec3& GetAmbientColor() const { return m_Ambient; }
 
+		void SetSourceAngle(float angle)
+		{
+			m_SourceAngle = glm::clamp(angle, 0.f, 90.f);
+			Parent.SignalComponentChanged<DirectionalLightComponent>(Notification::OnStateChanged);
+		}
+
+		float GetSourceAngle() const { return m_SourceAngle; }
+
 		void SetVisualizeDirectionEnabled(bool bEnabled)
 		{
 			if (bVisualizeDirection != bEnabled)
@@ -423,6 +442,7 @@ namespace Eagle
 
 	private:
 		glm::vec3 m_Ambient = glm::vec3(0.f);
+		float m_SourceAngle = 0.5357f; // The sun
 		bool bVisualizeDirection = false;
 		bool m_bCastsScreenSpaceShadows = true;
 	};
@@ -445,6 +465,7 @@ namespace Eagle
 			m_InnerCutOffAngle = other.m_InnerCutOffAngle;
 			m_OuterCutOffAngle = other.m_OuterCutOffAngle;
 			m_Distance = other.m_Distance;
+			m_SourceRadius = other.m_SourceRadius;
 			m_VisualizeDistanceEnabled = other.m_VisualizeDistanceEnabled;
 
 			Parent.SignalComponentChanged<SpotLightComponent>(Notification::OnDebugStateChanged);
@@ -512,6 +533,14 @@ namespace Eagle
 
 		float GetDistance() const { return m_Distance; }
 
+		void SetSourceRadius(float radius)
+		{
+			m_SourceRadius = glm::max(0.f, radius);
+			Parent.SignalComponentChanged<SpotLightComponent>(Notification::OnStateChanged);
+		}
+
+		float GetSourceRadius() const { return m_SourceRadius; }
+
 		void SetVisualizeDistanceEnabled(bool bEnabled)
 		{
 			if (m_VisualizeDistanceEnabled != bEnabled)
@@ -538,6 +567,7 @@ namespace Eagle
 		float m_InnerCutOffAngle = 25.f;
 		float m_OuterCutOffAngle = 45.f;
 		float m_Distance = 1.f;
+		float m_SourceRadius = 0.05f;
 		bool m_VisualizeDistanceEnabled = false;
 	};
 

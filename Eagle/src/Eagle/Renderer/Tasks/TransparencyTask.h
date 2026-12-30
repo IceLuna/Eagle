@@ -68,7 +68,7 @@ namespace Eagle
 		void InitEntityIDPipelines();
 		void InitOITBuffer();
 
-		bool SetSoftShadowsEnabled(bool bEnable);
+		bool SetPCSSEnabled(bool bEnable);
 		bool SetVisualizeCascades(bool bVisualize);
 		bool SetCSMSmoothTransitionEnabled(bool bEnabled);
 		bool SetFogEnabled(bool bEnabled);
@@ -112,7 +112,7 @@ namespace Eagle
 
 		uint64_t m_TexturesUpdatedFrames[RendererConfig::FramesInFlight] = { 0 };
 
-		bool bSoftShadows = false;
+		bool bPCSS = false;
 		bool bVisualizeCascades = false;
 		bool bStutterlessShaders = false;
 		bool bFog = false;

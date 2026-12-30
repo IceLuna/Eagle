@@ -21,11 +21,11 @@ int GetCascadeIndex(in DirectionalLight light, float cascadeDepth)
 const float s_NormalOffsetMin = 0.5;
 const float s_NormalOffsetMax = 2.0;
 
-// Radius of the soft shadow filter in shadow-map texels
+// Min radius of the soft shadow (PCSS) filter in shadow-map texels
 const float s_SoftShadowRadiusTexels = 1.5;
 
 // Radius to account for PCF filters sampling near texels, which can be reported as a blocker on slopes, if we don't offset enough.
-#ifdef EG_SOFT_SHADOWS
+#ifdef EG_PCSS
 const float s_ShadowFilterRadiusTexels = s_SoftShadowRadiusTexels;
 #else
 const float s_ShadowFilterRadiusTexels = 1.0;
@@ -59,17 +59,20 @@ vec3 GetPointLightSamplePosition(samplerCubeShadow shadowMap, PointLight light, 
 	{
 		vec3 axis;
 		const float texelWorldSize = GetCubeShadowMapTexelWorldSize(shadowMap, worldPos - light.Position, axis);
+#ifdef EG_PCSS
+		// PCSS's taps follow the receiver's plane, so it doesn't need the slope to the cube face, which jumps at the cube's edges & shifts the shadow there
+		normalOffset = GetShadowNormalOffset(geomNormal, NdotL, texelWorldSize);
+#else
 		normalOffset = GetShadowNormalOffset(geomNormal, dot(geomNormal, -axis), texelWorldSize);
+#endif
 	}
 
 	return (worldPos + normalOffset) - light.Position;
 }
 
 // Applies normal offset
-vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, out float lightRadiusUV)
+vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming)
 {
-	lightRadiusUV = 0;
-
 	float NdotL = dot(geomNormal, normIncoming);
 	vec3 normalOffset = vec3(0);
 	if (NdotL > 0)
@@ -79,31 +82,6 @@ vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 
 		const float axisDepth = dot(worldPos - light.Position, light.Direction);
 		const float texelWorldSize = 2.0 * tan(light.OuterCutOffRadians) * axisDepth / shadowMapSize;
 		normalOffset = GetShadowNormalOffset(geomNormal, dot(geomNormal, -light.Direction), texelWorldSize);
-
-		lightRadiusUV = s_SoftShadowRadiusTexels / shadowMapSize;
-	}
-
-	vec4 lightSpacePos = lightVP * vec4(worldPos + normalOffset, 1.0);
-	lightSpacePos.xyz /= lightSpacePos.w;
-
-	return lightSpacePos.xyz;
-}
-
-vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming, out float lightRadiusUV)
-{
-	lightRadiusUV = 0;
-
-	float NdotL = dot(geomNormal, normIncoming);
-	vec3 normalOffset = vec3(0);
-	if (NdotL > 0)
-	{
-		// The projection is orthographic & its view is a rotation & a translation, so the length of the projection's first row is `2 / cascadeWidth`
-		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
-		const float cascadeWidth = 2.0 / length(vec3(lightVP[0][0], lightVP[1][0], lightVP[2][0]));
-		const float texelWorldSize = cascadeWidth / shadowMapSize;
-		normalOffset = GetShadowNormalOffset(geomNormal, NdotL, texelWorldSize);
-
-		lightRadiusUV = s_SoftShadowRadiusTexels / shadowMapSize;
 	}
 
 	vec4 lightSpacePos = lightVP * vec4(worldPos + normalOffset, 1.0);
@@ -114,15 +92,21 @@ vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, 
 
 vec3 GetDirectionalLightSamplePosition(sampler2DShadow shadowMap, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming)
 {
-	float lightRadiusUV = 0.0;
-	return GetDirectionalLightSamplePosition(shadowMap, lightVP, worldPos, geomNormal, normIncoming, lightRadiusUV);
-}
+	float NdotL = dot(geomNormal, normIncoming);
+	vec3 normalOffset = vec3(0);
+	if (NdotL > 0)
+	{
+		// The projection is orthographic & its view is a rotation & a translation, so the length of the projection's first row is `2 / cascadeWidth`
+		const float shadowMapSize = float(textureSize(shadowMap, 0).x);
+		const float cascadeWidth = 2.0 / length(vec3(lightVP[0][0], lightVP[1][0], lightVP[2][0]));
+		const float texelWorldSize = cascadeWidth / shadowMapSize;
+		normalOffset = GetShadowNormalOffset(geomNormal, NdotL, texelWorldSize);
+	}
 
-// Applies normal offset
-vec3 GetSpotLightSpacePosition(sampler2DShadow shadowMap, SpotLight light, mat4 lightVP, vec3 worldPos, vec3 geomNormal, vec3 normIncoming)
-{
-	float lightRadiusUV = 0;
-	return GetSpotLightSpacePosition(shadowMap, light, lightVP, worldPos, geomNormal, normIncoming, lightRadiusUV);
+	vec4 lightSpacePos = lightVP * vec4(worldPos + normalOffset, 1.0);
+	lightSpacePos.xyz /= lightSpacePos.w;
+
+	return lightSpacePos.xyz;
 }
 
 // Castano's optimized PCF ("Shadow Mapping Summary", The Witness).
@@ -156,150 +140,7 @@ float ShadowVisibility_PCF(sampler2DShadow shadowMap, vec2 uv, float currentDept
 		 + tapWeights1.x * tapWeights1.y * texture(shadowMap, vec3(uv + vec2(tapOffsets1.x, tapOffsets1.y), currentDepth));
 }
 
-#ifdef EG_SOFT_SHADOWS
-
-float DirLight_ShadowCalculation_Soft(sampler2DShadow shadowMap, vec3 fragPosLightSpace, float lightRadiusUV, int cascade)
-{
-	const float bias = s_BaseBias;
-	const float currentDepth = fragPosLightSpace.z + bias;
-	const vec2 uv = fragPosLightSpace.xy * 0.5 + 0.5;
-	const ivec2 pixel = ivec2(mod(EG_PIXEL_COORDS, vec2(EG_SM_DISTRIBUTION_TEXTURE_SIZE)));
-
-	float visibilitySum = 0.0;
-	uint samples = 0;
-
-	const int earlySamples = 8;
-	for (int i = 0; i < earlySamples / 2; ++i)
-	{
-		const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-		const vec2 offset0 = offsets.xy * lightRadiusUV;
-		const vec2 offset1 = offsets.zw * lightRadiusUV;
-
-		visibilitySum += texture(shadowMap, vec3(uv + offset0, currentDepth));
-		visibilitySum += texture(shadowMap, vec3(uv + offset1, currentDepth));
-
-		samples += 2;
-	}
-
-	float visibility = visibilitySum / samples;
-
-	if (visibility > 0.0 && visibility < 1.0)
-	{
-		const int totalSamples = EG_SM_DISTRIBUTION_FILTER_SIZE * EG_SM_DISTRIBUTION_FILTER_SIZE;
-		for (int i = earlySamples / 2; i < totalSamples / 2; ++i)
-		{
-			const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-			const vec2 offset0 = offsets.xy * lightRadiusUV;
-			const vec2 offset1 = offsets.zw * lightRadiusUV;
-
-			visibilitySum += texture(shadowMap, vec3(uv + offset0, currentDepth));
-			visibilitySum += texture(shadowMap, vec3(uv + offset1, currentDepth));
-
-			samples += 2;
-		}
-
-		visibility = visibilitySum / float(samples);
-	}
-
-	return visibility;
-}
-
-float PointLight_ShadowCalculation_Soft(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
-{
-	const float bias = s_BaseBias;
-	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
-	const ivec2 pixel = ivec2(mod(EG_PIXEL_COORDS, vec2(EG_SM_DISTRIBUTION_TEXTURE_SIZE)));
-
-	float visibilitySum = 0.f;
-	uint samples = 0;
-
-	vec3 axis;
-	const float diskRadius = s_SoftShadowRadiusTexels * GetCubeShadowMapTexelWorldSize(depthTexture, samplePos, axis);
-	const vec3 tangent = axis.yzx * diskRadius;
-	const vec3 bitangent = axis.zxy * diskRadius;
-	for (int i = 0; i < 4; ++i)
-	{
-		const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-		const vec3 offset0 = tangent * offsets.x + bitangent * offsets.y;
-		const vec3 offset1 = tangent * offsets.z + bitangent * offsets.w;
-
-		visibilitySum += texture(depthTexture, vec4(samplePos + offset0, currentDepth)).r;
-		visibilitySum += texture(depthTexture, vec4(samplePos + offset1, currentDepth)).x;
-
-		samples += 2;
-	}
-	float visibility = visibilitySum / samples;
-
-	if (visibility > 0.0 && visibility < 1.0)
-	{
-		const int totalSamples = EG_SM_DISTRIBUTION_FILTER_SIZE * EG_SM_DISTRIBUTION_FILTER_SIZE;
-		for (int i = 4; i < totalSamples / 2; ++i)
-		{
-			const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-			const vec3 offset0 = tangent * offsets.x + bitangent * offsets.y;
-			const vec3 offset1 = tangent * offsets.z + bitangent * offsets.w;
-
-			visibilitySum += texture(depthTexture, vec4(samplePos + offset0, currentDepth)).r;
-			visibilitySum += texture(depthTexture, vec4(samplePos + offset1, currentDepth)).x;
-
-			samples += 2;
-		}
-
-		visibility = visibilitySum / samples;
-	}
-
-	return visibility;
-}
-
-float SpotLight_ShadowCalculation_Soft(sampler2DShadow shadowMap, vec3 fragPosLightSpace, float lightRadiusUV)
-{
-	const float bias = s_BaseBias;
-	const float currentDepth = fragPosLightSpace.z + bias;
-	const vec2 uv = fragPosLightSpace.xy * 0.5 + 0.5;
-	const ivec2 pixel = ivec2(mod(EG_PIXEL_COORDS, vec2(EG_SM_DISTRIBUTION_TEXTURE_SIZE)));
-
-	float visibilitySum = 0.0;
-	uint samples = 0;
-
-	const int earlySamples = 8;
-	for (int i = 0; i < earlySamples / 2; ++i)
-	{
-		const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-		const vec2 offset0 = offsets.xy * lightRadiusUV;
-		const vec2 offset1 = offsets.zw * lightRadiusUV;
-
-		visibilitySum += texture(shadowMap, vec3(uv + offset0, currentDepth));
-		visibilitySum += texture(shadowMap, vec3(uv + offset1, currentDepth));
-
-		samples += 2;
-	}
-
-	float visibility = visibilitySum / samples;
-
-	if (visibility > 0.0 && visibility < 1.0)
-	{
-		const int totalSamples = EG_SM_DISTRIBUTION_FILTER_SIZE * EG_SM_DISTRIBUTION_FILTER_SIZE;
-		for (int i = earlySamples / 2; i < totalSamples / 2; ++i)
-		{
-			const vec4 offsets = texelFetch(g_SmDistribution, ivec3(i, pixel), 0);
-			const vec2 offset0 = offsets.xy * lightRadiusUV;
-			const vec2 offset1 = offsets.zw * lightRadiusUV;
-
-			visibilitySum += texture(shadowMap, vec3(uv + offset0, currentDepth));
-			visibilitySum += texture(shadowMap, vec3(uv + offset1, currentDepth));
-
-			samples += 2;
-		}
-
-		visibility = visibilitySum / float(samples);
-	}
-
-	return visibility;
-}
-
-#endif
-
-float DirLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLightSpace, float lightRadiusUV, int cascade)
+float DirLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLightSpace)
 {
 	const vec2 uv = fragPosLightSpace.xy * 0.5 + 0.5;
 	const float currentDepth = fragPosLightSpace.z + s_BaseBias;
@@ -330,7 +171,7 @@ float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 sam
 		 + tapWeights1.x * tapWeights1.y * texture(depthTexture, vec4(samplePos + tangent * tapOffsets1.x + bitangent * tapOffsets1.y, currentDepth));
 }
 
-float SpotLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLightSpace, float lightRadiusUV)
+float SpotLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLightSpace)
 {
 	const vec2 uv = fragPosLightSpace.xy * 0.5 + 0.5;
 	const float currentDepth = fragPosLightSpace.z + s_BaseBias;
@@ -405,43 +246,43 @@ vec3 SpotLight_ColoredShadowCalculation_Hard(sampler2D coloredTexture, vec3 frag
 }
 
 // 0 = in shadow, 1 = not in shadow
-#ifdef EG_SOFT_SHADOWS
-#define DirLight_ShadowCalculation(depthTexture, fragPos_LS, lightRadiusUV, cascade) DirLight_ShadowCalculation_Soft(depthTexture, fragPos_LS, lightRadiusUV, cascade)
+#ifdef EG_PCSS
+#define DirLight_ShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade) DirLight_ShadowCalculation_PCSS(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade)
 #else
-#define DirLight_ShadowCalculation(depthTexture, fragPos_LS, lightRadiusUV, cascade) DirLight_ShadowCalculation_Hard(depthTexture, fragPos_LS, lightRadiusUV, cascade)
+#define DirLight_ShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade) DirLight_ShadowCalculation_Hard(depthTexture, fragPos_LS)
 #endif
 
 // 0 = in shadow, 1 = not in shadow
-#ifdef EG_SOFT_SHADOWS
-#define PointLight_ShadowCalculation(depthTexture, lightToFrag, nearDistance, farDistance) PointLight_ShadowCalculation_Soft(depthTexture, lightToFrag, nearDistance, farDistance)
+#ifdef EG_PCSS
+#define PointLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) PointLight_ShadowCalculation_PCSS(depthTexture, light, samplePos, geomNormal)
 #else
-#define PointLight_ShadowCalculation(depthTexture, lightToFrag, nearDistance, farDistance) PointLight_ShadowCalculation_Hard(depthTexture, lightToFrag, nearDistance, farDistance)
+#define PointLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) PointLight_ShadowCalculation_Hard(depthTexture, samplePos, light.ShadowNearPlane, light.Radius)
 #endif
 
 // 0 = in shadow, 1 = not in shadow
-#ifdef EG_SOFT_SHADOWS
-#define SpotLight_ShadowCalculation(depthTexture, fragPos_LS, lightRadiusUV) SpotLight_ShadowCalculation_Soft(depthTexture, fragPos_LS, lightRadiusUV)
+#ifdef EG_PCSS
+#define SpotLight_ShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal) SpotLight_ShadowCalculation_PCSS(depthTexture, light, lightVP, fragPos_LS, geomNormal)
 #else
-#define SpotLight_ShadowCalculation(depthTexture, fragPos_LS, lightRadiusUV) SpotLight_ShadowCalculation_Hard(depthTexture, fragPos_LS, lightRadiusUV)
+#define SpotLight_ShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal) SpotLight_ShadowCalculation_Hard(depthTexture, fragPos_LS)
 #endif
 
-#ifdef EG_SOFT_SHADOWS
-#define DirLight_ColoredShadowCalculation(depthTexture, fragPos_LS) DirLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
+#ifdef EG_PCSS
+#define DirLight_ColoredShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade) DirLight_ColoredShadowCalculation_PCSS(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade)
 #else
-#define DirLight_ColoredShadowCalculation(depthTexture, fragPos_LS) DirLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
+#define DirLight_ColoredShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade) DirLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
 #endif
 
 // 0 = in shadow, 1 = not in shadow
-#ifdef EG_SOFT_SHADOWS
-#define PointLight_ColoredShadowCalculation(depthTexture, lightToFrag) PointLight_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
+#ifdef EG_PCSS
+#define PointLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) PointLight_ColoredShadowCalculation_PCSS(depthTexture, light, lightToFrag, geomNormal)
 #else
-#define PointLight_ColoredShadowCalculation(depthTexture, lightToFrag) PointLight_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
+#define PointLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) PointLight_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
 #endif
 
-#ifdef EG_SOFT_SHADOWS
-#define SpotLight_ColoredShadowCalculation(depthTexture, fragPos_LS) SpotLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
+#ifdef EG_PCSS
+#define SpotLight_ColoredShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal) SpotLight_ColoredShadowCalculation_PCSS(depthTexture, light, lightVP, fragPos_LS, geomNormal)
 #else
-#define SpotLight_ColoredShadowCalculation(depthTexture, fragPos_LS) SpotLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
+#define SpotLight_ColoredShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal) SpotLight_ColoredShadowCalculation_Hard(depthTexture, fragPos_LS)
 #endif
 
 #endif

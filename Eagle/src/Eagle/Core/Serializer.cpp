@@ -88,7 +88,7 @@ namespace Eagle
 
 		out << YAML::Key << "RendererSettings" << YAML::Value << YAML::BeginMap;
 
-		out << YAML::Key << "SoftShadows" << YAML::Value << settings.bEnableSoftShadows;
+		out << YAML::Key << "SoftShadows" << YAML::Value << settings.bEnablePCSS;
 		out << YAML::Key << "TranslucentShadows" << YAML::Value << settings.bTranslucentShadows;
 		out << YAML::Key << "ShadowsSmoothTransition" << YAML::Value << settings.bEnableCSMSmoothTransition;
 		out << YAML::Key << "EnableObjectPicking" << YAML::Value << settings.bEnableObjectPicking;
@@ -294,7 +294,7 @@ namespace Eagle
 		}
 
 		if (auto softShadows = data["SoftShadows"])
-			settings.bEnableSoftShadows = softShadows.as<bool>();
+			settings.bEnablePCSS = softShadows.as<bool>();
 		if (auto translucentShadows = data["TranslucentShadows"])
 			settings.bTranslucentShadows = translucentShadows.as<bool>();
 		if (auto smoothShadows = data["ShadowsSmoothTransition"])

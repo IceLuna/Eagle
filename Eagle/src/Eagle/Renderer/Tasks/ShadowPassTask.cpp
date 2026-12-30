@@ -223,7 +223,7 @@ namespace Eagle
 	{
 		PipelineGraphicsState state = pipeline->GetState();
 
-		// Here we're assuming the volumetric depth is the last one. Assert, in case it ever changes, since it uses `Max` blend op
+		// Here we're assuming the colored depth is the last one. Assert, in case it ever changes, since it uses `Max` blend op
 		EG_CORE_ASSERT(state.ColorAttachments.back().BlendingState.BlendOp == BlendOperation::Max);
 		state.ColorAttachments.pop_back();
 
@@ -242,7 +242,8 @@ namespace Eagle
 	{
 		bVolumetricLightsEnabled = m_Renderer.GetOptions().VolumetricSettings.bEnable;
 		bTranslucencyShadowsEnabled = m_Renderer.GetOptions().bTranslucentShadows;
-		bUseVolumetricLights = bVolumetricLightsEnabled && bTranslucencyShadowsEnabled;
+		bPCSS = m_Renderer.GetOptions().bEnablePCSS;
+		bOutputColoredDepth = (bVolumetricLightsEnabled || bPCSS) && bTranslucencyShadowsEnabled;
 		m_Settings.bUse16BitDepth = m_Renderer.GetOptions().ShadowsSettings.bUse16BitDepth;
 
 		m_ColoredShadowMapSampler = Sampler::Create(FilterMode::Bilinear, AddressMode::ClampToOpaqueWhite, CompareOperation::Never, 0.f, 0.f, 1.f);
@@ -352,7 +353,7 @@ namespace Eagle
 		{
 			coloredShadowMaps.resize(slotsCount, RenderManager::GetDummyImageCube());
 			translucentFramebuffers.resize(slotsCount);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				depthShadowMaps.resize(slotsCount, RenderManager::GetDummyImageR16Cube());
 		}
 
@@ -368,7 +369,7 @@ namespace Eagle
 			{
 				coloredShadowMaps[slot] = RenderManager::GetDummyImageCube();
 				translucentFramebuffers[slot].reset();
-				if (bUseVolumetricLights)
+				if (bOutputColoredDepth)
 					depthShadowMaps[slot] = RenderManager::GetDummyImageR16Cube();
 			}
 		}
@@ -410,16 +411,16 @@ namespace Eagle
 					bUpdateFb = true;
 				}
 
-				const bool bVolumetricDepth = bUseVolumetricLights && pointLight.IsVolumetric();
-				if (bVolumetricDepth)
+				const bool bColoredDepth = LightOutputsColoredDepth(pointLight.IsVolumetric());
+				if (bColoredDepth)
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Point Lights/Colored Volumetric Depth#" + std::to_string(i), true);
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Point Lights/Colored Depth#" + std::to_string(i), true);
 						bUpdateFb = true;
 					}
 				}
-				else if (bUseVolumetricLights && depthShadowMaps[i] != RenderManager::GetDummyImageR16Cube())
+				else if (bOutputColoredDepth && depthShadowMaps[i] != RenderManager::GetDummyImageR16Cube())
 				{
 					depthShadowMaps[i] = RenderManager::GetDummyImageR16Cube();
 					bUpdateFb = true;
@@ -430,12 +431,12 @@ namespace Eagle
 					std::vector<Ref<Image>> attachments;
 					attachments.reserve(3);
 					attachments.push_back(coloredShadowMaps[i]);
-					if (bVolumetricDepth)
+					if (bColoredDepth)
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
-					const auto& renderPassPipeline = (bVolumetricDepth || !bUseVolumetricLights) ? translucentPipeline : m_NonVolumetricPLPipelines.Meshes;
+					// Note: if no light renders the colored depth, the translucent pipelines are already without it
+					const auto& renderPassPipeline = (bColoredDepth || !bOutputColoredDepth) ? translucentPipeline : m_NonVolumetricPLPipelines.Meshes;
 					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 				}
 			}
@@ -474,7 +475,7 @@ namespace Eagle
 		{
 			coloredShadowMaps.resize(slotsCount, RenderManager::GetDummyImage());
 			translucentFramebuffers.resize(slotsCount);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				depthShadowMaps.resize(slotsCount, RenderManager::GetDummyImageR16());
 		}
 
@@ -490,7 +491,7 @@ namespace Eagle
 			{
 				coloredShadowMaps[slot] = RenderManager::GetDummyImage();
 				translucentFramebuffers[slot].reset();
-				if (bUseVolumetricLights)
+				if (bOutputColoredDepth)
 					depthShadowMaps[slot] = RenderManager::GetDummyImageR16();
 			}
 		}
@@ -526,16 +527,16 @@ namespace Eagle
 					bUpdateFb = true;
 				}
 
-				const bool bVolumetricDepth = bUseVolumetricLights && spotLight.IsVolumetric();
-				if (bVolumetricDepth)
+				const bool bColoredDepth = LightOutputsColoredDepth(spotLight.IsVolumetric());
+				if (bColoredDepth)
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Spot Lights/Colored Volumetric Depth#" + std::to_string(i), false);
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Spot Lights/Colored Depth#" + std::to_string(i), false);
 						bUpdateFb = true;
 					}
 				}
-				else if (bUseVolumetricLights && depthShadowMaps[i] != RenderManager::GetDummyImageR16())
+				else if (bOutputColoredDepth && depthShadowMaps[i] != RenderManager::GetDummyImageR16())
 				{
 					depthShadowMaps[i] = RenderManager::GetDummyImageR16();
 					bUpdateFb = true;
@@ -546,12 +547,12 @@ namespace Eagle
 					std::vector<Ref<Image>> attachments;
 					attachments.reserve(3);
 					attachments.push_back(coloredShadowMaps[i]);
-					if (bVolumetricDepth)
+					if (bColoredDepth)
 						attachments.push_back(depthShadowMaps[i]);
 					attachments.push_back(shadowMaps[i]);
 
-					// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
-					const auto& renderPassPipeline = (bVolumetricDepth || !bUseVolumetricLights) ? translucentPipeline : m_NonVolumetricSLPipelines.Meshes;
+					// Note: if no light renders the colored depth, the translucent pipelines are already without it
+					const auto& renderPassPipeline = (bColoredDepth || !bOutputColoredDepth) ? translucentPipeline : m_NonVolumetricSLPipelines.Meshes;
 					translucentFramebuffers[i] = Framebuffer::Create(attachments, smSize, renderPassPipeline->GetRenderPassHandle());
 				}
 			}
@@ -566,8 +567,8 @@ namespace Eagle
 			CreateIfNeededDirectionalLightShadowMaps();
 			if (bTranslucencyShadowsEnabled)
 			{
-				const bool bVolumetricDepth = bUseVolumetricLights && dirLight.IsVolumetric();
-				if (bVolumetricDepth != (m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16()))
+				const bool bColoredDepth = LightOutputsColoredDepth(dirLight.IsVolumetric());
+				if (bColoredDepth != (m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16()))
 					FreeColoredDirectionalLightShadowMaps();
 
 				CreateIfNeededColoredDirectionalLightShadowMaps();
@@ -666,7 +667,7 @@ namespace Eagle
 			if (bTranslucencyShadowsEnabled)
 			{
 				addColor(coloredShadowMaps[slot]);
-				if (bUseVolumetricLights && bVolumetricLight)
+				if (LightOutputsColoredDepth(bVolumetricLight))
 					addColor(coloredDepthShadowMaps[slot]);
 			}
 		};
@@ -696,7 +697,7 @@ namespace Eagle
 				for (const auto& sm : m_DLCShadowMaps)
 					addColor(sm);
 			}
-			if (bUseVolumetricLights && dirLight.IsVolumetric())
+			if (LightOutputsColoredDepth(dirLight.IsVolumetric()))
 			{
 				for (const auto& sm : m_DLCDShadowMaps)
 					addColor(sm);
@@ -719,7 +720,7 @@ namespace Eagle
 			if (bTranslucencyShadowsEnabled)
 			{
 				shadowMaps.push_back(coloredShadowMaps[slot]);
-				if (bUseVolumetricLights && bVolumetricLight)
+				if (LightOutputsColoredDepth(bVolumetricLight))
 					shadowMaps.push_back(coloredDepthShadowMaps[slot]);
 			}
 		};
@@ -751,7 +752,8 @@ namespace Eagle
 	{
 		if (settings.ShadowsSettings == m_Settings &&
 			settings.VolumetricSettings.bEnable == bVolumetricLightsEnabled &&
-			settings.bTranslucentShadows == bTranslucencyShadowsEnabled)
+			settings.bTranslucentShadows == bTranslucencyShadowsEnabled &&
+			settings.bEnablePCSS == bPCSS)
 			return;
 
 		const bool bDirLightChanged = !m_Settings.DirLightsEqual(settings.ShadowsSettings);
@@ -760,20 +762,21 @@ namespace Eagle
 		const bool bDepthFormatChanged = m_Settings.bUse16BitDepth != settings.ShadowsSettings.bUse16BitDepth;
 		m_Settings = settings.ShadowsSettings;
 
-		const bool bVolumetricChanged = bVolumetricLightsEnabled != settings.VolumetricSettings.bEnable;
+		const bool bColoredDepthChanged = bVolumetricLightsEnabled != settings.VolumetricSettings.bEnable || bPCSS != settings.bEnablePCSS;
 		const bool bTranslucencyShadowsChanged = bTranslucencyShadowsEnabled != settings.bTranslucentShadows;
 
 		bVolumetricLightsEnabled = settings.VolumetricSettings.bEnable;
 		bTranslucencyShadowsEnabled = settings.bTranslucentShadows;
+		bPCSS = settings.bEnablePCSS;
 
 		// Disable if no translucent shadows
-		bUseVolumetricLights = bVolumetricLightsEnabled && bTranslucencyShadowsEnabled;
+		bOutputColoredDepth = (bVolumetricLightsEnabled || bPCSS) && bTranslucencyShadowsEnabled;
 
 		if (bDepthFormatChanged)
 		{
 			InitPipelines();
 		}
-		else if (bTranslucencyShadowsChanged || bVolumetricChanged)
+		else if (bTranslucencyShadowsChanged || bColoredDepthChanged)
 		{
 			InitTranslucentMeshPipelines();
 			InitTranslucentSkeletalMeshPipelines();
@@ -795,7 +798,7 @@ namespace Eagle
 				}
 			}
 		}
-		else if (bTranslucencyShadowsEnabled && (bVolumetricChanged || bTranslucencyShadowsChanged))
+		else if (bTranslucencyShadowsEnabled && (bColoredDepthChanged || bTranslucencyShadowsChanged))
 		{
 			if (m_DLShadowMaps[0] != RenderManager::GetDummyDepthImage()) // Init only if main DirLight shadows maps are initialized
 				InitColoredDirectionalLightShadowMaps();
@@ -815,7 +818,7 @@ namespace Eagle
 			m_PLFramebuffers.clear();
 			HandleColoredPointLightShadowMaps();
 		}
-		else if (bTranslucencyShadowsChanged || bVolumetricChanged)
+		else if (bTranslucencyShadowsChanged || bColoredDepthChanged)
 			HandleColoredPointLightShadowMaps();
 
 		if (bSpotLightChanged || bDepthFormatChanged)
@@ -824,7 +827,7 @@ namespace Eagle
 			m_SLFramebuffers.clear();
 			HandleColoredSpotLightShadowMaps();
 		}
-		else if (bTranslucencyShadowsChanged || bVolumetricChanged)
+		else if (bTranslucencyShadowsChanged || bColoredDepthChanged)
 			HandleColoredSpotLightShadowMaps();
 	}
 
@@ -894,8 +897,8 @@ namespace Eagle
 		m_NonVolumetricPLPipelines = {};
 		m_NonVolumetricSLPipelines = {};
 
-		// Note: without volumetric lights, translucent pipelines don't output volumetric depth already
-		if (!bUseVolumetricLights)
+		// Note: if no light renders the colored depth, the translucent pipelines are already without it
+		if (!HasNonVolumetricPipelines())
 			return;
 
 		const auto init = [](NonVolumetricPipelines& result, const Ref<PipelineGraphics>& meshes, const Ref<PipelineGraphics>& skeletalMeshes,
@@ -915,7 +918,7 @@ namespace Eagle
 
 	ShadowPassTask::LightTypePipelines ShadowPassTask::GetNonVolumetricPipelines(LightTypePipelines pipelines, NonVolumetricPipelines& nonVolumetricPipelines)
 	{
-		if (!bUseVolumetricLights)
+		if (!HasNonVolumetricPipelines())
 			return pipelines;
 
 		const uint32_t frameIndex = RenderManager::GetCurrentFrameIndex();
@@ -1124,7 +1127,7 @@ namespace Eagle
 		const LightTypePipelines pipelines = GetPointLightPipelines();
 		PreparePipelines(pipelines);
 		const LightTypePipelines nonVolumetricPipelines = GetNonVolumetricPipelines(pipelines, m_NonVolumetricPLPipelines);
-		if (bUseVolumetricLights)
+		if (HasNonVolumetricPipelines())
 			PreparePipelines(nonVolumetricPipelines);
 
 		const auto& pointLights = m_Renderer.GetCulledPointLights();
@@ -1154,7 +1157,7 @@ namespace Eagle
 		const LightTypePipelines pipelines = GetSpotLightPipelines();
 		PreparePipelines(pipelines);
 		const LightTypePipelines nonVolumetricPipelines = GetNonVolumetricPipelines(pipelines, m_NonVolumetricSLPipelines);
-		if (bUseVolumetricLights)
+		if (HasNonVolumetricPipelines())
 			PreparePipelines(nonVolumetricPipelines);
 
 		const auto& lightMatrices = m_Renderer.GetLightMatrices();
@@ -1257,7 +1260,7 @@ namespace Eagle
 	void ShadowPassTask::InitTranslucentMeshPipelines()
 	{
 		ShaderDefines fragmentDefines;
-		if (bUseVolumetricLights)
+		if (bOutputColoredDepth)
 			fragmentDefines["EG_OUTPUT_DEPTH"] = "";
 
 		// For directional light
@@ -1301,7 +1304,7 @@ namespace Eagle
 
 			state.DepthStencilAttachment = depthAttachment;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
 			
@@ -1354,7 +1357,7 @@ namespace Eagle
 			depthColorAttachment.BlendingState.BlendOp = BlendOperation::Max;
 
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentMPLPipeline, state);
@@ -1405,7 +1408,7 @@ namespace Eagle
 			depthColorAttachment.BlendingState.BlendOp = BlendOperation::Max;
 
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentMSLPipeline, state);
@@ -1549,7 +1552,7 @@ namespace Eagle
 	void ShadowPassTask::InitTranslucentSkeletalMeshPipelines()
 	{
 		ShaderDefines fragmentDefines;
-		if (bUseVolumetricLights)
+		if (bOutputColoredDepth)
 			fragmentDefines["EG_OUTPUT_DEPTH"] = "";
 
 		// For directional light
@@ -1591,7 +1594,7 @@ namespace Eagle
 			state.FragmentShader = Shader::Create("shadow_maps/shadow_map_translucent.frag", ShaderType::Fragment, fragmentDefines);
 			state.DepthStencilAttachment = depthAttachment;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSMDLPipeline, state);
@@ -1640,7 +1643,7 @@ namespace Eagle
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSMPLPipeline, state);
@@ -1687,7 +1690,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.PerInstanceAttribs = RenderSkeletalMeshesTask::PerInstanceAttribs;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSMSLPipeline, state);
@@ -1824,7 +1827,7 @@ namespace Eagle
 	void ShadowPassTask::InitTranslucentSpritesPipelines()
 	{
 		ShaderDefines fragmentDefines;
-		if (bUseVolumetricLights)
+		if (bOutputColoredDepth)
 			fragmentDefines["EG_OUTPUT_DEPTH"] = "";
 
 		// Directional light
@@ -1863,7 +1866,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSDLPipeline, state);
@@ -1910,7 +1913,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSPLPipeline, state);
@@ -1956,7 +1959,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentSSLPipeline, state);
@@ -2102,7 +2105,7 @@ namespace Eagle
 		ShaderDefines fragmentDefines;
 		fragmentDefines["EG_TRANSLUCENT"] = "";
 		fragmentDefines["EG_MATERIALS_REQUIRED"] = "";
-		if (bUseVolumetricLights)
+		if (bOutputColoredDepth)
 			fragmentDefines["EG_OUTPUT_DEPTH"] = "";
 
 		Ref<Shader> fragShader = Shader::Create("shadow_maps/shadow_map_texts_lit.frag", ShaderType::Fragment, fragmentDefines);
@@ -2141,7 +2144,7 @@ namespace Eagle
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_texts_lit.vert", ShaderType::Vertex, { {"EG_MATERIALS_REQUIRED", ""} });
 			state.FragmentShader = fragShader;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
@@ -2190,7 +2193,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentLitTPLPipeline, state);
@@ -2236,7 +2239,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentLitTSLPipeline, state);
@@ -2314,7 +2317,7 @@ namespace Eagle
 		ShaderDefines vertexDefines = { {"EG_TRANSLUCENT", ""} };
 		ShaderDefines fragmentDefines;
 		fragmentDefines["EG_TRANSLUCENT"] = "";
-		if (bUseVolumetricLights)
+		if (bOutputColoredDepth)
 			fragmentDefines["EG_OUTPUT_DEPTH"] = "";
 
 		Ref<Shader> fragShader = Shader::Create("shadow_maps/shadow_map_texts_unlit.frag", ShaderType::Fragment, fragmentDefines);
@@ -2353,7 +2356,7 @@ namespace Eagle
 			state.VertexShader = Shader::Create("shadow_maps/shadow_map_texts_unlit.vert", ShaderType::Vertex, vertexDefines);
 			state.FragmentShader = fragShader;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
@@ -2401,7 +2404,7 @@ namespace Eagle
 			state.CullMode = CullMode::Dynamic;
 			state.FramebufferLayers = EG_POINT_LIGHT_FACES; // A layer per cube face
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentUnlitTPLPipeline, state);
@@ -2446,7 +2449,7 @@ namespace Eagle
 			state.DepthStencilAttachment = depthAttachment;
 			state.CullMode = CullMode::Dynamic;
 			state.ColorAttachments.push_back(colorAttachment);
-			if (bUseVolumetricLights)
+			if (bOutputColoredDepth)
 				state.ColorAttachments.push_back(depthColorAttachment);
 
 			CreatePipeline(m_TranslucentUnlitTSLPipeline, state);
@@ -2494,9 +2497,9 @@ namespace Eagle
 
 	void ShadowPassTask::InitColoredDirectionalLightShadowMaps()
 	{
-		const bool bVolumetricDepth = bUseVolumetricLights && m_Renderer.GetDirectionalLight().IsVolumetric();
+		const bool bColoredDepth = LightOutputsColoredDepth(m_Renderer.GetDirectionalLight().IsVolumetric());
 		m_DLCShadowMaps.resize(EG_CASCADES_COUNT);
-		if (bVolumetricDepth)
+		if (bColoredDepth)
 			m_DLCDShadowMaps.resize(EG_CASCADES_COUNT);
 		else
 			std::fill(m_DLCDShadowMaps.begin(), m_DLCDShadowMaps.end(), RenderManager::GetDummyImageR16());
@@ -2506,8 +2509,8 @@ namespace Eagle
 		{
 			const glm::uvec3 size = glm::uvec3(csmSizes[i], csmSizes[i], 1);
 			m_DLCShadowMaps[i] = CreateColoredFilterImage(size, std::string("Shadow Maps/Directional/Colored#") + std::to_string(i), false);
-			if (bVolumetricDepth)
-				m_DLCDShadowMaps[i] = CreateDepthImage16(size, std::string("Shadow Maps/Directional/Colored Volumetric Depth#") + std::to_string(i), false);
+			if (bColoredDepth)
+				m_DLCDShadowMaps[i] = CreateDepthImage16(size, std::string("Shadow Maps/Directional/Colored Depth#") + std::to_string(i), false);
 		}
 	}
 
@@ -2516,9 +2519,9 @@ namespace Eagle
 		const auto& csmSizes = m_Settings.DirLightShadowMapSizes;
 		const auto& nonTraslucentShadowMaps = m_DLShadowMaps;
 
-		// Note: without volumetric depth, the framebuffers are used with the non-volumetric pipelines
-		const bool bVolumetricDepth = m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16();
-		const void* renderPassHandle = (bVolumetricDepth || !bUseVolumetricLights ? pipeline : m_NonVolumetricDLPipelines.Meshes)->GetRenderPassHandle();
+		// Note: without the colored depth, the framebuffers are used with the non-volumetric pipelines
+		const bool bColoredDepth = m_DLCDShadowMaps[0] != RenderManager::GetDummyImageR16();
+		const void* renderPassHandle = (bColoredDepth || !bOutputColoredDepth ? pipeline : m_NonVolumetricDLPipelines.Meshes)->GetRenderPassHandle();
 		framebuffers.resize(EG_CASCADES_COUNT);
 		for (uint32_t i = 0; i < EG_CASCADES_COUNT; ++i)
 		{
@@ -2526,7 +2529,7 @@ namespace Eagle
 			attachments.reserve(3);
 
 			attachments.push_back(m_DLCShadowMaps[i]);
-			if (bVolumetricDepth)
+			if (bColoredDepth)
 				attachments.push_back(m_DLCDShadowMaps[i]);
 			attachments.push_back(nonTraslucentShadowMaps[i]);
 

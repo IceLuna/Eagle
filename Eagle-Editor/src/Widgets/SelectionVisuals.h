@@ -46,6 +46,9 @@ namespace Eagle::EditorUtils
 {
 	void DrawSelectedComponentHelpers(Scene& scene, const SceneComponent* component);
 
+	// The lights of the selected entities are visualized, even if their "Visualize" option is disabled
+	void SetSelectedLightsVisualized(Scene& scene, const std::vector<Entity>& selectedEntities, bool bEnabled);
+
 	// Must be called from the viewport's ImGui window.
 	// @viewProjection. Not flipped (Y up), same as for ImGuizmo
 	void DrawCenterOfMass(const Entity& entity, const glm::mat4& viewProjection, const glm::vec2& viewportMin, const glm::vec2& viewportMax);

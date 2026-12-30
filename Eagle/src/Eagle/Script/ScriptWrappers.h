@@ -141,6 +141,8 @@ namespace Eagle::Script
 	// PointLight Component
 	float Eagle_PointLightComponent_GetRadius(GUID entityID);
 	void Eagle_PointLightComponent_SetRadius(GUID entityID, float inRadius);
+	float Eagle_PointLightComponent_GetSourceRadius(GUID entityID);
+	void Eagle_PointLightComponent_SetSourceRadius(GUID entityID, float value);
 
 	// SpotLight Component
 	float Eagle_SpotLightComponent_GetInnerCutoffAngle(GUID entityID);
@@ -149,6 +151,8 @@ namespace Eagle::Script
 	void Eagle_SpotLightComponent_SetInnerCutoffAngle(GUID entityID, float inInnerCutoffAngle);
 	void Eagle_SpotLightComponent_SetOuterCutoffAngle(GUID entityID, float inOuterCutoffAngle);
 	void Eagle_SpotLightComponent_SetDistance(GUID entityID, float inDistance);
+	float Eagle_SpotLightComponent_GetSourceRadius(GUID entityID);
+	void Eagle_SpotLightComponent_SetSourceRadius(GUID entityID, float value);
 
 	// RectLight Component
 	float Eagle_RectLightComponent_GetWidth(GUID entityID);
@@ -165,6 +169,8 @@ namespace Eagle::Script
 	void Eagle_DirectionalLightComponent_SetAmbient(GUID entityID, glm::vec3* inAmbient);
 	bool Eagle_DirectionalLightComponent_GetCastsScreenSpaceShadows(GUID entityID);
 	void Eagle_DirectionalLightComponent_SetCastsScreenSpaceShadows(GUID entityID, bool bCasts);
+	float Eagle_DirectionalLightComponent_GetSourceAngle(GUID entityID);
+	void Eagle_DirectionalLightComponent_SetSourceAngle(GUID entityID, float value);
 
 	// StaticMeshComponent
 	void Eagle_StaticMeshComponent_SetMesh(GUID entityID, GUID guid);
@@ -748,8 +754,8 @@ namespace Eagle::Script
 	void Eagle_Renderer_SetAO(AmbientOcclusion value);
 	void Eagle_Renderer_SetVSyncEnabled(bool value);
 	bool Eagle_Renderer_GetVSyncEnabled();
-	void Eagle_Renderer_SetSoftShadowsEnabled(bool value);
-	bool Eagle_Renderer_GetSoftShadowsEnabled();
+	void Eagle_Renderer_SetPCSSEnabled(bool value);
+	bool Eagle_Renderer_GetPCSSEnabled();
 	void Eagle_Renderer_SetCSMSmoothTransitionEnabled(bool value);
 	bool Eagle_Renderer_GetCSMSmoothTransitionEnabled();
 	void Eagle_Renderer_SetVisualizeCascades(bool value);

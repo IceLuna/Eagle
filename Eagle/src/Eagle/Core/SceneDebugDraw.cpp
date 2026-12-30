@@ -701,6 +701,45 @@ namespace Eagle
 				AddLine(buffer, center + glm::vec3(glm::cos(a0), 0.f, glm::sin(a0)) * radius, center + glm::vec3(glm::cos(a1), 0.f, glm::sin(a1)) * radius, color);
 			}
 		}
+
+		// A light's source, for its soft shadows (PCSS). A circle in the plane of `axisX` & `axisY` (orthonormal), and 4 spokes from `spokesOrigin` to it.
+		// It's flat on purpose. The light still comes from its center, so a sphere would wrongly suggest that it lights what it overlaps
+		void DrawLightSource(std::vector<RendererLine>& buffer, const glm::vec3& center, const glm::vec3& axisX, const glm::vec3& axisY, float radius, const glm::vec3& spokesOrigin)
+		{
+			if (radius <= 0.f)
+				return;
+
+			const glm::vec3 color = glm::vec3(1.f, 0.5f, 0.f);
+			for (uint32_t i = 0; i < s_SphereLinesCount; ++i)
+			{
+				const float a0 = s_2PI * float(i) / s_SphereLinesCount;
+				const float a1 = s_2PI * float(i + 1) / s_SphereLinesCount;
+				const glm::vec3 p0 = center + (axisX * glm::cos(a0) + axisY * glm::sin(a0)) * radius;
+				AddLine(buffer, p0, center + (axisX * glm::cos(a1) + axisY * glm::sin(a1)) * radius, color);
+				if (i % (s_SphereLinesCount / 4u) == 0u)
+					AddLine(buffer, spokesOrigin, p0, color);
+			}
+		}
+
+		// Calls `func` with the `T` light of each entity in `visualized` (with its "Visualize" option enabled),
+		// and of each entity in `selected` (selected in the editor) that isn't visualized already
+		template<typename T, typename Func>
+		void ForEachVisualizedLight(Scene& scene, const std::unordered_set<uint32_t>& visualized, const std::vector<GUID>& selected, Func&& func)
+		{
+			for (uint32_t entityID : visualized)
+			{
+				Entity entity((entt::entity)entityID, &scene);
+				if (entity.HasComponent<T>())
+					func(entity.GetComponent<T>());
+			}
+
+			for (const GUID& guid : selected)
+			{
+				Entity entity = scene.GetEntityByGUID(guid);
+				if (entity && entity.HasComponent<T>() && !visualized.contains(entity.GetID()))
+					func(entity.GetComponent<T>());
+			}
+		}
 	}
 
 	void Scene::GatherDebugDrawData()
@@ -715,31 +754,30 @@ namespace Eagle
 		m_DebugTrianglesToDraw.clear();
 
 		// Gather Debug data
-		// Debug point lights attenuation radii
+		// Debug point lights attenuation radii & source
 		{
-			for (auto& lightEntityID : m_PointLightsDebugRadii)
+			const glm::vec3& viewLocation = GetViewLocation();
+			Utils::ForEachVisualizedLight<PointLightComponent>(*this, m_PointLightsDebugRadii, LightsDebugSelectedEntities, [&](const PointLightComponent& light)
 			{
-				Entity entity((entt::entity)lightEntityID, this);
-				if (!entity.HasComponent<PointLightComponent>())
-					continue;
-
-				const auto& light = entity.GetComponent<PointLightComponent>();
 				const glm::vec3& center = light.GetWorldTransform().Location;
 				const float radius = light.GetRadius();
 				Utils::DrawSphere(m_DebugLinesToDraw, center, glm::vec3(0, 1, 0), radius);
-			}
+
+				// The source is a disk facing the camera. From any point they shade, the shadows see it as a disk of that radius facing it (along the cube face's axis, to be exact)
+				const glm::vec3 toView = viewLocation - center;
+				if (glm::dot(toView, toView) > 0.f)
+				{
+					glm::vec3 right, up, forward;
+					Utils::BuildBasisFromUp(toView, right, up, forward);
+					Utils::DrawLightSource(m_DebugLinesToDraw, center, right, forward, light.GetSourceRadius(), center);
+				}
+			});
 		}
 
-		// Debug spot lights attenuation distance
+		// Debug spot lights attenuation distance & source
 		{
-			for (auto& lightEntityID : m_SpotLightsDebugRadii)
+			Utils::ForEachVisualizedLight<SpotLightComponent>(*this, m_SpotLightsDebugRadii, LightsDebugSelectedEntities, [&](const SpotLightComponent& light)
 			{
-				Entity entity((entt::entity)lightEntityID, this);
-				if (!entity.HasComponent<SpotLightComponent>())
-					continue;
-
-				const auto& light = entity.GetComponent<SpotLightComponent>();
-
 				const glm::vec3& location = light.GetWorldTransform().Location;
 				const float distance = light.GetDistance();
 				const glm::vec3 center = location + light.GetForwardVector() * distance;
@@ -778,18 +816,16 @@ namespace Eagle
 					toOuterLine.Start.Color = glm::vec3(0.75, 0.75f, 0.f);
 					toOuterLine.End.Color = glm::vec3(0.75, 0.75f, 0.f);
 				}
-			}
+
+				// The source is a disk at the cone's apex, perpendicular to the light's direction (parallel to its shadow map)
+				Utils::DrawLightSource(m_DebugLinesToDraw, location, light.GetRightVector(), light.GetUpVector(), light.GetSourceRadius(), location);
+			});
 		}
 
 		// Debug rect lights. The rectangle, the emission direction & the lit volume
 		{
-			for (auto& lightEntityID : m_RectLightsDebug)
+			Utils::ForEachVisualizedLight<RectLightComponent>(*this, m_RectLightsDebug, LightsDebugSelectedEntities, [&](const RectLightComponent& light)
 			{
-				Entity entity((entt::entity)lightEntityID, this);
-				if (!entity.HasComponent<RectLightComponent>())
-					continue;
-
-				const auto& light = entity.GetComponent<RectLightComponent>();
 				const glm::vec3& center = light.GetWorldTransform().Location;
 				const glm::vec2 halfSize = light.GetWorldSize() * 0.5f;
 				const glm::vec3 halfWidth = light.GetRightVector() * halfSize.x;
@@ -813,7 +849,7 @@ namespace Eagle
 				// The lit volume. The points within the range of the rectangle (in front of it, if it's one-sided), i.e. the rectangle grown by the range.
 				// It's outlined in the rectangle's plane, and on each lit side: a face parallel to the rectangle, joined to the plane by quarter circles at the corners
 				if (light.GetRange() <= 0.f)
-					continue;
+					return;
 
 				const glm::vec3 volumeColor = glm::vec3(0.f, 1.f, 0.f);
 				const glm::vec3 corners[4] = { p0, p1, p2, p3 };
@@ -854,7 +890,7 @@ namespace Eagle
 						drawQuarterCircle(corners[i], offset, cornerUp[i]);
 					}
 				}
-			}
+			});
 		}
 
 		// Debug reverb boxes distance
@@ -872,21 +908,22 @@ namespace Eagle
 			}
 		}
 
-		// Debug dir lights direction
+		// Debug dir lights direction & source angle
 		{
-			for (auto& lightEntityID : m_DirLightsDebugDirection)
+			Utils::ForEachVisualizedLight<DirectionalLightComponent>(*this, m_DirLightsDebugDirection, LightsDebugSelectedEntities, [&](const DirectionalLightComponent& dir)
 			{
-				Entity entity((entt::entity)lightEntityID, this);
-				if (!entity.HasComponent<DirectionalLightComponent>())
-					continue;
-
-				const auto& dir = entity.GetComponent<DirectionalLightComponent>();
 				const glm::vec3& location = dir.GetWorldTransform().Location;
 				const glm::vec3 forward = dir.GetForwardVector();
 				const glm::vec3 endLocation = location + forward * 0.2f;
 
 				DrawArrow(location, endLocation, dir.GetUpVector());
-			}
+
+				// The source angle, as the penumbra it gives: a cone from the light's location, along its direction.
+				// A caster at the apex casts a penumbra as wide as the rim, at the rim's distance. With the sun (0.53 degrees), it's 9 cm wide at 10 m
+				constexpr float coneLength = 10.f;
+				const float halfAngle = glm::radians(dir.GetSourceAngle()) * 0.5f;
+				Utils::DrawLightSource(m_DebugLinesToDraw, location + forward * coneLength, dir.GetRightVector(), dir.GetUpVector(), coneLength * glm::tan(halfAngle), location);
+			});
 		}
 
 		m_PhysicsScene->GatherCollisionDebugLines(m_DebugLinesToDraw);

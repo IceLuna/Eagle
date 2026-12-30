@@ -138,6 +138,11 @@ struct PointLight
 	uint ViewProjOffset; // Note: it's invalid to use it on shader side because point light transforms aren't uploaded. Currently, used to fetch it on the CPU side
 	float Radius;
 	float ShadowNearPlane;
+
+	float SourceRadius;
+	uint Padding0;
+	uint Padding1;
+	uint Padding2;
 };
 
 struct DirectionalLight
@@ -152,6 +157,11 @@ struct DirectionalLight
 
 	vec3 Ambient;
 	float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
+
+	float TanHalfSourceAngle;
+	uint Padding0;
+	uint Padding1;
+	uint Padding2;
 };
 
 struct SpotLight
@@ -169,6 +179,11 @@ struct SpotLight
 	float Distance;
 	uint bCastsShadows;
 	uint ShadowMapIndex;
+
+	float SourceRadius;
+	float ShadowNearPlane;
+	uint Padding0;
+	uint Padding1;
 };
 
 struct RectLight

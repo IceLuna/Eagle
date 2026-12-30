@@ -97,7 +97,7 @@ namespace Eagle
 			bool bPointLight = false;
 		};
 
-		// Translucent pipelines without the volumetric depth output, for non-volumetric lights. Only created when volumetric lights are used
+		// Translucent pipelines without the colored depth output, for non-volumetric lights. Only created when volumetric lights are used without PCSS
 		struct NonVolumetricPipelines
 		{
 			Ref<PipelineGraphics> Meshes;
@@ -132,6 +132,11 @@ namespace Eagle
 		void RenderDirectionalLightShadowMaps(const Ref<CommandBuffer>& cmd);
 		void RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd);
 		void RenderSpotLightShadowMaps(const Ref<CommandBuffer>& cmd);
+
+		bool LightOutputsColoredDepth(bool bVolumetricLight) const { return bOutputColoredDepth && (bVolumetricLight || bPCSS); }
+
+		// With PCSS, all the lights render the colored depth, so the translucent pipelines without it aren't needed
+		bool HasNonVolumetricPipelines() const { return bOutputColoredDepth && !bPCSS; }
 
 	private:
 		ShadowMapsSettings m_Settings;
@@ -286,6 +291,7 @@ namespace Eagle
 
 		bool bVolumetricLightsEnabled = false;
 		bool bTranslucencyShadowsEnabled = false;
-		bool bUseVolumetricLights = false;
+		bool bPCSS = false;
+		bool bOutputColoredDepth = false;
 	};
 }

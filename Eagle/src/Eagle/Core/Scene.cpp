@@ -1199,6 +1199,12 @@ namespace Eagle
 		return camera;
 	}
 
+	const glm::vec3& Scene::GetViewLocation() const
+	{
+		return bCameraOverrideValid ? m_OverrideViewPos
+			: (bIsPlaying ? m_RuntimeCamera->GetWorldTransform().Location : EditorCamera.GetLocation());
+	}
+
 	void Scene::RenderScene(Timestep ts, bool bRuntime)
 	{
 		EG_CPU_TIMING_SCOPED("Scene. Update Scene");
@@ -1514,8 +1520,7 @@ namespace Eagle
 
 		const glm::mat4& viewMatrix = bCameraOverrideValid ? m_OverrideViewMatrix
 			: (bIsPlaying ? m_RuntimeCamera->GetViewMatrix() : EditorCamera.GetViewMatrix());
-		const glm::vec3& viewPos = bCameraOverrideValid ? m_OverrideViewPos
-			: (bIsPlaying ? m_RuntimeCamera->GetWorldTransform().Location : EditorCamera.GetLocation());
+		const glm::vec3& viewPos = GetViewLocation();
 		const glm::vec3& viewDir = bCameraOverrideValid ? m_OverrideViewDir
 			: (bIsPlaying ? m_RuntimeCamera->GetForwardVector() : EditorCamera.GetForwardVector());
 		{

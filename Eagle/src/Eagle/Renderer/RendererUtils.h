@@ -1275,7 +1275,7 @@ namespace Eagle
         MSAASettings MSAAParams;
         DepthPrepassSettings DepthPrepass;
         bool bTranslucentShadows = true;
-        bool bEnableSoftShadows = false;
+        bool bEnablePCSS = false; // Percentage-Closer Soft Shadows
         bool bEnableCSMSmoothTransition = true;
         bool bVisualizeCascades = false;
         bool bVisualizeLightTiles = false;
@@ -1318,7 +1318,7 @@ namespace Eagle
                 MSAAParams == other.MSAAParams &&
                 DepthPrepass == other.DepthPrepass &&
                 bTranslucentShadows == other.bTranslucentShadows &&
-                bEnableSoftShadows == other.bEnableSoftShadows &&
+                bEnablePCSS == other.bEnablePCSS &&
                 bEnableCSMSmoothTransition == other.bEnableCSMSmoothTransition &&
                 bVisualizeCascades == other.bVisualizeCascades &&
                 bVisualizeLightTiles == other.bVisualizeLightTiles &&

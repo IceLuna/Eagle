@@ -88,6 +88,7 @@ namespace Eagle
 			light.Position = pointLight->GetWorldTransform().Location;
 			light.Radius = radius;
 			light.Radius2 = radius * radius;
+			light.SourceRadius = pointLight->GetSourceRadius();
 			light.LightColor = pointLight->GetLightColor() * pointLight->GetIntensity();
 			light.VolumetricFogIntensity = glm::max(pointLight->GetVolumetricFogIntensity(), 0.0f);
 			light.ViewProjOffset = (uint32_t)views.size();
@@ -142,6 +143,7 @@ namespace Eagle
 			light.VolumetricFogIntensity = glm::max(spotLight->GetVolumetricFogIntensity(), 0.0f);
 			const float distance = spotLight->GetDistance();
 			light.Distance = distance;
+			light.SourceRadius = spotLight->GetSourceRadius();
 			light.bCastsShadows = uint32_t(spotLight->DoesCastShadows());
 			light.ViewProjOffset = uint32_t(views.size());
 			light.SetIsVolumetric(bVolumetric);
@@ -214,6 +216,7 @@ namespace Eagle
 				lightColor = directionalLightComponent->GetLightColor() * directionalLightComponent->GetIntensity(),
 				ambient = directionalLightComponent->GetAmbientColor(),
 				volumetricFogIntensity = directionalLightComponent->GetVolumetricFogIntensity(),
+				sourceAngle = directionalLightComponent->GetSourceAngle(),
 				bVolumetric = directionalLightComponent->IsVolumetricLight(),
 			    bCastsShadows = directionalLightComponent->DoesCastShadows(),
 				bCastsScreenSpaceShadows = directionalLightComponent->DoesCastScreenSpaceShadows()](const Ref<CommandBuffer>& cmd)
@@ -228,6 +231,7 @@ namespace Eagle
 				directionalLight.LightColor = lightColor;
 				directionalLight.Ambient = ambient;
 				directionalLight.VolumetricFogIntensity = glm::max(volumetricFogIntensity, 0.f);
+				directionalLight.TanHalfSourceAngle = glm::tan(glm::radians(sourceAngle) * 0.5f);
 				directionalLight.Flags = 0;
 				directionalLight.ViewProjOffset = 0u;
 				directionalLight.SetIsVolumetric(bVolumetric);
@@ -330,11 +334,13 @@ namespace Eagle
 			m_SpotLightMatrices.resize(m_SpotLightViews.size());
 			for (size_t i = 0; i < m_SpotLights.size(); ++i)
 			{
-				const auto& light = m_SpotLights[i];
+				auto& light = m_SpotLights[i];
 				const float fovY = light.OuterCutOffRadians * 2.f;
 				constexpr float aspectRatio = 1.f;
-				m_SpotLightMatrices[i] = Math::Perspective(fovY, aspectRatio, GetShadowNearPlane(light.Distance, b16BitShadowMaps), light.Distance) * m_SpotLightViews[i];
+				light.ShadowNearPlane = GetShadowNearPlane(light.Distance, b16BitShadowMaps);
+				m_SpotLightMatrices[i] = Math::Perspective(fovY, aspectRatio, light.ShadowNearPlane, light.Distance) * m_SpotLightViews[i];
 			}
+			bSpotLightsDirty = true;
 		}
 	}
 

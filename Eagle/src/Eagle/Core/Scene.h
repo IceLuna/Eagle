@@ -856,6 +856,9 @@ namespace Eagle
 		GUID TextUIDebugSelectedEntity = GUID(0, 0);
 		bool bDrawAllTextUIBounds = false;
 
+		// Their lights are visualized even if their "Visualize" option is disabled
+		std::vector<GUID> LightsDebugSelectedEntities;
+
 		static constexpr uint32_t InvalidNavMeshSlot = ~0u;
 
 	private:
@@ -866,6 +869,7 @@ namespace Eagle
 		void AddTextUIBoundsDebugLines();
 		void UpdateUIMouse();
 		std::optional<glm::vec2> GetMousePositionInViewport() const;
+		const glm::vec3& GetViewLocation() const;
 
 		static Ref<Scene> s_CurrentScene;
 		Ref<PhysicsScene> m_PhysicsScene;

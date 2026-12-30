@@ -22,7 +22,7 @@ namespace Eagle
 		void InitPipeline();
 		void CreateShadowMapDistribution(const Ref<CommandBuffer>& cmd, uint32_t windowSize, uint32_t filterSize);
 
-		bool SetSoftShadowsEnabled(bool bEnable);
+		bool SetPCSSEnabled(bool bEnable);
 		bool SetVisualizeCascades(bool bVisualize);
 		bool SetSSAOEnabled(AmbientOcclusion ao, bool bUseBentNormals);
 		bool SetCSMSmoothTransitionEnabled(bool bEnabled);
@@ -31,13 +31,13 @@ namespace Eagle
 	private:
 		Ref<PipelineCompute> m_Pipeline;
 		Ref<Shader> m_Shader;
-		Ref<Image> m_ShadowMapDistribution; // For soft shadows
+		Ref<Image> m_ShadowMapDistribution; // For PCSS
 		ShaderDefines m_ShaderDefines;
 
 		uint32_t bHasIrradiance = 0u;
-		bool bSoftShadows = false;
+		bool bPCSS = false;
 		bool bTranslucentShadows = false;
 		bool bVisualizeCascades = false;
-		bool bRequestedToCreateShadowMapDistribution = bSoftShadows;
+		bool bRequestedToCreateShadowMapDistribution = bPCSS;
 	};
 }

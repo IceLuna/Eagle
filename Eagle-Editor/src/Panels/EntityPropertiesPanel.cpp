@@ -16,6 +16,8 @@ namespace Eagle
 	static const char* s_AOHelpMsg = "Can be used to affect how ambient lighting is applied to an object. If it's 0, ambient lighting won't affect it. Default is 1.0";
 	static const char* s_TriggerHelpMsg = "Its role is to report that there has been an overlap with another shape.\nTrigger shapes play no part in the simulation of the scene.\nNon-convex mesh colliders can't be triggers";
 	static const char* s_AttenuationRadiusHelpMsg = "Bounds of the light's visible influence.\nThis clamping of the light's influence is not physically correct but very important for performance";
+	static const char* s_SourceRadiusHelpMsg = "Radius of the light's source. The bigger it is, the softer its shadows are.\nRequires `Soft Shadows` to be enabled in Renderer Settings.\n"
+		"It only softens shadows, meaning the light still comes from its center, so it doesn't light through walls that the source overlaps";
 	static const char* s_BlendModeHelpMsg = "Translucent materials do not cast shadows!\nUse translucent materials with caution cause rendering them can be expensive";
 	static const char* s_OpacityHelpMsg = "Controls the translucency of the material. 0 - fully transparent, 1 - fully opaque. Default is 0.5";
 	static const char* s_OpacityMaskHelpMsg = "When in Masked mode, a material is either completely visible or completely invisible.\nValues below 0.5 are invisible";
@@ -1251,6 +1253,7 @@ namespace Eagle
 					float intensity = pointLight.GetIntensity();
 					float fogIntensity = pointLight.GetVolumetricFogIntensity();
 					float radius = pointLight.GetRadius();
+					float sourceRadius = pointLight.GetSourceRadius();
 					bool bAffectsWorld = pointLight.DoesAffectWorld();
 					bool bCastsShadows = pointLight.DoesCastShadows();
 					bool bVisualizeRadius = pointLight.VisualizeRadiusEnabled();
@@ -1272,6 +1275,12 @@ namespace Eagle
 					if (UI::PropertyDrag("Attenuation Radius", radius, 0.05f, 0.f, 0.f, s_AttenuationRadiusHelpMsg))
 					{
 						pointLight.SetRadius(radius);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Source Radius", sourceRadius, 0.01f, 0.f, 0.f, s_SourceRadiusHelpMsg))
+					{
+						pointLight.SetSourceRadius(sourceRadius);
 						bEntityChanged = true;
 					}
 
@@ -1323,6 +1332,7 @@ namespace Eagle
 				{
 					glm::vec3 lightColor = directionalLight.GetLightColor();
 					glm::vec3 ambientColor = directionalLight.GetAmbientColor();
+					float sourceAngle = directionalLight.GetSourceAngle();
 					float intensity = directionalLight.GetIntensity();
 					float fogIntensity = directionalLight.GetVolumetricFogIntensity();
 					bool bAffectsWorld = directionalLight.DoesAffectWorld();
@@ -1347,6 +1357,12 @@ namespace Eagle
 					if (UI::PropertyColor("Ambient", ambientColor))
 					{
 						directionalLight.SetAmbientColor(ambientColor);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Source Angle", sourceAngle, 0.05f, 0.f, 90.f, "Angle subtended by the light's source in degrees. The sun is about 0.53 degrees. The bigger it is, the softer its shadows are.\nRequires `Soft Shadows` to be enabled in Renderer Settings"))
+					{
+						directionalLight.SetSourceAngle(sourceAngle);
 						bEntityChanged = true;
 					}
 						
@@ -1408,6 +1424,7 @@ namespace Eagle
 					float inner = spotLight.GetInnerCutOffAngle();
 					float outer = spotLight.GetOuterCutOffAngle();
 					float distance = spotLight.GetDistance();
+					float sourceRadius = spotLight.GetSourceRadius();
 					bool bVisualizeDistance = spotLight.VisualizeDistanceEnabled();
 					bool bAffectsWorld = spotLight.DoesAffectWorld();
 					bool bCastsShadows = spotLight.DoesCastShadows();
@@ -1429,6 +1446,12 @@ namespace Eagle
 					if (UI::PropertyDrag("Attenuation Distance", distance, 0.1f, 0.f, 0.f, s_AttenuationRadiusHelpMsg))
 					{
 						spotLight.SetDistance(distance);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Source Radius", sourceRadius, 0.01f, 0.f, 0.f, s_SourceRadiusHelpMsg))
+					{
+						spotLight.SetSourceRadius(sourceRadius);
 						bEntityChanged = true;
 					}
 

@@ -89,5 +89,15 @@ layout(set = EG_SCENE_SET, binding = EG_BINDING_CSMC_SHADOW_MAPS)               
 layout(set = 4, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsColored[];
 layout(set = 5, binding = 0)                                                      uniform sampler2D       g_SpotShadowMapsColored[];
 #endif
+#ifdef EG_PCSS
+layout(set = EG_SCENE_SET, binding = EG_BINDING_CSM_SHADOW_MAPS_DEPTH)            uniform sampler2D       g_DirShadowMapsDepth[EG_CASCADES_COUNT];
+layout(set = 7, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsDepth[];
+layout(set = 8, binding = 0)                                                      uniform sampler2D       g_SpotShadowMapsDepth[];
+#ifdef EG_TRANSLUCENT_SHADOWS
+layout(set = EG_SCENE_SET, binding = EG_BINDING_CSMC_SHADOW_MAPS_DEPTH)           uniform sampler2D       g_DirShadowMapsColoredDepth[EG_CASCADES_COUNT];
+layout(set = 9, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsColoredDepth[];
+layout(set = 10, binding = 0)                                                     uniform sampler2D       g_SpotShadowMapsColoredDepth[];
+#endif
+#endif
 
 #endif

@@ -404,6 +404,7 @@ namespace Eagle
 			out << YAML::Key << "Intensity" << YAML::Value << pointLightComponent.GetIntensity();
 			out << YAML::Key << "VolumetricFogIntensity" << YAML::Value << pointLightComponent.GetVolumetricFogIntensity();
 			out << YAML::Key << "Radius" << YAML::Value << pointLightComponent.GetRadius();
+			out << YAML::Key << "SourceRadius" << YAML::Value << pointLightComponent.GetSourceRadius();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << pointLightComponent.DoesAffectWorld();
 			out << YAML::Key << "CastsShadows" << YAML::Value << pointLightComponent.DoesCastShadows();
 			out << YAML::Key << "VisualizeRadius" << YAML::Value << pointLightComponent.VisualizeRadiusEnabled();
@@ -427,6 +428,8 @@ namespace Eagle
 				pointLightComponent.SetVolumetricFogIntensity(node.as<float>());
 			if (auto node = pointLightComponentNode["Radius"])
 				pointLightComponent.SetRadius(node.as<float>());
+			if (auto node = pointLightComponentNode["SourceRadius"])
+				pointLightComponent.SetSourceRadius(node.as<float>());
 			if (auto node = pointLightComponentNode["AffectsWorld"])
 				pointLightComponent.SetAffectsWorld(node.as<bool>());
 			if (auto node = pointLightComponentNode["CastsShadows"])
@@ -450,6 +453,7 @@ namespace Eagle
 			out << YAML::Key << "Ambient" << YAML::Value << directionalLightComponent.GetAmbientColor();
 			out << YAML::Key << "Intensity" << YAML::Value << directionalLightComponent.GetIntensity();
 			out << YAML::Key << "VolumetricFogIntensity" << YAML::Value << directionalLightComponent.GetVolumetricFogIntensity();
+			out << YAML::Key << "SourceAngle" << YAML::Value << directionalLightComponent.GetSourceAngle();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << directionalLightComponent.DoesAffectWorld();
 			out << YAML::Key << "CastsShadows" << YAML::Value << directionalLightComponent.DoesCastShadows();
 			out << YAML::Key << "CastsScreenSpaceShadows" << YAML::Value << directionalLightComponent.DoesCastScreenSpaceShadows();
@@ -475,6 +479,8 @@ namespace Eagle
 				directionalLightComponent.SetIntensity(intensityNode.as<float>());
 			if (auto intensityNode = directionalLightComponentNode["VolumetricFogIntensity"])
 				directionalLightComponent.SetVolumetricFogIntensity(intensityNode.as<float>());
+			if (auto node = directionalLightComponentNode["SourceAngle"])
+				directionalLightComponent.SetSourceAngle(node.as<float>());
 			if (auto node = directionalLightComponentNode["AffectsWorld"])
 				directionalLightComponent.SetAffectsWorld(node.as<bool>());
 			if (auto node = directionalLightComponentNode["CastsShadows"])
@@ -502,6 +508,7 @@ namespace Eagle
 			out << YAML::Key << "Intensity" << YAML::Value << spotLightComponent.GetIntensity();
 			out << YAML::Key << "VolumetricFogIntensity" << YAML::Value << spotLightComponent.GetVolumetricFogIntensity();
 			out << YAML::Key << "Distance" << YAML::Value << spotLightComponent.GetDistance();
+			out << YAML::Key << "SourceRadius" << YAML::Value << spotLightComponent.GetSourceRadius();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << spotLightComponent.DoesAffectWorld();
 			out << YAML::Key << "CastsShadows" << YAML::Value << spotLightComponent.DoesCastShadows();
 			out << YAML::Key << "VisualizeDistance" << YAML::Value << spotLightComponent.VisualizeDistanceEnabled();
@@ -531,6 +538,8 @@ namespace Eagle
 				spotLightComponent.SetVolumetricFogIntensity(node.as<float>());
 			if (auto node = spotLightComponentNode["Distance"])
 				spotLightComponent.SetDistance(node.as<float>());
+			if (auto node = spotLightComponentNode["SourceRadius"])
+				spotLightComponent.SetSourceRadius(node.as<float>());
 			if (auto node = spotLightComponentNode["AffectsWorld"])
 				spotLightComponent.SetAffectsWorld(node.as<bool>());
 			if (auto node = spotLightComponentNode["CastsShadows"])

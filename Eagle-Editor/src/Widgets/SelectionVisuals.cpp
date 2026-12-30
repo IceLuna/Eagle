@@ -114,6 +114,19 @@ namespace Eagle::EditorUtils
 		}
 	}
 
+	void SetSelectedLightsVisualized(Scene& scene, const std::vector<Entity>& selectedEntities, bool bEnabled)
+	{
+		scene.LightsDebugSelectedEntities.clear();
+		if (!bEnabled)
+			return;
+
+		for (const Entity& entity : selectedEntities)
+		{
+			if (entity.IsValid() && entity.GetScene() == &scene)
+				scene.LightsDebugSelectedEntities.push_back(entity.GetGUID());
+		}
+	}
+
 	void DrawCenterOfMass(const Entity& entity, const glm::mat4& viewProjection, const glm::vec2& viewportMin, const glm::vec2& viewportMax)
 	{
 		if (!entity || !entity.HasComponent<RigidBodyComponent>())

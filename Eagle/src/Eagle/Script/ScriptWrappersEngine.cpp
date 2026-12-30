@@ -567,23 +567,23 @@ namespace Eagle
 		return Application::Get().GetWindow().IsVSync();
 	}
 
-	void Script::Eagle_Renderer_SetSoftShadowsEnabled(bool value)
+	void Script::Eagle_Renderer_SetPCSSEnabled(bool value)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		auto& sceneRenderer = scene->GetSceneRenderer();
 		auto options = sceneRenderer->GetOptions();
 
-		options.bEnableSoftShadows = value;
+		options.bEnablePCSS = value;
 		sceneRenderer->SetOptions(options);
 	}
 
-	bool Script::Eagle_Renderer_GetSoftShadowsEnabled()
+	bool Script::Eagle_Renderer_GetPCSSEnabled()
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		const auto& sceneRenderer = scene->GetSceneRenderer();
 		const auto& options = sceneRenderer->GetOptions();
 
-		return options.bEnableSoftShadows;
+		return options.bEnablePCSS;
 	}
 
 	void Script::Eagle_Renderer_SetCSMSmoothTransitionEnabled(bool value)

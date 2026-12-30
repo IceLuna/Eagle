@@ -144,6 +144,7 @@ namespace Eagle
 			Entity selectedEntity = m_SceneHierarchy.GetSelectedEntity();
 			scene->TextUIDebugSelectedEntity = selectedEntity ? selectedEntity.GetGUID() : GUID(0, 0);
 			scene->bDrawAllTextUIBounds = m_EditorLayer.IsDrawingAllTextUIBounds();
+			EditorUtils::SetSelectedLightsVisualized(*scene, m_SceneHierarchy.GetSelectedEntities(), true);
 
 			if (bViewportVisible && selectedEntity && selectedEntity.GetScene() == scene.get())
 				EditorUtils::DrawSelectedComponentHelpers(*scene, m_SceneHierarchy.GetSelectedComponent());

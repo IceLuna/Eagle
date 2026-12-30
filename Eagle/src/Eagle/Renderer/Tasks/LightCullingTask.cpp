@@ -12,6 +12,11 @@
 #include "../../Eagle-Editor/assets/shaders/common_structures.h"
 #include "../../Eagle-Editor/assets/shaders/light_culling/utils.h"
 
+static_assert(sizeof(PointLight) == sizeof(Eagle::LightsManagerTask::PointLight));
+static_assert(sizeof(SpotLight) == sizeof(Eagle::LightsManagerTask::SpotLight));
+static_assert(sizeof(RectLight) == sizeof(Eagle::LightsManagerTask::RectLight));
+static_assert(sizeof(DirectionalLight) == sizeof(Eagle::LightsManagerTask::DirectionalLight));
+
 namespace Eagle
 {
 	uint32_t ShadowMapSlots::Acquire(uint32_t lightID)

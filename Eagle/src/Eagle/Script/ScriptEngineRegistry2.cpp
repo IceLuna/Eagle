@@ -108,8 +108,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::SetAO_Native", Eagle::Script::Eagle_Renderer_SetAO);
 		mono_add_internal_call("Eagle.Renderer::SetVSyncEnabled_Native", Eagle::Script::Eagle_Renderer_SetVSyncEnabled);
 		mono_add_internal_call("Eagle.Renderer::GetVSyncEnabled_Native", Eagle::Script::Eagle_Renderer_GetVSyncEnabled);
-		mono_add_internal_call("Eagle.Renderer::SetSoftShadowsEnabled_Native", Eagle::Script::Eagle_Renderer_SetSoftShadowsEnabled);
-		mono_add_internal_call("Eagle.Renderer::GetSoftShadowsEnabled_Native", Eagle::Script::Eagle_Renderer_GetSoftShadowsEnabled);
+		mono_add_internal_call("Eagle.Renderer::SetPCSSEnabled_Native", Eagle::Script::Eagle_Renderer_SetPCSSEnabled);
+		mono_add_internal_call("Eagle.Renderer::GetPCSSEnabled_Native", Eagle::Script::Eagle_Renderer_GetPCSSEnabled);
 		mono_add_internal_call("Eagle.Renderer::SetCSMSmoothTransitionEnabled_Native", Eagle::Script::Eagle_Renderer_SetCSMSmoothTransitionEnabled);
 		mono_add_internal_call("Eagle.Renderer::GetCSMSmoothTransitionEnabled_Native", Eagle::Script::Eagle_Renderer_GetCSMSmoothTransitionEnabled);
 		mono_add_internal_call("Eagle.Renderer::SetVisualizeCascades_Native", Eagle::Script::Eagle_Renderer_SetVisualizeCascades);
@@ -245,6 +245,8 @@ namespace Eagle
 		//PointLight Component
 		mono_add_internal_call("Eagle.PointLightComponent::GetRadius_Native", Eagle::Script::Eagle_PointLightComponent_GetRadius);
 		mono_add_internal_call("Eagle.PointLightComponent::SetRadius_Native", Eagle::Script::Eagle_PointLightComponent_SetRadius);
+		mono_add_internal_call("Eagle.PointLightComponent::GetSourceRadius_Native", Eagle::Script::Eagle_PointLightComponent_GetSourceRadius);
+		mono_add_internal_call("Eagle.PointLightComponent::SetSourceRadius_Native", Eagle::Script::Eagle_PointLightComponent_SetSourceRadius);
 
 		//SpotLight Component
 		mono_add_internal_call("Eagle.SpotLightComponent::GetInnerCutoffAngle_Native", Eagle::Script::Eagle_SpotLightComponent_GetInnerCutoffAngle);
@@ -253,6 +255,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.SpotLightComponent::SetOuterCutoffAngle_Native", Eagle::Script::Eagle_SpotLightComponent_SetOuterCutoffAngle);
 		mono_add_internal_call("Eagle.SpotLightComponent::SetDistance_Native", Eagle::Script::Eagle_SpotLightComponent_SetDistance);
 		mono_add_internal_call("Eagle.SpotLightComponent::GetDistance_Native", Eagle::Script::Eagle_SpotLightComponent_GetDistance);
+		mono_add_internal_call("Eagle.SpotLightComponent::GetSourceRadius_Native", Eagle::Script::Eagle_SpotLightComponent_GetSourceRadius);
+		mono_add_internal_call("Eagle.SpotLightComponent::SetSourceRadius_Native", Eagle::Script::Eagle_SpotLightComponent_SetSourceRadius);
 
 		// RectLight Component
 		mono_add_internal_call("Eagle.RectLightComponent::GetWidth_Native", Eagle::Script::Eagle_RectLightComponent_GetWidth);
@@ -269,6 +273,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.DirectionalLightComponent::SetAmbient_Native", Eagle::Script::Eagle_DirectionalLightComponent_SetAmbient);
 		mono_add_internal_call("Eagle.DirectionalLightComponent::GetCastsScreenSpaceShadows_Native", Eagle::Script::Eagle_DirectionalLightComponent_GetCastsScreenSpaceShadows);
 		mono_add_internal_call("Eagle.DirectionalLightComponent::SetCastsScreenSpaceShadows_Native", Eagle::Script::Eagle_DirectionalLightComponent_SetCastsScreenSpaceShadows);
+		mono_add_internal_call("Eagle.DirectionalLightComponent::GetSourceAngle_Native", Eagle::Script::Eagle_DirectionalLightComponent_GetSourceAngle);
+		mono_add_internal_call("Eagle.DirectionalLightComponent::SetSourceAngle_Native", Eagle::Script::Eagle_DirectionalLightComponent_SetSourceAngle);
 
 		//StaticMeshComponent
 		mono_add_internal_call("Eagle.StaticMeshComponent::SetMesh_Native", Eagle::Script::Eagle_StaticMeshComponent_SetMesh);

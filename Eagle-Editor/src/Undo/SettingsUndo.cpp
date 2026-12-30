@@ -51,7 +51,7 @@ namespace Eagle
 			{ "Shadow Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b)
 				{
 					return a.ShadowsSettings == b.ShadowsSettings && a.bTranslucentShadows == b.bTranslucentShadows
-						&& a.bEnableSoftShadows == b.bEnableSoftShadows && a.bEnableCSMSmoothTransition == b.bEnableCSMSmoothTransition;
+						&& a.bEnablePCSS == b.bEnablePCSS && a.bEnableCSMSmoothTransition == b.bEnableCSMSmoothTransition;
 				} },
 			{ "Screen Space Shadows Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.ScreenSpaceShadows == b.ScreenSpaceShadows; } },
 			{ "Screen Space Reflections Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.ScreenSpaceReflections == b.ScreenSpaceReflections; } },

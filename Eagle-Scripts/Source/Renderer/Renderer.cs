@@ -1017,10 +1017,11 @@ namespace Eagle
             get { return GetVSyncEnabled_Native(); }
         }
 
-        public static bool bEnableSoftShadows
+        // Percentage-Closer Soft Shadows. Penumbras widen with the distance to the caster & the size of the light
+        public static bool bEnablePCSS
         {
-            set { SetSoftShadowsEnabled_Native(value); }
-            get { return GetSoftShadowsEnabled_Native(); }
+            set { SetPCSSEnabled_Native(value); }
+            get { return GetPCSSEnabled_Native(); }
         }
 
         public static bool bTranslucentShadows
@@ -1235,10 +1236,10 @@ namespace Eagle
         private static extern bool GetVSyncEnabled_Native();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetSoftShadowsEnabled_Native(bool value);
+        private static extern void SetPCSSEnabled_Native(bool value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool GetSoftShadowsEnabled_Native();
+        private static extern bool GetPCSSEnabled_Native();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetTranslucentShadowsEnabled_Native(bool value);

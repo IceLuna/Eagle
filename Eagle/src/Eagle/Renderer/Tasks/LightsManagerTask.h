@@ -27,6 +27,11 @@ namespace Eagle
 			float Radius;
 			float ShadowNearPlane;
 
+			float SourceRadius;
+			uint32_t Padding0;
+			uint32_t Padding1;
+			uint32_t Padding2;
+
 			void SetCastsShadows(bool bCastsShadows)
 			{
 				uint32_t* radius2 = (uint32_t*)&Radius2;
@@ -66,6 +71,11 @@ namespace Eagle
 			glm::vec3 Ambient;
 			float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
 
+			float TanHalfSourceAngle;
+			uint32_t Padding0;
+			uint32_t Padding1;
+			uint32_t Padding2;
+
 			void SetIsVolumetric(bool bVolumetric)
 			{
 				uint32_t* value = (uint32_t*)&VolumetricFogIntensity;
@@ -95,6 +105,11 @@ namespace Eagle
 			float Distance;
 			uint32_t bCastsShadows;
 			uint32_t ShadowMapIndex = EG_INVALID_SHADOW_MAP;
+
+			float SourceRadius;
+			float ShadowNearPlane;
+			uint32_t Padding0;
+			uint32_t Padding1;
 
 			void SetIsVolumetric(bool bVolumetric)
 			{

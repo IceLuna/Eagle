@@ -1113,6 +1113,7 @@ namespace Eagle
 	{
 		const bool bPlaying = m_EditorState == EditorState::Play;
 		m_AppliedSelectionOutline.Update(m_SceneHierarchyPanel.GetSelectedEntities(), m_CurrentScene, m_SelectionOutline, bDrawSelectionOutline && !bPlaying);
+		EditorUtils::SetSelectedLightsVisualized(*m_CurrentScene, m_SceneHierarchyPanel.GetSelectedEntities(), !bPlaying);
 
 		const Entity selectedEntity = m_SceneHierarchyPanel.GetSelectedEntity();
 		if (!bPlaying && selectedEntity && selectedEntity.GetScene() == m_CurrentScene.get())
@@ -1819,7 +1820,7 @@ namespace Eagle
 				UI::BeginPropertyGrid("Shadow Settings");
 
 				bSettingsChanged |= UI::Property("Enable Translucent Shadows", options.bTranslucentShadows);
-				bSettingsChanged |= UI::Property("Enable Soft Shadows", options.bEnableSoftShadows, "Hard shadows are still filtered using 3x3 PCF filter");
+				bSettingsChanged |= UI::Property("Enable Soft Shadows", options.bEnablePCSS, "Percentage-Closer Soft Shadows (PCSS). Shadows get softer the farther they are from what casts them, and the bigger the light's source is.\nWhen disabled, shadows are hard, filtered using a 3x3 PCF filter");
 				bSettingsChanged |= UI::Property("Enable CSM smooth transition", options.bEnableCSMSmoothTransition, "Enable smooth transition of cascaded shadows (affects shadows that are casted by directional light)");
 
 				ImGui::Separator();

@@ -22,7 +22,7 @@ namespace Eagle
 
 		m_ShaderDefines["EG_SCREEN_SPACE_SHADOWS"] = "";
 		SetVisualizeCascades(options.bVisualizeCascades);
-		SetSoftShadowsEnabled(options.bEnableSoftShadows);
+		SetPCSSEnabled(options.bEnablePCSS);
 		SetSSAOEnabled(options.AO, bUseBentNormals);
 		SetCSMSmoothTransitionEnabled(options.bEnableCSMSmoothTransition);
 		SetTranslucentShadowsEnabled(options.bTranslucentShadows);
@@ -75,7 +75,7 @@ namespace Eagle
 			bRequestedToCreateShadowMapDistribution = false;
 		}
 
-		const Ref<Image>& smDistribution = options.bEnableSoftShadows ? m_ShadowMapDistribution : RenderManager::GetDummyImage3D();
+		const Ref<Image>& smDistribution = options.bEnablePCSS ? m_ShadowMapDistribution : RenderManager::GetDummyImage3D();
 		const Ref<Image> aoImage = m_Renderer.GetAOResult();
 		const Ref<Image> ssaoImage = aoImage ? aoImage : Texture2D::WhiteTexture->GetImage();
 		const Ref<Image> bentNormalsImage = options.AO == AmbientOcclusion::GTAO && options.GTAOSettings.bGenerateBentNormals ? m_Renderer.GetGTAOBentNormals() : Texture2D::WhiteTexture->GetImage();
@@ -114,6 +114,20 @@ namespace Eagle
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), EG_SCENE_SET, EG_BINDING_CSMC_SHADOW_MAPS);
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 4, 0);
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 5, 0);
+		}
+
+		if (bPCSS)
+		{
+			m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_CSM_SHADOW_MAPS_DEPTH);
+			m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
+
+			if (bTranslucentShadows)
+			{
+				m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_CSMC_SHADOW_MAPS_DEPTH);
+				m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 9, 0);
+				m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 10, 0);
+			}
 		}
 
 		const auto& resultImage = m_Renderer.GetHDROutput();
@@ -156,7 +170,7 @@ namespace Eagle
 		const bool bUseBentNormals = settings.AO == AmbientOcclusion::GTAO && settings.GTAOSettings.bGenerateBentNormals;
 		bool bReloadShader = false;
 		bReloadShader |= SetVisualizeCascades(settings.bVisualizeCascades);
-		bReloadShader |= SetSoftShadowsEnabled(settings.bEnableSoftShadows);
+		bReloadShader |= SetPCSSEnabled(settings.bEnablePCSS);
 		bReloadShader |= SetSSAOEnabled(settings.AO, bUseBentNormals);
 		bReloadShader |= SetCSMSmoothTransitionEnabled(settings.bEnableCSMSmoothTransition);
 		bReloadShader |= SetTranslucentShadowsEnabled(settings.bTranslucentShadows);
@@ -165,25 +179,25 @@ namespace Eagle
 			m_Shader->SetDefines(m_ShaderDefines);
 	}
 
-	bool PBRPassTask::SetSoftShadowsEnabled(bool bEnable)
+	bool PBRPassTask::SetPCSSEnabled(bool bEnable)
 	{
-		if (bSoftShadows == bEnable)
+		if (bPCSS == bEnable)
 			return false;
 
-		bSoftShadows = bEnable;
+		bPCSS = bEnable;
 		auto& defines = m_ShaderDefines;
 
 		bool bUpdate = false;
 		if (bEnable)
 		{
 			bRequestedToCreateShadowMapDistribution = true; // Basically deffer creation
-			defines["EG_SOFT_SHADOWS"] = "";
+			defines["EG_PCSS"] = "";
 			bUpdate = true;
 		}
 		else
 		{
 			bRequestedToCreateShadowMapDistribution = false;
-			auto it = defines.find("EG_SOFT_SHADOWS");
+			auto it = defines.find("EG_PCSS");
 			if (it != defines.end())
 			{
 				m_ShadowMapDistribution.reset();

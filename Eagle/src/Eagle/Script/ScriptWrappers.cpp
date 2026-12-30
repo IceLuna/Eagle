@@ -1464,6 +1464,29 @@ namespace Eagle
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set point light radius. Entity is null");
 	}
 
+	float Script::Eagle_PointLightComponent_GetSourceRadius(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<PointLightComponent>().GetSourceRadius();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get point light source radius. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_PointLightComponent_SetSourceRadius(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<PointLightComponent>().SetSourceRadius(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set point light source radius. Entity is null");
+	}
+
 	//--------------SpotLight Component--------------
 	float Script::Eagle_SpotLightComponent_GetInnerCutoffAngle(GUID entityID)
 	{
@@ -1532,6 +1555,29 @@ namespace Eagle
 			entity.GetComponent<SpotLightComponent>().SetDistance(inDistance);
 		else
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set spot light distance. Entity is null");
+	}
+
+	float Script::Eagle_SpotLightComponent_GetSourceRadius(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<SpotLightComponent>().GetSourceRadius();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get spot light source radius. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_SpotLightComponent_SetSourceRadius(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<SpotLightComponent>().SetSourceRadius(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set spot light source radius. Entity is null");
 	}
 
 	//--------------RectLight Component--------------
@@ -1671,6 +1717,29 @@ namespace Eagle
 			entity.GetComponent<DirectionalLightComponent>().SetCastsScreenSpaceShadows(bCasts);
 		else
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set 'CastsScreenSpaceShadows' of DirectionalLight Component. Entity is null");
+	}
+
+	float Script::Eagle_DirectionalLightComponent_GetSourceAngle(GUID entityID)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<DirectionalLightComponent>().GetSourceAngle();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get 'SourceAngle' of DirectionalLight Component. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_DirectionalLightComponent_SetSourceAngle(GUID entityID, float value)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<DirectionalLightComponent>().SetSourceAngle(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set 'SourceAngle' of DirectionalLight Component. Entity is null");
 	}
 
 	//--------------StaticMesh Component--------------
