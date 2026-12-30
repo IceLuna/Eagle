@@ -29,6 +29,8 @@ layout(push_constant) uniform PushData
     float g_ScatterDir;
     float g_Cirrus;
     float g_Cumulus;
+    float g_Haze;
+    uvec3 g_GroundNightColors; // Ground RGB, night RGB. Half floats
 };
 
 #define iSteps 8
@@ -51,7 +53,7 @@ vec2 RSI(vec3 r0, vec3 rd, float sr)
     );
 }
 
-vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround)
+vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround, vec3 groundColor, vec3 nightColor)
 {
     // Normalize the sun and view directions.
     pSun = normalize(pSun);
@@ -63,7 +65,8 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
     if (p.x > p.y || p.y < 0.0) return vec3(0,0,0);
     p.x = max(p.x, 0.0);
     const vec2 ground = RSI(r0, r, rPlanet);
-    if (bGround && ground.x < ground.y && ground.x > 0.0)
+    const bool bHitsGround = bGround && ground.x < ground.y && ground.x > 0.0;
+    if (bHitsGround)
         p.y = min(p.y, ground.x);
     const float rayLength = p.y - p.x;
 
@@ -145,12 +148,19 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         totalMie += odStepMie * attn;
     }
 
+    // The ground fades into the night sky with the distance
+    const vec3 groundVisibility = bHitsGround ? exp(-(kMie * iOdMie + kRlh * iOdRlh)) : vec3(0.0);
+
     // Calculate and return the final color.
-    return iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie);
+    return iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie) + mix(nightColor, groundColor, groundVisibility);
 }
 
 vec3 GetAtmosphereColor(vec3 dir, bool bGround)
 {
+    const vec2 groundRG = unpackHalf2x16(g_GroundNightColors.x);
+    const vec2 groundBNightR = unpackHalf2x16(g_GroundNightColors.y);
+    const vec2 nightGB = unpackHalf2x16(g_GroundNightColors.z);
+
     return Atmosphere(
         dir,                              // normalized ray direction
         vec3(0, EG_SKY_CAMERA_RADIUS, 0), // ray origin
@@ -159,11 +169,13 @@ vec3 GetAtmosphereColor(vec3 dir, bool bGround)
         EG_SKY_PLANET_RADIUS,             // radius of the planet in meters
         EG_SKY_ATMOSPHERE_RADIUS,         // radius of the atmosphere in meters
         vec3(EG_SKY_RAYLEIGH_SCATTERING), // Rayleigh scattering coefficient
-        EG_SKY_MIE_SCATTERING,            // Mie scattering coefficient
+        EG_SKY_MIE_SCATTERING * g_Haze,   // Mie scattering coefficient
         EG_SKY_RAYLEIGH_HEIGHT,           // Rayleigh scale height
         EG_SKY_MIE_HEIGHT,                // Mie scale height
         g_ScatterDir,                     // Mie preferred scattering direction
-        bGround                           // whether the planet blocks the ray
+        bGround,                          // whether the planet blocks the ray
+        vec3(groundRG, groundBNightR.x),  // color of the planet
+        vec3(groundBNightR.y, nightGB)    // added to the sky
     );
 }
 

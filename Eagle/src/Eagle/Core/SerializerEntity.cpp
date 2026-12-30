@@ -155,6 +155,10 @@ namespace Eagle
 			out << YAML::Key << "CumulusLayers" << YAML::Value << sky.CumulusLayers;
 			out << YAML::Key << "bEnableCirrusClouds" << YAML::Value << sky.bEnableCirrusClouds;
 			out << YAML::Key << "bEnableCumulusClouds" << YAML::Value << sky.bEnableCumulusClouds;
+			out << YAML::Key << "bAffectsDirectionalLight" << YAML::Value << sky.bAffectsDirectionalLight;
+			out << YAML::Key << "Haze" << YAML::Value << sky.Haze;
+			out << YAML::Key << "GroundColor" << YAML::Value << sky.GroundColor;
+			out << YAML::Key << "NightColor" << YAML::Value << sky.NightColor;
 			out << YAML::EndMap;
 
 			out << YAML::EndMap; //SkyLightComponent
@@ -178,6 +182,14 @@ namespace Eagle
 			sky.CumulusLayers = skyNode["CumulusLayers"].as<uint32_t>();
 			sky.bEnableCirrusClouds = skyNode["bEnableCirrusClouds"].as<bool>();
 			sky.bEnableCumulusClouds = skyNode["bEnableCumulusClouds"].as<bool>();
+			if (auto node = skyNode["bAffectsDirectionalLight"])
+				sky.bAffectsDirectionalLight = node.as<bool>();
+			if (auto node = skyNode["Haze"])
+				sky.Haze = node.as<float>();
+			if (auto node = skyNode["GroundColor"])
+				sky.GroundColor = node.as<glm::vec3>();
+			if (auto node = skyNode["NightColor"])
+				sky.NightColor = node.as<glm::vec3>();
 
 			auto& skyLight = deserializedEntity.AddComponent<SkyLightComponent>();
 			skyLight.SetSettings(settings);

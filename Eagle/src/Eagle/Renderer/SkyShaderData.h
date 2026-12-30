@@ -6,6 +6,8 @@
 
 namespace Eagle
 {
+	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze);
+
 	struct SkyPushData
 	{
 		glm::vec3 SunPos;
@@ -15,6 +17,8 @@ namespace Eagle
 		float ScatteringDir;
 		float Cirrus;
 		float Cumulus;
+		float Haze;
+		uint32_t GroundNightColors[3]; // Ground RGB, night RGB. Half floats
 
 		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection)
 			: SunPos(sunDirection)
@@ -23,9 +27,18 @@ namespace Eagle
 			, CloudsIntensity(sky.CloudsIntensity)
 			, ScatteringDir(sky.Scattering)
 			, Cirrus(sky.Cirrus)
-			, Cumulus(sky.Cumulus) {}
+			, Cumulus(sky.Cumulus)
+			, Haze(sky.Haze)
+		{
+			const glm::vec3 sunLight = sky.SkyIntensity * glm::max(sunDirection.y, 0.f) / float(EG_PI) * GetSunTransmittance(sunDirection, sky.Haze);
+			const glm::vec3 ground = sky.GroundColor * (sunLight + sky.NightColor);
+			const glm::vec3& night = sky.NightColor;
+			GroundNightColors[0] = glm::packHalf2x16({ ground.r, ground.g });
+			GroundNightColors[1] = glm::packHalf2x16({ ground.b, night.r });
+			GroundNightColors[2] = glm::packHalf2x16({ night.g, night.b });
+		}
 	};
-	static_assert(sizeof(SkyPushData) == 44);
+	static_assert(sizeof(SkyPushData) == 60);
 
 	struct SkyCloudsConstants
 	{
@@ -53,7 +66,7 @@ namespace Eagle
 	static_assert(sizeof(SkyCloudsConstants) == 12);
 
 	// How much of the sun's light gets through the atmosphere to the camera.
-	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection)
+	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze)
 	{
 		constexpr uint32_t stepsCount = 16;
 		constexpr float cameraRadius2 = EG_SKY_CAMERA_RADIUS * EG_SKY_CAMERA_RADIUS;
@@ -82,6 +95,6 @@ namespace Eagle
 			odMie += glm::exp(-height / EG_SKY_MIE_HEIGHT) * (tEnd - tStart);
 		}
 
-		return glm::exp(-(EG_SKY_MIE_SCATTERING * odMie + glm::vec3(EG_SKY_RAYLEIGH_SCATTERING) * odRlh));
+		return glm::exp(-(EG_SKY_MIE_SCATTERING * haze * odMie + glm::vec3(EG_SKY_RAYLEIGH_SCATTERING) * odRlh));
 	}
 }

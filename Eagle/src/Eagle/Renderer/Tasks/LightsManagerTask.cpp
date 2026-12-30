@@ -230,8 +230,9 @@ namespace Eagle
 				auto& directionalLight = thisRef->m_DirectionalLight;
 				directionalLight.Direction = forward;
 				directionalLight.LightColor = lightColor;
-				if (thisRef->m_Renderer.IsSkyUsed())
-					directionalLight.LightColor *= GetSunTransmittance(-forward);
+				const SkySettings& sky = thisRef->m_Renderer.GetSkySettings();
+				if (thisRef->m_Renderer.IsSkyUsed() && sky.bAffectsDirectionalLight)
+					directionalLight.LightColor *= GetSunTransmittance(-forward, sky.Haze);
 				directionalLight.Ambient = ambient;
 				directionalLight.VolumetricFogIntensity = glm::max(volumetricFogIntensity, 0.f);
 				directionalLight.TanHalfSourceAngle = glm::tan(glm::radians(sourceAngle) * 0.5f);

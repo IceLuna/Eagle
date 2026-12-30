@@ -919,6 +919,11 @@ namespace Eagle
         bool bEnableCirrusClouds = false;
         bool bEnableCumulusClouds = false;
 
+        bool bAffectsDirectionalLight = true; // The atmosphere tints the directional light, and it's off when the sun is behind the horizon
+        float Haze = 1.f; // Multiplier of the haze's density. 0 - clear air
+        glm::vec3 GroundColor = glm::vec3(0.f); // Below the horizon. It's lit by the sun & `NightColor`
+        glm::vec3 NightColor = glm::vec3(0.f); // Added to the sky, so that it's not black without the sun
+
         bool operator== (const SkySettings& other) const = default;
     };
 

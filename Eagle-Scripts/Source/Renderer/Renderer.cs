@@ -203,6 +203,10 @@ namespace Eagle
         public uint CumulusLayers;
         public bool bEnableCirrusClouds;
         public bool bEnableCumulusClouds;
+        public bool bAffectsDirectionalLight;
+        public float Haze;
+        public Color3 GroundColor;
+        public Color3 NightColor;
     }
 
     public enum UIScaleMode
