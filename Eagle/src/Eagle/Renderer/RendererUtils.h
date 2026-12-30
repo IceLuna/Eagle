@@ -907,7 +907,7 @@ namespace Eagle
     {
         float SkyIntensity = 11.f;
         
-        glm::vec3 CloudsColor = glm::vec3(0.650f, 0.570f, 0.475f);
+        glm::vec3 CloudsColor = glm::vec3(1.f);
         float Scattering = 0.8f;
         
         float Cirrus = 0.4f;

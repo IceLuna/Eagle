@@ -24,7 +24,7 @@ layout(push_constant) uniform PushData
 {
     layout(offset = 64) vec3 g_SunPos;
     float g_SkyIntensity;
-    vec3 g_Nitrogen;
+    vec3 g_CloudsLight;
     float g_CloudsIntensity;
     float g_ScatterDir;
     float g_Cirrus;
@@ -54,7 +54,12 @@ vec2 RSI(vec3 r0, vec3 rd, float sr)
     );
 }
 
-vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround, vec3 groundColor, vec3 nightColor, float sunDisk)
+float GetOzoneDensity(float height)
+{
+    return max(1.0 - abs(height - EG_SKY_OZONE_HEIGHT) / EG_SKY_OZONE_HALF_WIDTH, 0.0);
+}
+
+vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, vec3 kOzn, float shRlh, float shMie, float g, bool bGround, vec3 groundColor, vec3 nightColor, float sunDisk)
 {
     // Normalize the sun and view directions.
     pSun = normalize(pSun);
@@ -78,6 +83,7 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
     // Initialize optical depth accumulators for the primary ray.
     float iOdRlh = 0.0;
     float iOdMie = 0.0;
+    float iOdOzn = 0.0;
 
     // Calculate the Rayleigh and Mie phases.
     float mu = dot(r, pSun);
@@ -102,17 +108,20 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         // Calculate the height of the sample.
         float iHeight = length(iPos) - rPlanet;
 
-        // Calculate the optical depth of the Rayleigh and Mie scattering for this step.
+        // Calculate the optical depth of the Rayleigh and Mie scattering, and of the ozone for this step.
         float odStepRlh = exp(-iHeight / shRlh) * iStepSize;
         float odStepMie = exp(-iHeight / shMie) * iStepSize;
+        float odStepOzn = GetOzoneDensity(iHeight) * iStepSize;
 
         // Optical depth up to the middle of the step, since that's where the sample is
         const float iOdRlhSample = iOdRlh + 0.5 * odStepRlh;
         const float iOdMieSample = iOdMie + 0.5 * odStepMie;
+        const float iOdOznSample = iOdOzn + 0.5 * odStepOzn;
 
         // Accumulate optical depth.
         iOdRlh += odStepRlh;
         iOdMie += odStepMie;
+        iOdOzn += odStepOzn;
 
         // Calculate the step size of the secondary ray.
         float jStepSize = RSI(iPos, pSun, rAtmos).y / float(jSteps);
@@ -123,6 +132,7 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         // Initialize optical depth accumulators for the secondary ray.
         float jOdRlh = 0.0;
         float jOdMie = 0.0;
+        float jOdOzn = 0.0;
 
         // Sample the secondary ray.
         for (int j = 0; j < jSteps; j++)
@@ -136,13 +146,14 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
             // Accumulate the optical depth.
             jOdRlh += exp(-jHeight / shRlh) * jStepSize;
             jOdMie += exp(-jHeight / shMie) * jStepSize;
+            jOdOzn += GetOzoneDensity(jHeight) * jStepSize;
 
             // Increment the secondary ray time.
             jTime += jStepSize;
         }
 
         // Calculate attenuation.
-        vec3 attn = exp(-(kMie * (iOdMieSample + jOdMie) + kRlh * (iOdRlhSample + jOdRlh)));
+        vec3 attn = exp(-(kMie * (iOdMieSample + jOdMie) + kRlh * (iOdRlhSample + jOdRlh) + kOzn * (iOdOznSample + jOdOzn)));
 
         // Accumulate scattering.
         totalRlh += odStepRlh * attn;
@@ -150,7 +161,7 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
     }
 
     // What's behind the air. The ground fades into the night sky with the distance
-    const vec3 transmittance = exp(-(kMie * iOdMie + kRlh * iOdRlh));
+    const vec3 transmittance = exp(-(kMie * iOdMie + kRlh * iOdRlh + kOzn * iOdOzn));
     const vec3 background = bHitsGround ? mix(nightColor, groundColor, transmittance) : nightColor + sunDisk * transmittance;
 
     // Calculate and return the final color.
@@ -172,6 +183,7 @@ vec3 GetAtmosphereColor(vec3 dir, bool bGround, float sunDisk)
         EG_SKY_ATMOSPHERE_RADIUS,         // radius of the atmosphere in meters
         vec3(EG_SKY_RAYLEIGH_SCATTERING), // Rayleigh scattering coefficient
         EG_SKY_MIE_SCATTERING * g_Haze,   // Mie scattering coefficient
+        vec3(EG_SKY_OZONE_ABSORPTION),    // Ozone absorption coefficient
         EG_SKY_RAYLEIGH_HEIGHT,           // Rayleigh scale height
         EG_SKY_MIE_HEIGHT,                // Mie scale height
         g_ScatterDir,                     // Mie preferred scattering direction
@@ -260,23 +272,13 @@ void main()
     if (i_Pos.y <= 0) // Clouds are projected by dividing by `y`
         return;
 
-    const float Br = 0.0025; // Rayleigh coefficient
-    const float Bm = 0.0003; // Mie coefficient
-    const float g =  0.9800; // Mie scattering direction. Should be ALMOST 1.0f
-
-    const vec3 nitrogen = g_Nitrogen;
-    const vec3 Kr = Br / pow(nitrogen, vec3(4.0));
-    //const vec3 Km = Bm / pow(nitrogen, vec3(0.84));
-
     const vec3 pos = i_Pos;
-    vec3 day_extinction = exp(-exp(-((pos.y + g_SunPos.y * 4.0) * (exp(-pos.y * 16.0) + 0.1) / 80.0) / Br) * (exp(-pos.y * 16.0) + 0.1) * Kr / Br) * exp(-pos.y * exp(-pos.y * 8.0 ) * 4.0) * exp(-pos.y * 2.0) * 4.0;
-    vec3 night_extinction = vec3(1.0 - exp(g_SunPos.y)) * 0.2;
-    vec3 extinction = mix(day_extinction, night_extinction, -g_SunPos.y * 0.2 + 0.5);
+    const vec3 cloudsColor = g_CloudsLight * exp(-pos.y * exp(-pos.y * 8.0 ) * 4.0) * exp(-pos.y * 2.0); // Darker overhead
 
     if (s_Cirrus) // Cirrus Clouds
     {
         float density = smoothstep(1.0 - g_Cirrus, 1.0, fbm(pos.xyz / pos.y * 2.0)) * 0.3;
-        outColor.rgb = mix(outColor.rgb, extinction * 4.0 * g_CloudsIntensity, density * pos.y);
+        outColor.rgb = mix(outColor.rgb, cloudsColor * 0.8 * g_CloudsIntensity, density * pos.y);
     }
 
     if (s_Cumulus) // Cumulus Clouds
@@ -284,7 +286,7 @@ void main()
         for (int i = 0; i < s_CumulusLayers; i++)
         {
             float density = smoothstep(1.0 - g_Cumulus, 1.0, fbm((0.7 + float(i) * 0.01) * pos.xyz / pos.y));
-            outColor.rgb = mix(outColor.rgb, extinction * density * 5.0 * g_CloudsIntensity, min(density, 1.0) * pos.y);
+            outColor.rgb = mix(outColor.rgb, cloudsColor * density * g_CloudsIntensity, min(density, 1.0) * pos.y);
         }
     }
 }

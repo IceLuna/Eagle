@@ -124,10 +124,14 @@
 #define EG_SKY_PLANET_RADIUS 6371e3f
 #define EG_SKY_ATMOSPHERE_RADIUS 6471e3f
 #define EG_SKY_CAMERA_RADIUS 6372e3f // Distance from the center of the planet
+#define EG_SKY_CLOUDS_RADIUS 6375e3f
 #define EG_SKY_RAYLEIGH_SCATTERING 5.5e-6f, 13.0e-6f, 22.4e-6f // RGB
 #define EG_SKY_MIE_SCATTERING 21e-6f
 #define EG_SKY_RAYLEIGH_HEIGHT 8e3f
 #define EG_SKY_MIE_HEIGHT 1.2e3f
+#define EG_SKY_OZONE_ABSORPTION 0.65e-6f, 1.881e-6f, 0.085e-6f // RGB
+#define EG_SKY_OZONE_HEIGHT 25e3f // Where it's the densest
+#define EG_SKY_OZONE_HALF_WIDTH 15e3f // There's no ozone further than that from `EG_SKY_OZONE_HEIGHT`
 
 #define EG_SHADOW_CULLING_VIEW_FRUSTUM 0
 #define EG_SHADOW_CULLING_VIEW_POINT_LIGHT 1

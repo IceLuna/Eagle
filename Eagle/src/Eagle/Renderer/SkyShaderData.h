@@ -6,13 +6,13 @@
 
 namespace Eagle
 {
-	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze);
+	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze, float radius = EG_SKY_CAMERA_RADIUS);
 
 	struct SkyPushData
 	{
 		glm::vec3 SunPos;
 		float SkyIntensity;
-		glm::vec3 Nitrogen;
+		glm::vec3 CloudsLight;
 		float CloudsIntensity;
 		float ScatteringDir;
 		float Cirrus;
@@ -25,7 +25,7 @@ namespace Eagle
 		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection, float sunRadius)
 			: SunPos(sunDirection)
 			, SkyIntensity(sky.SkyIntensity)
-			, Nitrogen(sky.CloudsColor)
+			, CloudsLight(sky.CloudsColor * (sky.SkyIntensity * GetSunTransmittance(sunDirection, sky.Haze, EG_SKY_CLOUDS_RADIUS) + float(EG_PI) * sky.NightColor))
 			, CloudsIntensity(sky.CloudsIntensity)
 			, ScatteringDir(sky.Scattering)
 			, Cirrus(sky.Cirrus)
@@ -68,22 +68,28 @@ namespace Eagle
 	};
 	static_assert(sizeof(SkyCloudsConstants) == 12);
 
-	// How much of the sun's light gets through the atmosphere to the camera.
-	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze)
+	// How much of the sun's light gets through the atmosphere.
+	// @radius is the distance from the center of the planet
+	inline glm::vec3 GetSunTransmittance(const glm::vec3& sunDirection, float haze, float radius)
 	{
 		constexpr uint32_t stepsCount = 16;
-		constexpr float cameraRadius2 = EG_SKY_CAMERA_RADIUS * EG_SKY_CAMERA_RADIUS;
+		constexpr float sunSize = 0.0093f; // In radians
 
 		// Signed distance along the ray from its closest point to the center of the planet
-		const float cameraOffset = EG_SKY_CAMERA_RADIUS * sunDirection.y;
-		const float closestRadius2 = cameraRadius2 - cameraOffset * cameraOffset;
-		if (cameraOffset < 0.f && closestRadius2 < EG_SKY_PLANET_RADIUS * EG_SKY_PLANET_RADIUS)
+		const float startOffset = radius * sunDirection.y;
+		const float closestRadius2 = radius * radius - startOffset * startOffset;
+
+		// The sun sets gradually
+		const float horizon = -glm::sqrt(1.f - EG_SKY_PLANET_RADIUS * EG_SKY_PLANET_RADIUS / (radius * radius));
+		const float visibility = glm::clamp((sunDirection.y - horizon) / sunSize + 0.5f, 0.f, 1.f);
+		if (visibility == 0.f)
 			return glm::vec3(0.f);
 
-		const float rayLength = glm::sqrt(EG_SKY_ATMOSPHERE_RADIUS * EG_SKY_ATMOSPHERE_RADIUS - closestRadius2) - cameraOffset;
+		const float rayLength = glm::sqrt(EG_SKY_ATMOSPHERE_RADIUS * EG_SKY_ATMOSPHERE_RADIUS - closestRadius2) - startOffset;
 
 		float odRlh = 0.f;
 		float odMie = 0.f;
+		float odOzn = 0.f;
 		for (uint32_t i = 0; i < stepsCount; ++i)
 		{
 			// Steps get longer with the distance, the same as in the shader
@@ -91,13 +97,14 @@ namespace Eagle
 			const float end = float(i + 1) / stepsCount;
 			const float tStart = rayLength * start * start;
 			const float tEnd = rayLength * end * end;
-			const float offset = cameraOffset + 0.5f * (tStart + tEnd);
+			const float offset = startOffset + 0.5f * (tStart + tEnd);
 			const float height = glm::sqrt(closestRadius2 + offset * offset) - EG_SKY_PLANET_RADIUS;
 
 			odRlh += glm::exp(-height / EG_SKY_RAYLEIGH_HEIGHT) * (tEnd - tStart);
 			odMie += glm::exp(-height / EG_SKY_MIE_HEIGHT) * (tEnd - tStart);
+			odOzn += glm::max(1.f - glm::abs(height - EG_SKY_OZONE_HEIGHT) / EG_SKY_OZONE_HALF_WIDTH, 0.f) * (tEnd - tStart);
 		}
 
-		return glm::exp(-(EG_SKY_MIE_SCATTERING * haze * odMie + glm::vec3(EG_SKY_RAYLEIGH_SCATTERING) * odRlh));
+		return visibility * glm::exp(-(EG_SKY_MIE_SCATTERING * haze * odMie + glm::vec3(EG_SKY_RAYLEIGH_SCATTERING) * odRlh + glm::vec3(EG_SKY_OZONE_ABSORPTION) * odOzn));
 	}
 }
