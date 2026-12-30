@@ -96,13 +96,13 @@ namespace Eagle
 			}
 
 			{
-				bool bEnableSkybox = scene->IsSkyboxEnabled();
+				bool bEnableSkybox = scene->GetPreviewSkyLight().has_value();
 				UI::TextWithSeparator("Visualization settings");
 
 				UI::BeginPropertyGrid("EntityDetails");
 				UI::Property("Update animations", m_UpdateAnims);
 				if (UI::Property("Enable IBL", bEnableSkybox))
-					scene->SetSkyboxEnabled(bEnableSkybox);
+					scene->SetPreviewSkyLight(bEnableSkybox ? std::optional(SkyLightSettings(m_Skybox)) : std::nullopt);
 				UI::EndPropertyGrid();
 
 				ImGui::Separator();

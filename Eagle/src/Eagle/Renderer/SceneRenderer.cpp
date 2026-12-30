@@ -7,6 +7,7 @@
 
 #include "Tasks/BloomPassTask.h" 
 #include "Tasks/SkyboxPassTask.h" 
+#include "Tasks/SkyLightTask.h"
 #include "Tasks/PostprocessingPassTask.h" 
 #include "Tasks/GridTask.h" 
 #include "Tasks/TransparencyTask.h"
@@ -307,6 +308,7 @@ namespace Eagle
 				cmd->ClearDepthStencilImage(m_DebugCullingDepth, 0.f, 0, m_DebugCullingDepth->GetLayout(), ImageLayoutType::DepthStencilWrite);
 		}
 
+		UpdateSkyLight(cmd);
 		m_LightsManagerTask->RecordCommandBuffer(cmd);
 		m_GeometryManagerTask->RecordCommandBuffer(cmd);
 		m_SkinCacheTask->RecordCommandBuffer(cmd);
@@ -628,36 +630,38 @@ namespace Eagle
 		});
 	}
 
-	void SceneRenderer::SetSkybox(const Ref<AssetTextureCube>& cubemap)
+	void SceneRenderer::SetSkyLight(const std::optional<SkyLightSettings>& skyLight)
 	{
-		RenderManager::Submit([renderer = shared_from_this(), cubemap](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([renderer = shared_from_this(), skyLight](const Ref<CommandBuffer>& cmd) mutable
 		{
-			renderer->m_Cubemap = cubemap;
+			renderer->m_bSkyboxEnabled = skyLight.has_value();
+			if (skyLight)
+				renderer->m_SkyLight = *skyLight;
 		});
 	}
 
-	void SceneRenderer::SetSkybox(const SkySettings& sky)
+	void SceneRenderer::UpdateSkyLight(const Ref<CommandBuffer>& cmd)
 	{
-		RenderManager::Submit([renderer = shared_from_this(), sky](const Ref<CommandBuffer>& cmd) mutable
+		if (!IsSkyUsed())
 		{
-			renderer->m_Sky = sky;
-		});
+			m_SkyLightTask.reset();
+			return;
+		}
+
+		if (!m_SkyLightTask)
+			m_SkyLightTask = MakeRef<SkyLightTask>(*this);
+		m_SkyLightTask->RecordCommandBuffer(cmd);
 	}
 
-	void SceneRenderer::SetSkyboxIntensity(float intensity)
+	IBL::Images SceneRenderer::GetIBL() const
 	{
-		RenderManager::Submit([renderer = shared_from_this(), intensity](const Ref<CommandBuffer>& cmd) mutable
-		{
-			renderer->m_CubemapIntensity = glm::max(0.f, intensity);
-		});
-	}
+		if (m_SkyLightTask)
+			return m_SkyLightTask->GetIBL();
 
-	void SceneRenderer::SetUseSkyAsBackground(bool value)
-	{
-		RenderManager::Submit([renderer = shared_from_this(), value](const Ref<CommandBuffer>& cmd) mutable
-		{
-			renderer->m_bUseSkyAsBackground = value;
-		});
+		const auto& iblAsset = GetSkybox();
+		const bool bHasIBL = IsSkyboxEnabled() && iblAsset && iblAsset->GetTexture()->IsLoaded();
+		const auto& ibl = bHasIBL ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		return { ibl->GetIrradianceImage(), ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), bHasIBL };
 	}
 
 	void SceneRenderer::SetOptions(const SceneRendererSettings& options)

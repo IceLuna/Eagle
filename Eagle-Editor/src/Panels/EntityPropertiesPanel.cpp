@@ -15,6 +15,7 @@ namespace Eagle
 	static const char* s_RoughnessHelpMsg = "Controls how rough surface looks like.\nRoughness of 0 is a mirror reflection and 1 is completely matte.\nDefault is 0.5";
 	static const char* s_AOHelpMsg = "Can be used to affect how ambient lighting is applied to an object. If it's 0, ambient lighting won't affect it. Default is 1.0";
 	static const char* s_TriggerHelpMsg = "Its role is to report that there has been an overlap with another shape.\nTrigger shapes play no part in the simulation of the scene.\nNon-convex mesh colliders can't be triggers";
+	static const char* s_SkyLightTypeHelpMsg = "It's rendered as background and lights the scene.\nSky: procedural sky. The light of the sun itself is not included, use a directional light for it\nIBL: texture";
 	static const char* s_AttenuationRadiusHelpMsg = "Bounds of the light's visible influence.\nThis clamping of the light's influence is not physically correct but very important for performance";
 	static const char* s_SourceRadiusHelpMsg = "Radius of the light's source. The bigger it is, the softer its shadows are.\nRequires `Soft Shadows` to be enabled in Renderer Settings.\n"
 		"It only softens shadows, meaning the light still comes from its center, so it doesn't light through walls that the source overlaps";
@@ -213,6 +214,7 @@ namespace Eagle
 			case SelectedComponent::DirectionalLightComponent: return m_Entity.HasComponent<DirectionalLightComponent>();
 			case SelectedComponent::SpotLightComponent: return m_Entity.HasComponent<SpotLightComponent>();
 			case SelectedComponent::RectLightComponent: return m_Entity.HasComponent<RectLightComponent>();
+			case SelectedComponent::SkyLightComponent: return m_Entity.HasComponent<SkyLightComponent>();
 			case SelectedComponent::ScriptComponent: return m_Entity.HasComponent<ScriptComponent>();
 			case SelectedComponent::CharacterControllerComponent: return m_Entity.HasComponent<CharacterControllerComponent>();
 			case SelectedComponent::RigidBodyComponent: return m_Entity.HasComponent<RigidBodyComponent>();
@@ -311,6 +313,7 @@ namespace Eagle
 			EG_ADD_COMPONENT_MENU_ITEM(DirectionalLightComponent, "Directional Light");
 			EG_ADD_COMPONENT_MENU_ITEM(SpotLightComponent, "Spot Light");
 			EG_ADD_COMPONENT_MENU_ITEM(RectLightComponent, "Rect Light");
+			EG_ADD_COMPONENT_MENU_ITEM(SkyLightComponent, "Sky Light");
 
 #undef EG_ADD_COMPONENT_MENU_ITEM
 
@@ -361,6 +364,7 @@ namespace Eagle
 				EG_DRAW_COMPONENT_LINE("Directional Light", DirectionalLightComponent, SelectedComponent::DirectionalLightComponent);
 				EG_DRAW_COMPONENT_LINE("Spot Light", SpotLightComponent, SelectedComponent::SpotLightComponent);
 				EG_DRAW_COMPONENT_LINE("Rect Light", RectLightComponent, SelectedComponent::RectLightComponent);
+				EG_DRAW_COMPONENT_LINE("Sky Light", SkyLightComponent, SelectedComponent::SkyLightComponent);
 				EG_DRAW_COMPONENT_LINE("Particle System", ParticleSystemComponent, SelectedComponent::ParticleSystemComponent);
 				EG_DRAW_COMPONENT_LINE("Decal", DecalComponent, SelectedComponent::DecalComponent);
 				EG_DRAW_COMPONENT_LINE("Navigation Mesh", NavigationMeshComponent, SelectedComponent::NavigationMeshComponent);
@@ -1596,6 +1600,67 @@ namespace Eagle
 				break;
 			}
 		
+			case SelectedComponent::SkyLightComponent:
+			{
+				DrawComponent<SkyLightComponent>("Sky Light", entity, [this](SkyLightComponent& skyLight)
+				{
+					SkyLightSettings settings = skyLight.GetSettings();
+					bool bAffectsWorld = skyLight.DoesAffectWorld();
+					bool bSettingsChanged = false;
+
+					UI::BeginPropertyGrid("SkyLightComponent");
+					bSettingsChanged |= UI::ComboEnum("Type", settings.Type, s_SkyLightTypeHelpMsg);
+					bSettingsChanged |= UI::PropertyDrag("Lighting Intensity", settings.Intensity, 0.1f, 0.f);
+
+					if (UI::Property("Affects World", bAffectsWorld))
+					{
+						skyLight.SetAffectsWorld(bAffectsWorld);
+						bEntityChanged = true;
+					}
+					ImGui::Separator();
+
+					if (settings.Type == SkyLightType::IBL)
+					{
+						bSettingsChanged |= EditorResources::DrawAssetSelection("IBL", settings.IBL);
+					}
+					else
+					{
+						SkySettings& sky = settings.Sky;
+						bSettingsChanged |= UI::PropertyDrag("Sky Intensity", sky.SkyIntensity, 0.1f);
+						bSettingsChanged |= UI::PropertyDrag("Sky Scattering", sky.Scattering, 0.01f, 0.001f, 0.999f);
+						UI::EndPropertyGrid();
+
+						if (UI::PushTreeNode("Clouds", true))
+						{
+							UI::BeginPropertyGrid("SkyLightComponent");
+
+							bSettingsChanged |= UI::Property("Cirrus Clouds", sky.bEnableCirrusClouds);
+							bSettingsChanged |= UI::Property("Cumulus Clouds", sky.bEnableCumulusClouds);
+
+							bSettingsChanged |= UI::PropertyColor("Clouds Color", sky.CloudsColor);
+							bSettingsChanged |= UI::PropertyDrag("Clouds Intensity", sky.CloudsIntensity, 0.1f);
+
+							bSettingsChanged |= UI::PropertyDrag("Cirrus Clouds Amount", sky.Cirrus, 0.01f);
+							bSettingsChanged |= UI::PropertyDrag("Cumulus Clouds Amount", sky.Cumulus, 0.01f);
+							bSettingsChanged |= UI::PropertyDrag("Cumulus Clouds Layers", sky.CumulusLayers, 1.f, 1, INT_MAX);
+
+							UI::EndPropertyGrid();
+							UI::PopTreeNode();
+						}
+
+						UI::BeginPropertyGrid("SkyLightComponent");
+					}
+
+					if (bSettingsChanged)
+					{
+						skyLight.SetSettings(settings);
+						bEntityChanged = true;
+					}
+					UI::EndPropertyGrid();
+				});
+				break;
+			}
+
 			case SelectedComponent::ScriptComponent:
 			{
 				DrawComponent<ScriptComponent>("C# Script", entity, [&entity, this](ScriptComponent& scriptComponent)

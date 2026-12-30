@@ -482,17 +482,7 @@ namespace Eagle
 
 	std::string SceneSettingsCommand::Describe(const SceneSettings& before, const SceneSettings& after)
 	{
-		const auto& [beforePhysics, beforeSkybox] = before;
-		const auto& [afterPhysics, afterSkybox] = after;
-
-		const bool bPhysics = beforePhysics != afterPhysics;
-		const bool bSkybox = beforeSkybox != afterSkybox;
-		if (bPhysics && !bSkybox)
-			return "Edit Physics Settings";
-		if (bSkybox && !bPhysics)
-			return "Edit Skybox Settings";
-
-		return "Edit Scene Settings";
+		return before.Physics != after.Physics ? "Edit Physics Settings" : "Edit Scene Settings";
 	}
 
 	// ------------------------

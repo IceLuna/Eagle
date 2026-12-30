@@ -27,12 +27,12 @@
 
 namespace Eagle
 {
-	static const char* s_SkyHelpMsg = "Sky is used just for background! It doesn't actually light the scene at the moment!\nIf this is checked, IBL will still light the scene if it's set. The only thing that changes is background";
+	static const char* s_SkyLightUpdateFramesHelpMsg = "When the sky changes, the lighting from it is regenerated across this many frames.\n"
+		"Higher - cheaper frames, but the lighting takes longer to update. Doesn't affect the quality";
 	static const char* s_EnableVolumetricLightsHelpMsg = "Note that this just notifies the engine that volumetric lights can be used! To use volumetric lights, you'll need to check `Is Volumetric` of a particular light";
 	static const char* s_MaxShadowDistHelpMsg = "If a light source is beyond this distance from the camera, its shadows won't be rendered (doesn't affect a directional light since it doesn't really have a position)";
 	static const char* s_CascadesSplitAlphaHelpMsg = "It's used to determine how to split cascades for directional light shadows";
 	static const char* s_CascadesSmoothTransitionAlphaHelpMsg = "The blend amount between cascades of directional light shadows (if smooth transition is enabled). Try to keep it as low as possible";
-	static const char* s_SkyboxEnableHelpMsg = "Affects Sky and IBL";
 	static const char* s_TransparencyLayersHelpMsg = "More layers - better quality. But be careful when increasing this value since it requires a lot of memory. "
 		"Memory consumption: `width * height * layers * 12` bytes";
 	static const char* s_LODDistanceScaleHelpMsg = "Scales the distances at which meshes switch to less detailed LODs: 2 - twice as far (higher quality), 0.5 - twice as close (faster). "
@@ -71,6 +71,14 @@ namespace Eagle
 
 	static void DrawShortcutsWindow(bool* p_open = nullptr);
 	static void DrawAboutWindow(bool* p_open = nullptr);
+
+	static void AddDefaultEntities(const Ref<Scene>& scene)
+	{
+		auto& skyLight = scene->CreateEntity("Sky Light").AddComponent<SkyLightComponent>();
+		SkyLightSettings skyLightSettings = skyLight.GetSettings();
+		skyLightSettings.Type = SkyLightType::Sky;
+		skyLight.SetSettings(skyLightSettings);
+	}
 
 #ifdef EG_GPU_TIMINGS
 	static void DisplayTiming(const GPUTimingData& data, size_t i = 0)
@@ -227,6 +235,8 @@ namespace Eagle
 				Ref<Asset> asset;
 				if (AssetManager::Get(m_EditorScene->GetGUID(), &asset))
 					m_OpenedSceneAsset = Cast<AssetScene>(asset);
+				if (!m_OpenedSceneAsset)
+					AddDefaultEntities(m_EditorScene);
 
 				UpdateEditorTitle(m_OpenedSceneAsset);
 			}
@@ -1068,6 +1078,7 @@ namespace Eagle
 		else
 		{
 			m_OpenedSceneAsset.reset();
+			AddDefaultEntities(m_EditorScene);
 			UpdateEditorTitle(nullptr);
 		}
 		m_EditorScene->OnViewportResize((uint32_t)m_CurrentViewportSize.x, (uint32_t)m_CurrentViewportSize.y);
@@ -1546,85 +1557,6 @@ namespace Eagle
 			}
 		}
 
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("Skybox Settings", true))
-			{
-				UI::BeginPropertyGrid("IBLSceneSettings");
-
-				bool bUseSkyAsBackground = m_CurrentScene->GetUseSkyAsBackground();
-				if (UI::Property("Sky as background", bUseSkyAsBackground, s_SkyHelpMsg))
-				{
-					m_CurrentScene->SetUseSkyAsBackground(bUseSkyAsBackground);
-					bChanged = true;
-				}
-
-				bool bRenderSkybox = m_CurrentScene->IsRenderSkyboxEnabled();
-				if (UI::Property("Render Skybox", bRenderSkybox, "If disabled, IBL will still light the scene"))
-				{
-					m_CurrentScene->SetRenderSkybox(bRenderSkybox);
-					bChanged = true;
-				}
-
-				bool bEnableSkybox = m_CurrentScene->IsSkyboxEnabled();
-				if (UI::Property("Enable Skybox", bEnableSkybox, s_SkyboxEnableHelpMsg))
-				{
-					m_CurrentScene->SetSkyboxEnabled(bEnableSkybox);
-					bChanged = true;
-				}
-				ImGui::Separator();
-
-				auto cubemap = m_CurrentScene->GetSkybox();
-				if (EditorResources::DrawAssetSelection("IBL", cubemap))
-				{
-					m_CurrentScene->SetSkybox(cubemap);
-					bChanged = true;
-				}
-
-				float iblIntensity = m_CurrentScene->GetSkyboxIntensity();
-				if (UI::PropertyDrag("IBL Lighting Intensity", iblIntensity, 0.1f))
-				{
-					m_CurrentScene->SetSkyboxIntensity(iblIntensity);
-					bChanged = true;
-				}
-
-				ImGui::Separator();
-
-				auto skySettings = m_CurrentScene->GetSkySettings();
-				bool bChangedSky = false;
-				int cumulusLayers = skySettings.CumulusLayers;
-
-				bChangedSky |= UI::PropertyDrag("Sky Sun Position", skySettings.SunPos, 0.01f);
-				bChangedSky |= UI::PropertyDrag("Sky Intensity", skySettings.SkyIntensity, 0.1f);
-				bChangedSky |= UI::PropertyDrag("Sky Scattering", skySettings.Scattering, 0.01f, 0.001f, 0.999f);
-
-				bChangedSky |= UI::Property("Cirrus Clouds", skySettings.bEnableCirrusClouds);
-				bChangedSky |= UI::Property("Cumulus Clouds", skySettings.bEnableCumulusClouds);
-
-				bChangedSky |= UI::PropertyColor("Clouds Color", skySettings.CloudsColor);
-				bChangedSky |= UI::PropertyDrag("Clouds Intensity", skySettings.CloudsIntensity, 0.1f);
-
-				bChangedSky |= UI::PropertyDrag("Cirrus Clouds Amount", skySettings.Cirrus, 0.01f);
-				bChangedSky |= UI::PropertyDrag("Cumulus Clouds Amount", skySettings.Cumulus, 0.01f);
-				if (UI::PropertyDrag("Cumulus Clouds Layers", cumulusLayers, 1.f, 1, INT_MAX))
-				{
-					skySettings.CumulusLayers = uint32_t(cumulusLayers);
-					bChangedSky = true;
-				}
-
-				if (bChangedSky)
-				{
-					m_CurrentScene->SetSkybox(skySettings);
-					bChanged = true;
-				}
-
-				ImGui::Separator();
-
-				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
-
 		ImGui::End();
 		ImGui::PopID();
 
@@ -1749,6 +1681,12 @@ namespace Eagle
 		{
 			bSettingsChanged = true;
 			EG_CORE_TRACE("Changed Occlusion Culling to: {}", options.bOcclusionCulling);
+		}
+
+		if (UI::PropertyDrag("Sky Light Update Frames", options.SkyLightUpdateFrames, 0.1f, 1, 16, s_SkyLightUpdateFramesHelpMsg))
+		{
+			bSettingsChanged = true;
+			EG_CORE_TRACE("Changed Sky Light Update Frames to: {}", options.SkyLightUpdateFrames);
 		}
 
 		UI::EndPropertyGrid();
@@ -2753,9 +2691,9 @@ namespace Eagle
 				const size_t shadowCastingPointLightsCount = m_CurrentScene->GetShadowCastingPointLightsCount();
 				const size_t shadowCastingSpotLightsCount = m_CurrentScene->GetShadowCastingSpotLightsCount();
 				const size_t shadowCastingDirLightsCount = m_CurrentScene->GetShadowCastingDirLightsCount();
-				const bool bHasIBL = m_CurrentScene->HasIBL();
+				const size_t skyLightsCount = m_CurrentScene->GetSkyLightsCount();
 
-				const size_t totalLights = pointLightsCount + spotLightsCount + rectLightsCount + dirLightsCount + (bHasIBL ? 1 : 0);
+				const size_t totalLights = pointLightsCount + spotLightsCount + rectLightsCount + dirLightsCount + skyLightsCount;
 				const size_t totalShadowCastingLights = shadowCastingPointLightsCount + shadowCastingSpotLightsCount + shadowCastingDirLightsCount;
 
 				ImGui::Text("CPU Draw Calls");
@@ -2774,7 +2712,7 @@ namespace Eagle
 				ImGui::Text("Spot Lights: %d (%d shadow casting)", spotLightsCount, shadowCastingSpotLightsCount);
 				ImGui::Text("Rect Lights: %d", rectLightsCount);
 				ImGui::Text("Directional Lights: %d (%d shadow casting)", dirLightsCount, shadowCastingDirLightsCount);
-				ImGui::Text("IBL: %d", bHasIBL ? 1 : 0);
+				ImGui::Text("Sky Lights: %d", skyLightsCount);
 				ImGui::Separator();
 				ImGui::Text("Total Lights: %d (%d shadow casting)", totalLights, totalShadowCastingLights);
 				UI::PopTreeNode();
@@ -3072,7 +3010,6 @@ namespace Eagle
 		{
 			const auto& sceneRenderer = m_EditorScene->GetSceneRenderer();
 			m_BeforeSimulationData.RendererSettings = sceneRenderer->GetOptions();
-			m_BeforeSimulationData.Skybox = m_EditorScene->GetSkyboxSettings();
 		}
 
 		EG_CORE_TRACE("Editor Play pressed");
@@ -3103,7 +3040,6 @@ namespace Eagle
 			auto& sceneRenderer = m_EditorScene->GetSceneRenderer();
 			sceneRenderer->SetOptions(m_BeforeSimulationData.RendererSettings);
 			sceneRenderer->SetUIScaleSettingsOverride(std::nullopt);
-			m_CurrentScene->SetSkyboxSettings(m_BeforeSimulationData.Skybox);
 		}
 		Input::SetShowMouse(true); // Just in case restore the mouse state.
 	}

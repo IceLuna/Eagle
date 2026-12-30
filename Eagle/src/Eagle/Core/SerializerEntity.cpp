@@ -130,6 +130,60 @@ namespace Eagle
 			cameraComponent.FixedAspectRatio = cameraComponentNode["FixedAspectRatio"].as<bool>();
 		}
 
+		void SerializeSkyLightComponent(YAML::Emitter& out, Entity entity, const char* key)
+		{
+			const auto& skyLight = entity.GetComponent<SkyLightComponent>();
+			const auto& settings = skyLight.GetSettings();
+			const auto& sky = settings.Sky;
+
+			out << YAML::Key << key;
+			out << YAML::BeginMap; //SkyLightComponent
+
+			out << YAML::Key << "Type" << YAML::Value << Utils::GetEnumName(settings.Type);
+			if (settings.IBL)
+				out << YAML::Key << "IBL" << YAML::Value << settings.IBL->GetGUID();
+			out << YAML::Key << "Intensity" << YAML::Value << settings.Intensity;
+			out << YAML::Key << "AffectsWorld" << YAML::Value << skyLight.DoesAffectWorld();
+
+			out << YAML::Key << "Sky" << YAML::BeginMap;
+			out << YAML::Key << "SkyIntensity" << YAML::Value << sky.SkyIntensity;
+			out << YAML::Key << "CloudsIntensity" << YAML::Value << sky.CloudsIntensity;
+			out << YAML::Key << "CloudsColor" << YAML::Value << sky.CloudsColor;
+			out << YAML::Key << "Scattering" << YAML::Value << sky.Scattering;
+			out << YAML::Key << "Cirrus" << YAML::Value << sky.Cirrus;
+			out << YAML::Key << "Cumulus" << YAML::Value << sky.Cumulus;
+			out << YAML::Key << "CumulusLayers" << YAML::Value << sky.CumulusLayers;
+			out << YAML::Key << "bEnableCirrusClouds" << YAML::Value << sky.bEnableCirrusClouds;
+			out << YAML::Key << "bEnableCumulusClouds" << YAML::Value << sky.bEnableCumulusClouds;
+			out << YAML::EndMap;
+
+			out << YAML::EndMap; //SkyLightComponent
+		}
+
+		void DeserializeSkyLightComponent(Entity deserializedEntity, YAML::Node skyLightNode)
+		{
+			SkyLightSettings settings;
+			settings.Type = Utils::GetEnumFromName<SkyLightType>(skyLightNode["Type"].as<std::string>());
+			settings.IBL = GetAsset<AssetTextureCube>(skyLightNode["IBL"]);
+			settings.Intensity = skyLightNode["Intensity"].as<float>();
+
+			auto skyNode = skyLightNode["Sky"];
+			auto& sky = settings.Sky;
+			sky.SkyIntensity = skyNode["SkyIntensity"].as<float>();
+			sky.CloudsIntensity = skyNode["CloudsIntensity"].as<float>();
+			sky.CloudsColor = skyNode["CloudsColor"].as<glm::vec3>();
+			sky.Scattering = skyNode["Scattering"].as<float>();
+			sky.Cirrus = skyNode["Cirrus"].as<float>();
+			sky.Cumulus = skyNode["Cumulus"].as<float>();
+			sky.CumulusLayers = skyNode["CumulusLayers"].as<uint32_t>();
+			sky.bEnableCirrusClouds = skyNode["bEnableCirrusClouds"].as<bool>();
+			sky.bEnableCumulusClouds = skyNode["bEnableCumulusClouds"].as<bool>();
+
+			auto& skyLight = deserializedEntity.AddComponent<SkyLightComponent>();
+			skyLight.SetSettings(settings);
+			skyLight.SetAffectsWorld(skyLightNode["AffectsWorld"].as<bool>());
+		}
+
 		void SerializeSpriteComponent(YAML::Emitter& out, Entity entity, const char* key)
 		{
 			const auto& spriteComponent = entity.GetComponent<SpriteComponent>();
@@ -1771,6 +1825,7 @@ namespace Eagle
 			EG_SERIALIZED_COMPONENT(DirectionalLightComponent),
 			EG_SERIALIZED_COMPONENT(SpotLightComponent),
 			EG_SERIALIZED_COMPONENT(RectLightComponent),
+			EG_SERIALIZED_COMPONENT(SkyLightComponent),
 			EG_SERIALIZED_COMPONENT(ScriptComponent),
 			EG_SERIALIZED_COMPONENT(RigidBodyComponent),
 			EG_SERIALIZED_COMPONENT(BoxColliderComponent),

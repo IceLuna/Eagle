@@ -15,19 +15,13 @@ namespace Eagle
 		m_Renderer = MakeRef<SceneRenderer>(size, settings);
 		m_Scene = MakeRef<Scene>("AssetThumbnail", m_Renderer);
 		m_Scene->bDrawMiscellaneous = false;
-		m_Scene->SetUseSkyAsBackground(false);
-		m_Scene->SetRenderSkybox(false);
+		m_Renderer->SetRenderSkybox(false);
 	}
 
 	void AssetThumbnailRenderer::Prepare(bool bNeedSkyboxLighting)
 	{
 		m_Scene->ClearScene();
-		m_Scene->SetSkyboxEnabled(bNeedSkyboxLighting);
-		if (bNeedSkyboxLighting)
-		{
-			const auto& skybox = AssetManager::GetPreviewSkybox();
-			m_Scene->SetSkybox(skybox);
-		}
+		m_Scene->SetPreviewSkyLight(bNeedSkyboxLighting ? std::optional(SkyLightSettings(AssetManager::GetPreviewSkybox())) : std::nullopt);
 	}
 
 	void AssetThumbnailRenderer::Render()

@@ -120,6 +120,15 @@
 #define EG_DIR_LIGHT_CASTS_SHADOWS_MASK (1 << 0)
 #define EG_DIR_LIGHT_CASTS_SCREEN_SPACE_SHADOWS_MASK (1 << 1)
 
+// Atmosphere of the procedural sky
+#define EG_SKY_PLANET_RADIUS 6371e3f
+#define EG_SKY_ATMOSPHERE_RADIUS 6471e3f
+#define EG_SKY_CAMERA_RADIUS 6372e3f // Distance from the center of the planet
+#define EG_SKY_RAYLEIGH_SCATTERING 5.5e-6f, 13.0e-6f, 22.4e-6f // RGB
+#define EG_SKY_MIE_SCATTERING 21e-6f
+#define EG_SKY_RAYLEIGH_HEIGHT 8e3f
+#define EG_SKY_MIE_HEIGHT 1.2e3f
+
 #define EG_SHADOW_CULLING_VIEW_FRUSTUM 0
 #define EG_SHADOW_CULLING_VIEW_POINT_LIGHT 1
 

@@ -35,8 +35,7 @@ namespace Eagle
 			SceneRendererSettings settings = SceneRendererSettings::GetBasicSettings();
 			m_Renderer = MakeRef<SceneRenderer>(glm::uvec2{ 1, 1 }, settings);
 			m_Scene = MakeRef<Scene>("AssetEditor", m_Renderer);
-			m_Scene->SetSkyboxEnabled(bNeedSkybox);
-			m_Scene->SetRenderSkybox(false);
+			m_Renderer->SetRenderSkybox(false);
 			if (bNeedSkybox)
 				AddSkybox();
 
@@ -393,9 +392,7 @@ namespace Eagle
 	void AssetEditor::AddSkybox()
 	{
 		m_Skybox = AssetManager::GetPreviewSkybox();
-		m_Scene->SetSkybox(m_Skybox);
-		m_Scene->SetSkyboxEnabled(true);
-		m_Scene->SetUseSkyAsBackground(false);
+		m_Scene->SetPreviewSkyLight(SkyLightSettings(m_Skybox));
 	}
 
 	void AssetEditor::SetInFocus()

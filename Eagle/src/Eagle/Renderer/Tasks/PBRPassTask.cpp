@@ -47,15 +47,14 @@ namespace Eagle
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
+		const bool bHasIrradiance = ibl.bValid;
 		const auto& options = m_Renderer.GetOptions_RT();
 		auto& gbuffer = m_Renderer.GetGBuffer();
 		const Ref<LightCullingTask>& lightCulling = m_Renderer.GetLightCullingTask();
 
 		pushData.CameraPos = m_Renderer.GetViewPosition();
-		pushData.MaxReflectionLOD = float(ibl->GetPrefilterImage()->GetMipsCount() - 1);
+		pushData.MaxReflectionLOD = float(ibl.Prefilter->GetMipsCount() - 1);
 		pushData.CascadesSmoothTransitionAlpha = options.InternalState.CascadesSmoothTransitionAlpha;
 		pushData.IBLIntensity = m_Renderer.GetSkyboxIntensity();
 		pushData.TilesBufferWidth = lightCulling->GetTilesBufferWidth();
@@ -94,8 +93,8 @@ namespace Eagle
 		m_Pipeline->SetImageSampler(gbuffer.Emissive, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_EMISSIVE_TEXTURE);
 		m_Pipeline->SetImageSampler(gbuffer.Depth, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_DEPTH_TEXTURE);
 		m_Pipeline->SetImageSampler(gbuffer.MaterialData, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_MATERIAL_DATA_TEXTURE);
-		m_Pipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_IRRADIANCE_MAP);
-		m_Pipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_PREFILTER_MAP);
+		m_Pipeline->SetImageSampler(ibl.Irradiance, Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_IRRADIANCE_MAP);
+		m_Pipeline->SetImageSampler(ibl.Prefilter, ibl.PrefilterSampler, EG_SCENE_SET, EG_BINDING_PREFILTER_MAP);
 		m_Pipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_BRDF_LUT);
 		m_Pipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
 		m_Pipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);

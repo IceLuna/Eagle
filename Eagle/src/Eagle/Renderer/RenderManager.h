@@ -2,6 +2,7 @@
 
 #include "RendererContext.h"
 #include "VidWrappers/DescriptorManager.h"
+#include "VidWrappers/Shader.h"
 
 #include "RenderCommandQueue.h"
 #include "Eagle/Core/Application.h"
@@ -178,8 +179,8 @@ namespace Eagle
 		static uint32_t GetCurrentFrameIndex_CPU();
 		static uint32_t GetCurrentReleaseFrameIndex();
 		static const Ref<DescriptorManager>& GetDescriptorSetManager();
-		static Ref<PipelineGraphics> CreateIBLPipeline(const Ref<Image>& attachment);
-		static Ref<PipelineGraphics> CreateIrradiancePipeline(const Ref<Image>& attachment);
+		static Ref<PipelineGraphics> CreateIBLPipeline(const Ref<Image>& attachment, const Ref<Shader>& fragmentShader, const ShaderSpecializationInfo& fragmentConstants = {});
+		static Ref<PipelineGraphics> CreateIrradiancePipeline(const Ref<Image>& attachment, const ShaderDefines& defines = {});
 		static Ref<PipelineGraphics> CreatePrefilterPipeline(const Ref<Image>& attachment);
 		static const Ref<PipelineGraphics>& GetBRDFLUTPipeline();
 		static void* GetPresentRenderPassHandle();

@@ -47,6 +47,7 @@ namespace Eagle
 			{ "Geometric Specular Anti-Aliasing", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bGeometricSpecularAA == b.bGeometricSpecularAA; } },
 			{ "LOD Distance Scale", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.LODDistanceScale == b.LODDistanceScale; } },
 			{ "Occlusion Culling", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bOcclusionCulling == b.bOcclusionCulling; } },
+			{ "Sky Light Update Frames", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.SkyLightUpdateFrames == b.SkyLightUpdateFrames; } },
 			{ "Auto Exposure Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.AutoExposure == b.AutoExposure; } },
 			{ "Shadow Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b)
 				{

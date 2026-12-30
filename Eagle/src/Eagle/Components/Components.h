@@ -695,6 +695,34 @@ namespace Eagle
 		bool m_VisualizeEnabled = false;
 	};
 
+	class SkyLightComponent : public Component
+	{
+	public:
+		SkyLightComponent(const Entity& entity) : Component(entity) {}
+		COMPONENT_DEFAULTS(SkyLightComponent);
+
+		void SetSettings(const SkyLightSettings& settings)
+		{
+			m_Settings = settings;
+			m_Settings.Intensity = glm::max(0.f, settings.Intensity);
+			Parent.SignalComponentChanged<SkyLightComponent>(Notification::OnStateChanged);
+		}
+
+		const SkyLightSettings& GetSettings() const { return m_Settings; }
+
+		void SetAffectsWorld(bool bAffects)
+		{
+			m_bAffectsWorld = bAffects;
+			Parent.SignalComponentChanged<SkyLightComponent>(Notification::OnStateChanged);
+		}
+
+		bool DoesAffectWorld() const { return m_bAffectsWorld; }
+
+	private:
+		SkyLightSettings m_Settings;
+		bool m_bAffectsWorld = true;
+	};
+
 	class SpriteComponent : public SceneComponent
 	{
 	public:

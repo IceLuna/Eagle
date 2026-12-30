@@ -194,7 +194,6 @@ namespace Eagle
 
     public struct SkySettings
     {
-        public Vector3 SunPos;
         public Color3 CloudsColor;
         public float SkyIntensity;
         public float CloudsIntensity;
@@ -730,50 +729,6 @@ namespace Eagle
             return settings;
         }
 
-        public static void SetCubemap(AssetTextureCube cubemap)
-        {
-            SetSkybox_Native(cubemap == null ? GUID.Null() : cubemap.GetGUID());
-        }
-
-        public static AssetTextureCube GetCubemap()
-        {
-            GUID id = GetSkybox_Native();
-            return id.IsNull() ? null : new AssetTextureCube(id);
-        }
-
-        public static void SetCubemapIntensity(float intensity)
-        {
-            SetCubemapIntensity_Native(intensity);
-        }
-
-        public static float GetCubemapIntensity()
-        {
-            return GetCubemapIntensity_Native();
-        }
-
-        public static void SetSkySettings(SkySettings value)
-        {
-            SetSkySettings_Native(ref value.SunPos, ref value.CloudsColor, value.SkyIntensity, value.CloudsIntensity, value.Scattering, value.Cirrus, value.Cumulus, value.CumulusLayers, value.bEnableCirrusClouds, value.bEnableCumulusClouds);
-        }
-
-        public static SkySettings GetSkySettings()
-        {
-            GetSkySettings_Native(out Vector3 sunPos, out Color3 cloudsColor, out float skyIntensity, out float cloudsIntensity, out float scattering, out float cirrus, out float cumulus, out uint cumulusLayers, out bool bCirrus, out bool bCumulus);
-
-            SkySettings settings = new SkySettings();
-            settings.SunPos = sunPos;
-            settings.CloudsColor = cloudsColor;
-            settings.SkyIntensity = skyIntensity;
-            settings.CloudsIntensity = cloudsIntensity;
-            settings.Scattering = scattering;
-            settings.Cirrus = cirrus;
-            settings.Cumulus = cumulus;
-            settings.CumulusLayers = cumulusLayers;
-            settings.bEnableCirrusClouds = bCirrus;
-            settings.bEnableCumulusClouds = bCumulus;
-            return settings;
-        }
-
         public static void SetVolumetricLightsSettings(VolumetricLightsSettings value)
         {
             SetVolumetricLightsSettings_Native(ref value.Albedo, value.Anisotropy, value.Density, value.Samples, value.MaxScatteringDistance, value.FogSpeed, value.FogScale, ref value.WindDirection, value.bFogEnabled, value.EvalResolution, value.bEnabled);
@@ -930,24 +885,6 @@ namespace Eagle
             get { return GetUIScale_Native(); }
         }
 
-        public static bool bUseSkyAsBackground
-        {
-            set { SetUseSkyAsBackground_Native(value); }
-            get { return GetUseSkyAsBackground_Native(); }
-        }
-
-        public static bool bRenderSkyboxEnabled
-        {
-            set { SetRenderSkyboxEnabled_Native(value); }
-            get { return IsRenderSkyboxEnabled_Native(); }
-        }
-
-        public static bool bSkyboxEnabled
-        {
-            set { SetSkyboxEnabled_Native(value); }
-            get { return IsSkyboxEnabled_Native(); }
-        }
-
         public static float Gamma
         {
             set { SetGamma_Native(value); }
@@ -1072,6 +1009,14 @@ namespace Eagle
         {
             set { SetMaxParticlesBudget_Native(value); }
             get { return GetMaxParticlesBudget_Native(); }
+        }
+
+        // When the sky changes, the lighting from it is regenerated across this many frames.
+        // Higher - cheaper frames, but the lighting takes longer to update. Frames don't get cheaper above 16
+        public static uint SkyLightUpdateFrames
+        {
+            set { SetSkyLightUpdateFrames_Native(value); }
+            get { return GetSkyLightUpdateFrames_Native(); }
         }
 
         public static bool bEnableDebugLinesDepthTest
@@ -1248,24 +1193,6 @@ namespace Eagle
         private static extern bool GetTranslucentShadowsEnabled_Native();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetUseSkyAsBackground_Native(bool value);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool GetUseSkyAsBackground_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetSkyboxEnabled_Native(bool value);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsSkyboxEnabled_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetRenderSkyboxEnabled_Native(bool value);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsRenderSkyboxEnabled_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetCSMSmoothTransitionEnabled_Native(bool value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -1308,6 +1235,12 @@ namespace Eagle
         private static extern uint GetMaxParticlesBudget_Native();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetSkyLightUpdateFrames_Native(uint value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern uint GetSkyLightUpdateFrames_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetDebugLinesDepthTestEnabled_Native(bool value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -1318,12 +1251,6 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern uint GetTransparencyLayers_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void GetSkySettings_Native(out Vector3 sunPos, out Color3 cloudsColor, out float skyIntensity, out float cloudsIntensity, out float scattering, out float cirrus, out float cumulus, out uint cumulusLayers, out bool bCirrus, out bool bCumulus);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetSkySettings_Native(ref Vector3 SunPos, ref Color3 CloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetVolumetricLightsSettings_Native(ref Vector3 albedo, float anisotropy, float density, uint samples, float maxScatteringDist, float fogSpeed, float fogScale, ref Vector3 windDir,
@@ -1396,17 +1323,5 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern float GetUIScale_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetSkybox_Native(GUID cubemapID);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern GUID GetSkybox_Native();
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetCubemapIntensity_Native(float intensity);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern float GetCubemapIntensity_Native();
     }
 }

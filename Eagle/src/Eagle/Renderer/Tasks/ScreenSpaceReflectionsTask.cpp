@@ -162,9 +162,8 @@ namespace Eagle
 
 			// If a pixel is traced (it passed the roughness threshold check), specular IBL contribution/reflection comes from SSSR (composite pass).
 			// For these rays, PBR shading pass omits specular IBL.
-			const auto& iblAsset = m_Renderer.GetSkybox();
-			const bool bHasIBL = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-			const auto& ibl = bHasIBL ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+			const IBL::Images ibl = m_Renderer.GetIBL();
+			const bool bHasIBL = ibl.bValid;
 
 			FfxSssrDispatchDescription dispatchParameters = {};
 			dispatchParameters.commandList = ffxGetCommandListVK((VkCommandBuffer)cmd->GetHandle());
@@ -173,7 +172,7 @@ namespace Eagle
 			dispatchParameters.motionVectors = ToFfxResource(gbuffer.Motion, L"SSSR_InputMotionVectors");
 			dispatchParameters.normal = ToFfxResource(m_Normals, L"SSSR_InputNormal");
 			dispatchParameters.materialParameters = ToFfxResource(gbuffer.MaterialData, L"SSSR_InputMetallicAoRoughness");
-			dispatchParameters.environmentMap = ToFfxResource(ibl->GetPrefilterImage(), L"SSSR_InputEnvironmentMapTexture");
+			dispatchParameters.environmentMap = ToFfxResource(ibl.Prefilter, L"SSSR_InputEnvironmentMapTexture");
 			dispatchParameters.brdfTexture = ToFfxResource(RenderManager::GetBRDFLUTImage(), L"SSSR_InputBRDFTexture");
 			dispatchParameters.output = ToFfxResource(m_Result, L"SSSR_Output");
 			dispatchParameters.normalUnPackMul = 1.0f;

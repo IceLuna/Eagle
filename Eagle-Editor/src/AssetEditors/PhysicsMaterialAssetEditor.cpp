@@ -23,7 +23,9 @@ namespace Eagle
 		const auto& cube = AssetManager::GetPreviewCube();
 
 		const auto& scene = GetCurrentScene();
-		scene->SetSkyboxIntensity(0.5f);
+		SkyLightSettings skyLight(m_Skybox);
+		skyLight.Intensity = 0.5f;
+		scene->SetPreviewSkyLight(skyLight);
 		scene->bDrawMiscellaneous = false;
 
 		// Plane 1

@@ -1742,6 +1742,121 @@ namespace Eagle
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set 'SourceAngle' of DirectionalLight Component. Entity is null");
 	}
 
+	//--------------SkyLight Component--------------
+	static SkyLightComponent* GetSkyLight(const GUID& entityID)
+	{
+		if (Entity entity = Scene::GetCurrentScene()->GetEntityByGUID(entityID))
+			return &entity.GetComponent<SkyLightComponent>();
+
+		EG_CORE_ERROR("[ScriptEngine] Couldn't access SkyLight Component. Entity is null");
+		return nullptr;
+	}
+
+	template<typename Func>
+	static void ChangeSkyLightSettings(const GUID& entityID, Func&& func)
+	{
+		if (SkyLightComponent* skyLight = GetSkyLight(entityID))
+		{
+			SkyLightSettings settings = skyLight->GetSettings();
+			func(settings);
+			skyLight->SetSettings(settings);
+		}
+	}
+
+	static SkyLightSettings GetSkyLightSettings(const GUID& entityID)
+	{
+		const SkyLightComponent* skyLight = GetSkyLight(entityID);
+		return skyLight ? skyLight->GetSettings() : SkyLightSettings{};
+	}
+
+	bool Script::Eagle_SkyLightComponent_GetAffectsWorld(GUID entityID)
+	{
+		const SkyLightComponent* skyLight = GetSkyLight(entityID);
+		return skyLight && skyLight->DoesAffectWorld();
+	}
+
+	void Script::Eagle_SkyLightComponent_SetAffectsWorld(GUID entityID, bool bAffectsWorld)
+	{
+		if (SkyLightComponent* skyLight = GetSkyLight(entityID))
+			skyLight->SetAffectsWorld(bAffectsWorld);
+	}
+
+	SkyLightType Script::Eagle_SkyLightComponent_GetType(GUID entityID)
+	{
+		return GetSkyLightSettings(entityID).Type;
+	}
+
+	void Script::Eagle_SkyLightComponent_SetType(GUID entityID, SkyLightType type)
+	{
+		ChangeSkyLightSettings(entityID, [type](SkyLightSettings& settings) { settings.Type = type; });
+	}
+
+	GUID Script::Eagle_SkyLightComponent_GetIBL(GUID entityID)
+	{
+		const auto ibl = GetSkyLightSettings(entityID).IBL;
+		return ibl ? ibl->GetGUID() : GUID(0, 0);
+	}
+
+	void Script::Eagle_SkyLightComponent_SetIBL(GUID entityID, GUID assetID)
+	{
+		Ref<AssetTextureCube> ibl;
+		if (!assetID.IsNull())
+		{
+			Ref<Asset> asset;
+			if (AssetManager::Get(assetID, &asset))
+				ibl = Cast<AssetTextureCube>(asset);
+
+			if (!ibl)
+			{
+				EG_CORE_ERROR("[ScriptEngine] Couldn't set 'IBL' of SkyLight Component. The asset is not found or it's not a cube texture");
+				return;
+			}
+		}
+
+		ChangeSkyLightSettings(entityID, [&ibl](SkyLightSettings& settings) { settings.IBL = ibl; });
+	}
+
+	float Script::Eagle_SkyLightComponent_GetIntensity(GUID entityID)
+	{
+		return GetSkyLightSettings(entityID).Intensity;
+	}
+
+	void Script::Eagle_SkyLightComponent_SetIntensity(GUID entityID, float intensity)
+	{
+		ChangeSkyLightSettings(entityID, [intensity](SkyLightSettings& settings) { settings.Intensity = intensity; });
+	}
+
+	void Script::Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus)
+	{
+		const SkySettings sky = GetSkyLightSettings(entityID).Sky;
+
+		*cloudsColor = sky.CloudsColor;
+		*skyIntensity = sky.SkyIntensity;
+		*cloudsIntensity = sky.CloudsIntensity;
+		*scattering = sky.Scattering;
+		*cirrus = sky.Cirrus;
+		*cumulus = sky.Cumulus;
+		*cumulusLayers = sky.CumulusLayers;
+		*bCirrus = sky.bEnableCirrusClouds;
+		*bCumulus = sky.bEnableCumulusClouds;
+	}
+
+	void Script::Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds)
+	{
+		SkySettings sky;
+		sky.CloudsColor = *cloudsColor;
+		sky.SkyIntensity = skyIntensity;
+		sky.CloudsIntensity = cloudsIntensity;
+		sky.Scattering = scattering;
+		sky.Cirrus = cirrus;
+		sky.Cumulus = cumulus;
+		sky.CumulusLayers = cumulusLayers;
+		sky.bEnableCirrusClouds = bEnableCirrusClouds;
+		sky.bEnableCumulusClouds = bEnableCumulusClouds;
+
+		ChangeSkyLightSettings(entityID, [&sky](SkyLightSettings& settings) { settings.Sky = sky; });
+	}
+
 	//--------------StaticMesh Component--------------
 	void Script::Eagle_StaticMeshComponent_SetMesh(GUID entityID, GUID assetID)
 	{

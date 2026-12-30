@@ -662,77 +662,6 @@ namespace Eagle
 		return options.TransparencyLayers;
 	}
 
-	void Script::Eagle_Renderer_GetSkySettings(glm::vec3* sunPos, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus)
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		const auto& sky = scene->GetSkySettings();
-
-		*sunPos = sky.SunPos;
-		*cloudsColor = sky.CloudsColor;
-		*skyIntensity = sky.SkyIntensity;
-		*cloudsIntensity = sky.CloudsIntensity;
-		*scattering = sky.Scattering;
-		*cirrus = sky.Cirrus;
-		*cumulus = sky.Cumulus;
-		*cumulusLayers = sky.CumulusLayers;
-		*bCirrus = sky.bEnableCirrusClouds;
-		*bCumulus = sky.bEnableCumulusClouds;
-	}
-
-	void Script::Eagle_Renderer_SetSkySettings(const glm::vec3* sunPos, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds)
-	{
-		const auto& scene = Scene::GetCurrentScene();
-
-		SkySettings sky;
-		sky.SunPos = *sunPos;
-		sky.CloudsColor = *cloudsColor;
-		sky.SkyIntensity = skyIntensity;
-		sky.CloudsIntensity = cloudsIntensity;
-		sky.Scattering = scattering;
-		sky.Cirrus = cirrus;
-		sky.Cumulus = cumulus;
-		sky.CumulusLayers = cumulusLayers;
-		sky.bEnableCirrusClouds = bEnableCirrusClouds;
-		sky.bEnableCumulusClouds = bEnableCumulusClouds;
-		scene->SetSkybox(sky);
-	}
-
-	void Script::Eagle_Renderer_SetUseSkyAsBackground(bool value)
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		scene->SetUseSkyAsBackground(value);
-	}
-
-	bool Script::Eagle_Renderer_GetUseSkyAsBackground()
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		return scene->GetUseSkyAsBackground();
-	}
-
-	void Script::Eagle_Renderer_SetRenderSkyboxEnabled(bool value)
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		scene->SetRenderSkybox(value);
-	}
-
-	bool Script::Eagle_Renderer_IsRenderSkyboxEnabled()
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		return scene->IsRenderSkyboxEnabled();
-	}
-
-	void Script::Eagle_Renderer_SetSkyboxEnabled(bool value)
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		scene->SetSkyboxEnabled(value);
-	}
-
-	bool Script::Eagle_Renderer_IsSkyboxEnabled()
-	{
-		const auto& scene = Scene::GetCurrentScene();
-		return scene->IsSkyboxEnabled();
-	}
-
 	void Script::Eagle_Renderer_SetVolumetricLightsSettings(const glm::vec3* albedo, float anisotropy, float density, uint32_t samples, float maxScatteringDist,
 		float fogSpeed, float fogScale, const glm::vec3* windDirection, bool bFogEnable, VolumetricLightsSettings::Resolution resolution, bool bEnable)
 	{
@@ -1075,48 +1004,6 @@ namespace Eagle
 		return Scene::GetCurrentScene()->GetSceneRenderer()->GetUIScale();
 	}
 
-	void Script::Eagle_Renderer_SetSkybox(GUID cubemapID)
-	{
-		auto& scene = Scene::GetCurrentScene();
-		if (cubemapID.IsNull())
-		{
-			scene->SetSkybox(nullptr);
-			return;
-		}
-		
-		Ref<Asset> asset;
-		if (AssetManager::Get(cubemapID, &asset) == false)
-		{
-			EG_CORE_ERROR("Could set skybox. The asset is not found!");
-			return;
-		}
-		
-		Ref<AssetTextureCube> cubemap = Cast<AssetTextureCube>(asset);
-		if (!cubemap)
-		{
-			EG_CORE_ERROR("Couldn't set the skybox. Provided asset is not a cube texture!");
-			return;
-		}
-		
-		scene->SetSkybox(cubemap);
-	}
-
-	GUID Script::Eagle_Renderer_GetSkybox()
-	{
-		const auto& skybox = Scene::GetCurrentScene()->GetSkybox();
-		return skybox ? skybox->GetGUID() : GUID{0, 0};
-	}
-
-	void Script::Eagle_Renderer_SetCubemapIntensity(float intensity)
-	{
-		Scene::GetCurrentScene()->SetSkyboxIntensity(intensity);
-	}
-
-	float Script::Eagle_Renderer_GetCubemapIntensity()
-	{
-		return Scene::GetCurrentScene()->GetSkyboxIntensity();
-	}
-
 	void Script::Eagle_Renderer_DrawLine(const glm::vec3* startColor, const glm::vec3* endColor, const glm::vec3* start, const glm::vec3* end)
 	{
 		RendererLine line;
@@ -1276,6 +1163,20 @@ namespace Eagle
 	{
 		const auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();
 		return sceneRenderer->GetOptions().MaxParticlesBudget;
+	}
+
+	void Script::Eagle_Renderer_SetSkyLightUpdateFrames(uint32_t value)
+	{
+		const auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+		options.SkyLightUpdateFrames = value;
+		sceneRenderer->SetOptions(options);
+	}
+
+	uint32_t Script::Eagle_Renderer_GetSkyLightUpdateFrames()
+	{
+		const auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();
+		return sceneRenderer->GetOptions().SkyLightUpdateFrames;
 	}
 
 	void Script::Eagle_Renderer_SetDebugLinesDepthTestEnabled(bool value)

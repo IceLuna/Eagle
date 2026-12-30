@@ -296,9 +296,7 @@ namespace Eagle
 		if (bFog)
 			m_MeshesColorPipeline->SetBuffer(m_Renderer.GetFogDataBuffer(), 5, 3);
 		
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
 		
 		const Ref<Image>& smDistribution = bPCSS ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
 		const Ref<LightCullingTask>& lightCulling = m_Renderer.GetLightCullingTask();
@@ -312,8 +310,8 @@ namespace Eagle
 		m_MeshesColorPipeline->SetBuffer(lightCulling->GetTiles_Translucent_RL(), EG_SCENE_SET, EG_BINDING_RECT_LIGHT_TILE_BUCKETS);
 		m_MeshesColorPipeline->SetBuffer(lightCulling->GetLightsCountersBuffer(), EG_SCENE_SET, EG_BINDING_LIGHTS_COUNT);
 		m_MeshesColorPipeline->SetBuffer(m_Renderer.GetDirectionalLightBuffer(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT);
-		m_MeshesColorPipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
-		m_MeshesColorPipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
+		m_MeshesColorPipeline->SetImageSampler(ibl.Irradiance, Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
+		m_MeshesColorPipeline->SetImageSampler(ibl.Prefilter, ibl.PrefilterSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
 		m_MeshesColorPipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 3);
 		m_MeshesColorPipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
 		m_MeshesColorPipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);
@@ -354,9 +352,7 @@ namespace Eagle
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkeletalMeshTransformsBuffer(), EG_PERSISTENT_SET, EG_BINDING_MAX + 2);
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetSkinnedVertexAttributes(), EG_PERSISTENT_SET, EG_BINDING_MAX + 3);
 		
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
 		const Ref<Image>& smDistribution = bPCSS ? m_Renderer.GetSMDistribution() : RenderManager::GetDummyImage3D();
 		const Ref<LightCullingTask>& lightCulling = m_Renderer.GetLightCullingTask();
 
@@ -369,8 +365,8 @@ namespace Eagle
 		m_SkeletalMeshesColorPipeline->SetBuffer(lightCulling->GetTiles_Translucent_RL(), EG_SCENE_SET, EG_BINDING_RECT_LIGHT_TILE_BUCKETS);
 		m_SkeletalMeshesColorPipeline->SetBuffer(lightCulling->GetLightsCountersBuffer(), EG_SCENE_SET, EG_BINDING_LIGHTS_COUNT);
 		m_SkeletalMeshesColorPipeline->SetBuffer(m_Renderer.GetDirectionalLightBuffer(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT);
-		m_SkeletalMeshesColorPipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
-		m_SkeletalMeshesColorPipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
+		m_SkeletalMeshesColorPipeline->SetImageSampler(ibl.Irradiance, Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
+		m_SkeletalMeshesColorPipeline->SetImageSampler(ibl.Prefilter, ibl.PrefilterSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
 		m_SkeletalMeshesColorPipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 3);
 		m_SkeletalMeshesColorPipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
 		m_SkeletalMeshesColorPipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);
@@ -422,9 +418,7 @@ namespace Eagle
 		if (bFog)
 			m_SpritesColorPipeline->SetBuffer(m_Renderer.GetFogDataBuffer(), 5, 3);
 
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
 		
 		const Ref<Image>& smDistribution = m_Renderer.GetSMDistribution();
 		const Ref<Image>& smDistributionToUse = smDistribution.operator bool() ? smDistribution : RenderManager::GetDummyImage3D();
@@ -439,8 +433,8 @@ namespace Eagle
 		m_SpritesColorPipeline->SetBuffer(lightCulling->GetTiles_Translucent_RL(), EG_SCENE_SET, EG_BINDING_RECT_LIGHT_TILE_BUCKETS);
 		m_SpritesColorPipeline->SetBuffer(lightCulling->GetLightsCountersBuffer(), EG_SCENE_SET, EG_BINDING_LIGHTS_COUNT);
 		m_SpritesColorPipeline->SetBuffer(m_Renderer.GetDirectionalLightBuffer(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT);
-		m_SpritesColorPipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
-		m_SpritesColorPipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
+		m_SpritesColorPipeline->SetImageSampler(ibl.Irradiance, Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
+		m_SpritesColorPipeline->SetImageSampler(ibl.Prefilter, ibl.PrefilterSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
 		m_SpritesColorPipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 3);
 		m_SpritesColorPipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
 		m_SpritesColorPipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);
@@ -495,9 +489,7 @@ namespace Eagle
 		m_TextColorPipeline->SetTextureArray(m_Renderer.GetAtlases(), 5, 0);
 		m_TextColorPipeline->SetBuffer(m_UniformBuffer, 6, 0);
 
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
 
 		const Ref<Image>& smDistribution = m_Renderer.GetSMDistribution();
 		const Ref<Image>& smDistributionToUse = smDistribution.operator bool() ? smDistribution : RenderManager::GetDummyImage3D();
@@ -512,8 +504,8 @@ namespace Eagle
 		m_TextColorPipeline->SetBuffer(lightCulling->GetTiles_Translucent_RL(), EG_SCENE_SET, EG_BINDING_RECT_LIGHT_TILE_BUCKETS);
 		m_TextColorPipeline->SetBuffer(lightCulling->GetLightsCountersBuffer(), EG_SCENE_SET, EG_BINDING_LIGHTS_COUNT);
 		m_TextColorPipeline->SetBuffer(m_Renderer.GetDirectionalLightBuffer(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT);
-		m_TextColorPipeline->SetImageSampler(ibl->GetIrradianceImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
-		m_TextColorPipeline->SetImageSampler(ibl->GetPrefilterImage(), ibl->GetPrefilterImageSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
+		m_TextColorPipeline->SetImageSampler(ibl.Irradiance, Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 1);
+		m_TextColorPipeline->SetImageSampler(ibl.Prefilter, ibl.PrefilterSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 2);
 		m_TextColorPipeline->SetImageSampler(RenderManager::GetBRDFLUTImage(), Sampler::PointSamplerClamp, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 3);
 		m_TextColorPipeline->SetImageSampler(RenderManager::GetLTC1()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC1);
 		m_TextColorPipeline->SetImageSampler(RenderManager::GetLTC2()->GetImage(), Sampler::BilinearSamplerClamp, EG_SCENE_SET, EG_BINDING_LTC2);
@@ -687,14 +679,13 @@ namespace Eagle
 			m_TexturesUpdatedFrames[RenderManager::GetCurrentFrameIndex()] = texturesChangedFrame + 1;
 		}
 
-		const auto& iblAsset = m_Renderer.GetSkybox();
-		const bool bHasIrradiance = m_Renderer.IsSkyboxEnabled() && iblAsset.operator bool() && iblAsset->GetTexture()->IsLoaded();
-		const auto& ibl = bHasIrradiance ? iblAsset->GetTexture() : RenderManager::GetDummyIBL();
+		const IBL::Images ibl = m_Renderer.GetIBL();
+		const bool bHasIrradiance = ibl.bValid;
 
 		UniformData uniforms{};
 		uniforms.Size = m_Renderer.GetViewportSize();
 		uniforms.CameraPos = m_Renderer.GetViewPosition();
-		uniforms.MaxReflectionLOD = float(ibl->GetPrefilterImage()->GetMipsCount() - 1);
+		uniforms.MaxReflectionLOD = float(ibl.Prefilter->GetMipsCount() - 1);
 		uniforms.CascadesSmoothTransitionAlpha = m_Renderer.GetOptions_RT().InternalState.CascadesSmoothTransitionAlpha;
 		uniforms.IBLIntensity = m_Renderer.GetSkyboxIntensity();
 		uniforms.TilesWidthBuffer = m_Renderer.GetLightCullingTask()->GetTilesBufferWidth();

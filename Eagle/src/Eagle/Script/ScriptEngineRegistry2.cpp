@@ -118,10 +118,6 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::GetVisualizeLightTiles_Native", Eagle::Script::Eagle_Renderer_GetVisualizeLightTiles);
 		mono_add_internal_call("Eagle.Renderer::SetTransparencyLayers_Native", Eagle::Script::Eagle_Renderer_SetTransparencyLayers);
 		mono_add_internal_call("Eagle.Renderer::GetTransparencyLayers_Native", Eagle::Script::Eagle_Renderer_GetTransparencyLayers);
-		mono_add_internal_call("Eagle.Renderer::GetSkySettings_Native", Eagle::Script::Eagle_Renderer_GetSkySettings);
-		mono_add_internal_call("Eagle.Renderer::SetSkySettings_Native", Eagle::Script::Eagle_Renderer_SetSkySettings);
-		mono_add_internal_call("Eagle.Renderer::SetUseSkyAsBackground_Native", Eagle::Script::Eagle_Renderer_SetUseSkyAsBackground);
-		mono_add_internal_call("Eagle.Renderer::GetUseSkyAsBackground_Native", Eagle::Script::Eagle_Renderer_GetUseSkyAsBackground);
 		mono_add_internal_call("Eagle.Renderer::SetVolumetricLightsSettings_Native", Eagle::Script::Eagle_Renderer_SetVolumetricLightsSettings);
 		mono_add_internal_call("Eagle.Renderer::GetVolumetricLightsSettings_Native", Eagle::Script::Eagle_Renderer_GetVolumetricLightsSettings);
 		mono_add_internal_call("Eagle.Renderer::GetShadowMapsSettings_Native", Eagle::Script::Eagle_Renderer_GetShadowMapsSettings);
@@ -146,14 +142,6 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::GetUIScaleSettings_Native", Eagle::Script::Eagle_Renderer_GetUIScaleSettings);
 		mono_add_internal_call("Eagle.Renderer::ResetUIScaleSettings_Native", Eagle::Script::Eagle_Renderer_ResetUIScaleSettings);
 		mono_add_internal_call("Eagle.Renderer::GetUIScale_Native", Eagle::Script::Eagle_Renderer_GetUIScale);
-		mono_add_internal_call("Eagle.Renderer::SetRenderSkyboxEnabled_Native", Eagle::Script::Eagle_Renderer_SetRenderSkyboxEnabled);
-		mono_add_internal_call("Eagle.Renderer::IsRenderSkyboxEnabled_Native", Eagle::Script::Eagle_Renderer_IsRenderSkyboxEnabled);
-		mono_add_internal_call("Eagle.Renderer::SetSkyboxEnabled_Native", Eagle::Script::Eagle_Renderer_SetSkyboxEnabled);
-		mono_add_internal_call("Eagle.Renderer::IsSkyboxEnabled_Native", Eagle::Script::Eagle_Renderer_IsSkyboxEnabled);
-		mono_add_internal_call("Eagle.Renderer::SetSkybox_Native", Eagle::Script::Eagle_Renderer_SetSkybox);
-		mono_add_internal_call("Eagle.Renderer::GetSkybox_Native", Eagle::Script::Eagle_Renderer_GetSkybox);
-		mono_add_internal_call("Eagle.Renderer::SetCubemapIntensity_Native", Eagle::Script::Eagle_Renderer_SetCubemapIntensity);
-		mono_add_internal_call("Eagle.Renderer::GetCubemapIntensity_Native", Eagle::Script::Eagle_Renderer_GetCubemapIntensity);
 		mono_add_internal_call("Eagle.Renderer::SetObjectPickingEnabled_Native", Eagle::Script::Eagle_Renderer_SetObjectPickingEnabled);
 		mono_add_internal_call("Eagle.Renderer::IsObjectPickingEnabled_Native", Eagle::Script::Eagle_Renderer_IsObjectPickingEnabled);
 		mono_add_internal_call("Eagle.Renderer::Set2DObjectPickingEnabled_Native", Eagle::Script::Eagle_Renderer_Set2DObjectPickingEnabled);
@@ -162,6 +150,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::IsSortOpaqueParticlesEnabled_Native", Eagle::Script::Eagle_Renderer_IsSortOpaqueParticlesEnabled);
 		mono_add_internal_call("Eagle.Renderer::SetMaxParticlesBudget_Native", Eagle::Script::Eagle_Renderer_SetMaxParticlesBudget);
 		mono_add_internal_call("Eagle.Renderer::GetMaxParticlesBudget_Native", Eagle::Script::Eagle_Renderer_GetMaxParticlesBudget);
+		mono_add_internal_call("Eagle.Renderer::SetSkyLightUpdateFrames_Native", Eagle::Script::Eagle_Renderer_SetSkyLightUpdateFrames);
+		mono_add_internal_call("Eagle.Renderer::GetSkyLightUpdateFrames_Native", Eagle::Script::Eagle_Renderer_GetSkyLightUpdateFrames);
 		mono_add_internal_call("Eagle.Renderer::SetDebugLinesDepthTestEnabled_Native", Eagle::Script::Eagle_Renderer_SetDebugLinesDepthTestEnabled);
 		mono_add_internal_call("Eagle.Renderer::IsDebugLinesDepthTestEnabled_Native", Eagle::Script::Eagle_Renderer_IsDebugLinesDepthTestEnabled);
 		mono_add_internal_call("Eagle.Renderer::DrawLine_Native", Eagle::Script::Eagle_Renderer_DrawLine);
@@ -275,6 +265,18 @@ namespace Eagle
 		mono_add_internal_call("Eagle.DirectionalLightComponent::SetCastsScreenSpaceShadows_Native", Eagle::Script::Eagle_DirectionalLightComponent_SetCastsScreenSpaceShadows);
 		mono_add_internal_call("Eagle.DirectionalLightComponent::GetSourceAngle_Native", Eagle::Script::Eagle_DirectionalLightComponent_GetSourceAngle);
 		mono_add_internal_call("Eagle.DirectionalLightComponent::SetSourceAngle_Native", Eagle::Script::Eagle_DirectionalLightComponent_SetSourceAngle);
+
+		// SkyLightComponent
+		mono_add_internal_call("Eagle.SkyLightComponent::GetAffectsWorld_Native", Eagle::Script::Eagle_SkyLightComponent_GetAffectsWorld);
+		mono_add_internal_call("Eagle.SkyLightComponent::SetAffectsWorld_Native", Eagle::Script::Eagle_SkyLightComponent_SetAffectsWorld);
+		mono_add_internal_call("Eagle.SkyLightComponent::GetType_Native", Eagle::Script::Eagle_SkyLightComponent_GetType);
+		mono_add_internal_call("Eagle.SkyLightComponent::SetType_Native", Eagle::Script::Eagle_SkyLightComponent_SetType);
+		mono_add_internal_call("Eagle.SkyLightComponent::GetIBL_Native", Eagle::Script::Eagle_SkyLightComponent_GetIBL);
+		mono_add_internal_call("Eagle.SkyLightComponent::SetIBL_Native", Eagle::Script::Eagle_SkyLightComponent_SetIBL);
+		mono_add_internal_call("Eagle.SkyLightComponent::GetIntensity_Native", Eagle::Script::Eagle_SkyLightComponent_GetIntensity);
+		mono_add_internal_call("Eagle.SkyLightComponent::SetIntensity_Native", Eagle::Script::Eagle_SkyLightComponent_SetIntensity);
+		mono_add_internal_call("Eagle.SkyLightComponent::GetSkySettings_Native", Eagle::Script::Eagle_SkyLightComponent_GetSkySettings);
+		mono_add_internal_call("Eagle.SkyLightComponent::SetSkySettings_Native", Eagle::Script::Eagle_SkyLightComponent_SetSkySettings);
 
 		//StaticMeshComponent
 		mono_add_internal_call("Eagle.StaticMeshComponent::SetMesh_Native", Eagle::Script::Eagle_StaticMeshComponent_SetMesh);

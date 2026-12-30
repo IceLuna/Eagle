@@ -13,19 +13,6 @@
 
 namespace Eagle
 {
-	template<typename AssetType>
-	static Ref<AssetType> GetAsset(const YAML::Node& node)
-	{
-		Ref<AssetType> result;
-		if (node)
-		{
-			Ref<Asset> asset;
-			if (AssetManager::Get(node.as<GUID>(), &asset))
-				result = Cast<AssetType>(asset);
-		}
-		return result;
-	}
-
 	bool SceneSerializer::Serialize(const Ref<Scene>& scene, const Path& filepath)
 	{
 		EG_CORE_TRACE("Saving Scene at '{0}'", std::filesystem::absolute(filepath));
@@ -101,8 +88,6 @@ namespace Eagle
 				out << YAML::EndSeq;
 			}
 		}
-
-		SerializeSkybox(scene, out);
 
 		out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
@@ -216,8 +201,6 @@ namespace Eagle
 			}
 		}
 
-		DeserializeSkybox(scene, data);
-
 		if (auto entities = data["Entities"])
 		{
 			//uint32_t - Entity's ID in the asset; Real entity ID; 
@@ -306,75 +289,5 @@ namespace Eagle
 		Utils::WriteStringToBuffer(buffer, yaml.c_str(), yaml.size(), &offset);
 
 		return FileSystem::Write(filepath, buffer);
-	}
-
-	void SceneSerializer::SerializeSkybox(const Ref<Scene>& scene, YAML::Emitter& out)
-	{
-		const auto& settings = scene->GetSkyboxSettings();
-
-		out << YAML::Key << "Skybox" << YAML::BeginMap;
-		{
-			if (settings.IBL)
-				out << YAML::Key << "IBL" << YAML::Value << settings.IBL->GetGUID();
-			out << YAML::Key << "Intensity" << YAML::Value << settings.Intensity;
-
-			{
-				const auto& sky = settings.Sky;
-				out << YAML::Key << "Sky" << YAML::BeginMap;
-				out << YAML::Key << "SunPos" << YAML::Value << sky.SunPos;
-				out << YAML::Key << "SkyIntensity" << YAML::Value << sky.SkyIntensity;
-				out << YAML::Key << "CloudsIntensity" << YAML::Value << sky.CloudsIntensity;
-				out << YAML::Key << "CloudsColor" << YAML::Value << sky.CloudsColor;
-				out << YAML::Key << "Scattering" << YAML::Value << sky.Scattering;
-				out << YAML::Key << "Cirrus" << YAML::Value << sky.Cirrus;
-				out << YAML::Key << "Cumulus" << YAML::Value << sky.Cumulus;
-				out << YAML::Key << "CumulusLayers" << YAML::Value << sky.CumulusLayers;
-				out << YAML::Key << "bEnableCirrusClouds" << YAML::Value << sky.bEnableCirrusClouds;
-				out << YAML::Key << "bEnableCumulusClouds" << YAML::Value << sky.bEnableCumulusClouds;
-				out << YAML::EndMap;
-			}
-		}
-		out << YAML::Key << "bUseSky" << YAML::Value << settings.bUseSkyAsBackground;
-		out << YAML::Key << "bRenderSkybox" << YAML::Value << settings.bRenderSkybox;
-		out << YAML::Key << "bEnabled" << YAML::Value << settings.bEnabled;
-		out << YAML::EndMap;
-	}
-
-	void SceneSerializer::DeserializeSkybox(const Ref<Scene>& scene, YAML::Node& node)
-	{
-		auto skyboxNode = node["Skybox"];
-		if (!skyboxNode)
-			return;
-
-		SceneSkyboxSettings settings;
-		if (auto iblNode = skyboxNode["IBL"])
-			settings.IBL = GetAsset<AssetTextureCube>(iblNode);
-
-		if (auto intensityNode = skyboxNode["Intensity"])
-			settings.Intensity = intensityNode.as<float>();
-
-		if (auto skyNode = skyboxNode["Sky"])
-		{
-			auto& sky = settings.Sky;
-			sky.SunPos = skyNode["SunPos"].as<glm::vec3>();
-			sky.SkyIntensity = skyNode["SkyIntensity"].as<float>();
-			sky.CloudsIntensity = skyNode["CloudsIntensity"].as<float>();
-			sky.CloudsColor = skyNode["CloudsColor"].as<glm::vec3>();
-			sky.Scattering = skyNode["Scattering"].as<float>();
-			sky.Cirrus = skyNode["Cirrus"].as<float>();
-			sky.Cumulus = skyNode["Cumulus"].as<float>();
-			sky.CumulusLayers = skyNode["CumulusLayers"].as<uint32_t>();
-			sky.bEnableCirrusClouds = skyNode["bEnableCirrusClouds"].as<bool>();
-			sky.bEnableCumulusClouds = skyNode["bEnableCumulusClouds"].as<bool>();
-		}
-
-		if (auto node = skyboxNode["bUseSky"])
-			settings.bUseSkyAsBackground = node.as<bool>();
-		if (auto node = skyboxNode["bRenderSkybox"])
-			settings.bRenderSkybox = node.as<bool>();
-		if (auto node = skyboxNode["bEnabled"])
-			settings.bEnabled = node.as<bool>();
-
-		scene->SetSkyboxSettings(settings);
 	}
 }

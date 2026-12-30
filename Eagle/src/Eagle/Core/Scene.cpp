@@ -112,7 +112,6 @@ namespace Eagle
 			m_SceneRenderer = MakeRef<SceneRenderer>(glm::uvec2{ m_ViewportWidth, m_ViewportHeight });
 		}
 		OnViewportResize(m_SceneRenderer->GetViewportSize().x, m_SceneRenderer->GetViewportSize().y);
-		ApplySkyboxSettings();
 		ConnectSignals();
 		InitPhysicsScenes(bRuntime);
 		SetupOnAppAssemblyReloadedCallback();
@@ -134,11 +133,11 @@ namespace Eagle
 	, bDrawBones(other->bDrawBones)
 	, NavMeshDebugSelectedEntity(other->NavMeshDebugSelectedEntity)
 	, m_ActiveNavMeshes(other->m_ActiveNavMeshes)
+	, m_PreviewSkyLight(other->m_PreviewSkyLight)
 	{
 		// Reuse renderer so that we don't allocate additional GPU resources
 		m_SceneRenderer = other->m_SceneRenderer;
 		OnViewportResize(m_SceneRenderer->GetViewportSize().x, m_SceneRenderer->GetViewportSize().y);
-		ApplySkyboxSettings();
 
 		ankerl::unordered_dense::map<entt::entity, entt::entity> createdEntities;
 		createdEntities.reserve(other->GetEntitiesCount());
@@ -162,6 +161,7 @@ namespace Eagle
 		SceneAddAndCopyComponent<DirectionalLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SpotLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<RectLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
+		SceneAddAndCopyComponent<SkyLightComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SpriteComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<StaticMeshComponent>(this, m_Registry, other->m_Registry, createdEntities);
 		SceneAddAndCopyComponent<SkeletalMeshComponent>(this, m_Registry, other->m_Registry, createdEntities);
@@ -248,7 +248,6 @@ namespace Eagle
 
 		const glm::uvec2 viewportSize = m_SceneRenderer->GetViewportSize();
 		OnViewportResize(viewportSize.x, viewportSize.y);
-		ApplySkyboxSettings();
 
 		m_DirtyFlags.SetEverythingDirty(true);
 	}
@@ -498,9 +497,6 @@ namespace Eagle
 			// Note: when this function is modified, don't forget to update `AsyncSceneLoader::LoadScene`
 			RenderManager::Wait();
 			Ref<Scene> scene = MakeRef<Scene>(Utils::AsString(path), (bReuseCurrentSceneRenderer && s_CurrentScene) ? s_CurrentScene->GetSceneRenderer() : nullptr, bRuntime);
-			scene->SetSkybox(SkySettings{});
-			scene->SetSkybox(nullptr);
-			scene->SetSkyboxIntensity(1.f);
 
 			if (Application::IsGame())
 			{
@@ -584,76 +580,14 @@ namespace Eagle
 
 	void Scene::SetSettings(const SceneSettings& settings)
 	{
-		const auto& [physics, skybox] = settings;
-
-		if (physics != m_Settings.Physics)
-			SetPhysicsSettings(physics);
-
-		if (skybox != m_Settings.Skybox)
-			SetSkyboxSettings(skybox);
+		if (settings.Physics != m_Settings.Physics)
+			SetPhysicsSettings(settings.Physics);
 	}
 
-	void Scene::SetSkyboxSettings(const SceneSkyboxSettings& settings)
+	void Scene::SetPreviewSkyLight(const std::optional<SkyLightSettings>& skyLight)
 	{
-		m_Settings.Skybox = settings;
-		m_Settings.Skybox.Intensity = glm::max(0.f, settings.Intensity);
-		ApplySkyboxSettings();
-	}
-
-	void Scene::ApplySkyboxSettings()
-	{
-		if (!m_SceneRenderer)
-			return;
-
-		const auto& skybox = m_Settings.Skybox;
-		m_SceneRenderer->SetSkybox(skybox.IBL);
-		m_SceneRenderer->SetSkybox(skybox.Sky);
-		m_SceneRenderer->SetSkyboxIntensity(skybox.Intensity);
-		m_SceneRenderer->SetSkyboxEnabled(skybox.bEnabled);
-		m_SceneRenderer->SetRenderSkybox(skybox.bRenderSkybox);
-		m_SceneRenderer->SetUseSkyAsBackground(skybox.bUseSkyAsBackground);
-	}
-
-	void Scene::SetSkybox(const Ref<AssetTextureCube>& ibl)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.IBL = ibl;
-		SetSkyboxSettings(settings);
-	}
-
-	void Scene::SetSkybox(const SkySettings& sky)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.Sky = sky;
-		SetSkyboxSettings(settings);
-	}
-
-	void Scene::SetSkyboxIntensity(float intensity)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.Intensity = intensity;
-		SetSkyboxSettings(settings);
-	}
-
-	void Scene::SetSkyboxEnabled(bool bEnabled)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.bEnabled = bEnabled;
-		SetSkyboxSettings(settings);
-	}
-
-	void Scene::SetRenderSkybox(bool bEnabled)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.bRenderSkybox = bEnabled;
-		SetSkyboxSettings(settings);
-	}
-
-	void Scene::SetUseSkyAsBackground(bool value)
-	{
-		SceneSkyboxSettings settings = m_Settings.Skybox;
-		settings.bUseSkyAsBackground = value;
-		SetSkyboxSettings(settings);
+		m_PreviewSkyLight = skyLight;
+		m_DirtyFlags.bSkyLightsDirty = true;
 	}
 
 	GUID Scene::AddOnSceneOpenedCallback(const std::function<void(const Ref<Scene>&)>& func)
@@ -925,6 +859,19 @@ namespace Eagle
 				{
 					m_DirectionalLights.push_back(&component);
 				}
+			}
+		}
+
+		if (m_DirtyFlags.bSkyLightsDirty)
+		{
+			auto view = m_Registry.view<SkyLightComponent>();
+			m_SkyLights.clear();
+
+			for (auto entity : view)
+			{
+				auto& component = view.get<SkyLightComponent>(entity);
+				if (component.DoesAffectWorld())
+					m_SkyLights.push_back(&component);
 			}
 		}
 
@@ -1441,6 +1388,9 @@ namespace Eagle
 			m_SceneRenderer->SetSpotLights(m_SpotLights);
 		if (m_DirtyFlags.bRectLightsDirty)
 			m_SceneRenderer->SetRectLights(m_RectLights);
+		if (m_DirtyFlags.bSkyLightsDirty)
+			m_SceneRenderer->SetSkyLight(m_SkyLights.empty() ? m_PreviewSkyLight : m_SkyLights[0]->GetSettings());
+		// After the sky light, since the sky affects the color of the directional light
 		m_SceneRenderer->SetDirectionalLight(m_DirectionalLights.empty() ? nullptr : m_DirectionalLights[0]);
 		if (m_DirtyFlags.bStaticMeshesDirty)
 			m_SceneRenderer->SetMeshes(m_Meshes);
@@ -2395,6 +2345,11 @@ namespace Eagle
 		}
 	}
 
+	void Scene::OnSkyLightAddedRemoved(entt::registry& r, entt::entity e)
+	{
+		m_DirtyFlags.bSkyLightsDirty = true;
+	}
+
 	void Scene::OnCharacterControllerRemoved(entt::registry& r, entt::entity e)
 	{
 		Entity entity(e, this);
@@ -2435,6 +2390,8 @@ namespace Eagle
 		m_Registry.on_destroy<ReverbComponent>().connect<&Scene::OnReverbRemoved>(*this);
 		m_Registry.on_construct<DirectionalLightComponent>().connect<&Scene::OnDirectionalLightAdded>(*this);
 		m_Registry.on_destroy<DirectionalLightComponent>().connect<&Scene::OnDirectionalLightRemoved>(*this);
+		m_Registry.on_construct<SkyLightComponent>().connect<&Scene::OnSkyLightAddedRemoved>(*this);
+		m_Registry.on_destroy<SkyLightComponent>().connect<&Scene::OnSkyLightAddedRemoved>(*this);
 		m_Registry.on_destroy<CharacterControllerComponent>().connect<&Scene::OnCharacterControllerRemoved>(*this);
 	}
 
@@ -2466,6 +2423,7 @@ namespace Eagle
 		EntityCopyComponent<DirectionalLightComponent>(source, dest);
 		EntityCopyComponent<SpotLightComponent>(source, dest);
 		EntityCopyComponent<RectLightComponent>(source, dest);
+		EntityCopyComponent<SkyLightComponent>(source, dest);
 		EntityCopyComponent<SpriteComponent>(source, dest);
 		EntityCopyComponent<StaticMeshComponent>(source, dest);
 		EntityCopyComponent<SkeletalMeshComponent>(source, dest);

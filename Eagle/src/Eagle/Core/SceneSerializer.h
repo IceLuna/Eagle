@@ -22,9 +22,5 @@ namespace Eagle
 
 		// Just saves a scene with a given yaml description
 		static bool SerializeWithYaml(const Path& filepath, const std::string& yaml);
-
-	private:
-		static void SerializeSkybox(const Ref<Scene>& scene, YAML::Emitter& out);
-		static void DeserializeSkybox(const Ref<Scene>& scene, YAML::Node& node);
 	};
 }

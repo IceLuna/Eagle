@@ -28,6 +28,12 @@ namespace Eagle
         public bool bShadow;
     }
 
+    public enum SkyLightType
+    {
+        Sky, // Procedural sky
+        IBL
+    }
+
     public enum CameraProjectionMode
     {
         Perspective = 0,
@@ -816,6 +822,84 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void SetTwoSided_Native(in GUID entityID, bool value);
+    }
+
+    // Renders the background and lights the scene by it. The sun itself is not included, use `DirectionalLightComponent` for it.
+    // It also controls where the sun of the sky is
+    // Only one can be used by a scene
+    public class SkyLightComponent : Component
+    {
+        public bool bAffectsWorld
+        {
+            get { return GetAffectsWorld_Native(Parent.ID); }
+            set { SetAffectsWorld_Native(Parent.ID, value); }
+        }
+
+        public SkyLightType Type
+        {
+            get { return GetType_Native(Parent.ID); }
+            set { SetType_Native(Parent.ID, value); }
+        }
+
+        public AssetTextureCube IBL
+        {
+            get
+            {
+                GUID id = GetIBL_Native(Parent.ID);
+                return id.IsNull() ? null : new AssetTextureCube(id);
+            }
+            set { SetIBL_Native(Parent.ID, value == null ? GUID.Null() : value.GetGUID()); }
+        }
+
+        public SkySettings Sky
+        {
+            get
+            {
+                SkySettings settings = new SkySettings();
+                GetSkySettings_Native(Parent.ID, out settings.CloudsColor, out settings.SkyIntensity, out settings.CloudsIntensity, out settings.Scattering, out settings.Cirrus, out settings.Cumulus, out settings.CumulusLayers, out settings.bEnableCirrusClouds, out settings.bEnableCumulusClouds);
+                return settings;
+            }
+            set
+            {
+                SetSkySettings_Native(Parent.ID, ref value.CloudsColor, value.SkyIntensity, value.CloudsIntensity, value.Scattering, value.Cirrus, value.Cumulus, value.CumulusLayers, value.bEnableCirrusClouds, value.bEnableCumulusClouds);
+            }
+        }
+
+        public float Intensity
+        {
+            get { return GetIntensity_Native(Parent.ID); }
+            set { SetIntensity_Native(Parent.ID, value); }
+        }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern bool GetAffectsWorld_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetAffectsWorld_Native(in GUID entityID, bool value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern SkyLightType GetType_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetType_Native(in GUID entityID, SkyLightType value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern GUID GetIBL_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetIBL_Native(in GUID entityID, GUID value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetIntensity_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetIntensity_Native(in GUID entityID, float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void GetSkySettings_Native(in GUID entityID, out Color3 cloudsColor, out float skyIntensity, out float cloudsIntensity, out float scattering, out float cirrus, out float cumulus, out uint cumulusLayers, out bool bCirrus, out bool bCumulus);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetSkySettings_Native(in GUID entityID, ref Color3 CloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds);
     }
 
     public class StaticMeshComponent : SceneComponent

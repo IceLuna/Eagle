@@ -11,6 +11,7 @@
 namespace Eagle
 {
     class Image;
+    class AssetTextureCube;
 
     using Index = uint32_t;
     constexpr uint32_t s_JitterSize = 16u;
@@ -904,7 +905,6 @@ namespace Eagle
 
     struct SkySettings
     {
-        glm::vec3 SunPos = glm::vec3(0.f, 0.f, -1.f);
         float SkyIntensity = 11.f;
         
         glm::vec3 CloudsColor = glm::vec3(0.650f, 0.570f, 0.475f);
@@ -920,6 +920,23 @@ namespace Eagle
         bool bEnableCumulusClouds = false;
 
         bool operator== (const SkySettings& other) const = default;
+    };
+
+    enum class SkyLightType
+    {
+        Sky, // Procedural sky
+        IBL
+    };
+
+    struct SkyLightSettings
+    {
+        Ref<AssetTextureCube> IBL;
+        SkySettings Sky;
+        float Intensity = 1.f;
+        SkyLightType Type = SkyLightType::Sky;
+
+        SkyLightSettings() = default;
+        explicit SkyLightSettings(const Ref<AssetTextureCube>& ibl) : IBL(ibl), Type(SkyLightType::IBL) {}
     };
 
     struct VolumetricLightsSettings
@@ -1294,6 +1311,9 @@ namespace Eagle
         // 0 - the less detailed LODs are always used
         float LODDistanceScale = 1.f;
         bool bOcclusionCulling = true;
+        // When the sky changes, the lighting from it is regenerated across this many frames.
+        // Higher - cheaper frames, but the lighting takes longer to update. Frames don't get cheaper above 16
+        uint32_t SkyLightUpdateFrames = 4;
         bool bDithering = true; // Hides the banding of smooth gradients in the 8-bit output by adding a bit of blue noise
 
         SceneRendererInternalState InternalState; // Internal
@@ -1337,6 +1357,7 @@ namespace Eagle
                 bGeometricSpecularAA == other.bGeometricSpecularAA &&
                 LODDistanceScale == other.LODDistanceScale &&
                 bOcclusionCulling == other.bOcclusionCulling &&
+                SkyLightUpdateFrames == other.SkyLightUpdateFrames &&
                 bDithering == other.bDithering &&
                 BloomSettings == other.BloomSettings;
         }

@@ -3,6 +3,7 @@
 #include "VidWrappers/Image.h"
 #include "VidWrappers/Buffer.h"
 #include "PostProcessOverride.h"
+#include "IBLResources.h"
 
 #include "Tasks/RendererTask.h"
 #include "Tasks/LightsManagerTask.h"
@@ -58,6 +59,7 @@ namespace Eagle
 	class ScreenSpaceShadowsTask;
 	class ScreenSpaceReflectionsTask;
 	class OutlineTask;
+	class SkyLightTask;
 	class PostprocessingPassTask;
 	class TransparencyTask;
 	struct BillboardVertex;
@@ -168,22 +170,19 @@ namespace Eagle
 		bool IsRuntime() const { return m_bIsRuntime; }
 		//--------------------------------------------------------------------------------------
 
-		void SetSkybox(const Ref<AssetTextureCube>& cubemap);
-		const Ref<AssetTextureCube>& GetSkybox() const { return m_Cubemap; }
-		void SetSkyboxIntensity(float intensity);
-		float GetSkyboxIntensity() const { return m_CubemapIntensity; }
-
-		void SetSkybox(const SkySettings& sky);
-		const SkySettings& GetSkySettings() const { return m_Sky; }
-
-		// Also disables/enables sky (not just cubemap)
-		void SetSkyboxEnabled(bool bEnabled) { m_bSkyboxEnabled = bEnabled; }
+		// @skyLight. Can be empty to disable it
+		void SetSkyLight(const std::optional<SkyLightSettings>& skyLight);
+		SkyLightType GetSkyLightType() const { return m_SkyLight.Type; }
+		const Ref<AssetTextureCube>& GetSkybox() const { return m_SkyLight.IBL; }
+		float GetSkyboxIntensity() const { return m_SkyLight.Intensity; }
+		const SkySettings& GetSkySettings() const { return m_SkyLight.Sky; }
 		bool IsSkyboxEnabled() const { return m_bSkyboxEnabled; }
+		bool IsSkyUsed() const { return IsSkyboxEnabled() && GetSkyLightType() == SkyLightType::Sky; }
+		IBL::Images GetIBL() const; // Render thread
+
+		// If disabled, the sky light still lights the scene but it's not visible. Used by asset previews
 		void SetRenderSkybox(bool bEnabled) { m_bRenderSkybox = bEnabled; }
 		bool IsRenderSkyboxEnabled() const { return m_bRenderSkybox; }
-
-		void SetUseSkyAsBackground(bool value);
-		bool GetUseSkyAsBackground() const { return m_bUseSkyAsBackground; }
 
 		void SetGravity(const glm::vec3& gravity) { m_Gravity = gravity; }
 		glm::vec3 GetGravity() const { return m_Gravity; }
@@ -237,6 +236,7 @@ namespace Eagle
 		const auto& GetLightMatrices() const { return m_LightsManagerTask->GetLightMatrices(); }
 		const auto& GetPointLightMatrices() const { return m_LightsManagerTask->GetPointLightMatrices(); }
 		bool HasDirectionalLight() const { return m_LightsManagerTask->HasDirectionalLight(); }
+		glm::vec3 GetSunDirection() const { return HasDirectionalLight() ? -GetDirectionalLight().Direction : glm::vec3(0.f, 1.f, 0.f); } // Render thread
 		bool HasVolumetricLights() const { return m_LightsManagerTask->HasVolumetricLights(); }
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_LightsManagerTask->GetPointLightsBuffer(); }
@@ -399,6 +399,7 @@ namespace Eagle
 
 	private:
 		void InitWithOptions();
+		void UpdateSkyLight(const Ref<CommandBuffer>& cmd);
 		void ApplyUIScaleSettings(); // Sends the settings in use to the render thread
 		void UpdateDebugCulling(const Ref<CommandBuffer>& cmd, bool bEnable);
 
@@ -428,6 +429,7 @@ namespace Eagle
 		Ref<ShadowPassTask> m_ShadowPassTask;
 		Ref<RendererTask> m_BloomTask;
 		Ref<RendererTask> m_SkyboxPassTask;
+		Ref<SkyLightTask> m_SkyLightTask;
 		Ref<PostprocessingPassTask> m_PostProcessingPassTask;
 		Ref<SSAOTask> m_SSAOTask;
 		Ref<GTAOTask> m_GTAOTask;
@@ -468,15 +470,13 @@ namespace Eagle
 		GBuffer m_GBuffer;
 		Ref<Image> m_FinalImage;
 		Ref<Image> m_HDRRTImage; // Render target
-		Ref<AssetTextureCube> m_Cubemap;
-		float m_CubemapIntensity = 1.f;
-		bool m_bSkyboxEnabled = true;
+		SkyLightSettings m_SkyLight;
+		bool m_bSkyboxEnabled = false;
 		bool m_bRenderSkybox = true;
 
 		ankerl::unordered_dense::map<uint32_t, std::vector<glm::mat4>> m_AnimationTransforms;
 		ankerl::unordered_dense::map<GUID, ankerl::unordered_dense::map<GUID, std::vector<glm::mat4>>> m_SkeletalParticlesAnimationTransforms;
 
-		SkySettings m_Sky;
 		CameraData m_CameraMatrices;
 		glm::vec3 m_ViewPos = glm::vec3(0.f);
 		glm::vec3 m_ViewDir = glm::vec3(0.f);
@@ -511,7 +511,6 @@ namespace Eagle
 		uint32_t m_FrameIndex = 0;
 
 		bool m_bGridEnabled = false;
-		bool m_bUseSkyAsBackground = true;
 		bool m_bIsRuntime = false;
 
 		RenderStats m_Stats[RendererConfig::FramesInFlight];

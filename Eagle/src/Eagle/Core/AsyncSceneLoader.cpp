@@ -401,9 +401,6 @@ namespace Eagle
 		// 3. Create the scene and its entities. The scene doesn't have a scene renderer, so the current scene's renderer isn't touched
 		// Note: when this function is modified, don't forget to update `Scene::OpenScene`
 		Ref<Scene> scene = MakeRef<Scene>(Utils::AsString(path), req.m_bRuntime);
-		scene->SetSkybox(SkySettings{});
-		scene->SetSkybox(nullptr);
-		scene->SetSkyboxIntensity(1.f);
 
 		if (baseNode)
 		{

@@ -3,6 +3,7 @@
 
 #include "Eagle/Renderer/RenderManager.h"
 #include "Eagle/Renderer/SceneRenderer.h"
+#include "Eagle/Renderer/SkyShaderData.h"
 #include "Eagle/Renderer/VidWrappers/RenderCommandManager.h"
 #include "Eagle/Renderer/VidWrappers/Buffer.h"
 #include "Eagle/Components/Components.h"
@@ -229,6 +230,8 @@ namespace Eagle
 				auto& directionalLight = thisRef->m_DirectionalLight;
 				directionalLight.Direction = forward;
 				directionalLight.LightColor = lightColor;
+				if (thisRef->m_Renderer.IsSkyUsed())
+					directionalLight.LightColor *= GetSunTransmittance(-forward);
 				directionalLight.Ambient = ambient;
 				directionalLight.VolumetricFogIntensity = glm::max(volumetricFogIntensity, 0.f);
 				directionalLight.TanHalfSourceAngle = glm::tan(glm::radians(sourceAngle) * 0.5f);
@@ -236,9 +239,10 @@ namespace Eagle
 				directionalLight.ViewProjOffset = 0u;
 				directionalLight.SetIsVolumetric(bVolumetric);
 
-				if (bCastsShadows)
+				const bool bHasLight = directionalLight.LightColor != glm::vec3(0.f);
+				if (bCastsShadows && bHasLight)
 					directionalLight.Flags |= EG_DIR_LIGHT_CASTS_SHADOWS_MASK;
-				if (bCastsScreenSpaceShadows)
+				if (bCastsScreenSpaceShadows && bHasLight)
 					directionalLight.Flags |= EG_DIR_LIGHT_CASTS_SCREEN_SPACE_SHADOWS_MASK;
 
 				EG_CORE_ASSERT(bVolumetric == directionalLight.IsVolumetric());

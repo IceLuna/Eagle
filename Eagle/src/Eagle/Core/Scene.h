@@ -38,6 +38,7 @@ namespace Eagle
 	class RectLightComponent;
 	class TextureCube;
 	class DirectionalLightComponent;
+	class SkyLightComponent;
 	class StaticMeshComponent;
 	class SkeletalMeshComponent;
 	class ReverbComponent;
@@ -66,22 +67,9 @@ namespace Eagle
 		Ref<Sound> Sound;
 	};
 
-	struct SceneSkyboxSettings
-	{
-		Ref<AssetTextureCube> IBL;
-		SkySettings Sky;
-		float Intensity = 1.f;
-		bool bEnabled = true;
-		bool bRenderSkybox = true;
-		bool bUseSkyAsBackground = true;
-
-		bool operator==(const SceneSkyboxSettings& other) const = default;
-	};
-
 	struct SceneSettings
 	{
 		PhysicsSettings Physics;
-		SceneSkyboxSettings Skybox;
 
 		bool operator==(const SceneSettings& other) const = default;
 	};
@@ -108,6 +96,7 @@ namespace Eagle
 			bool bSpotLightsDirty = true;
 			bool bRectLightsDirty = true;
 			bool bDirLightsDirty = true;
+			bool bSkyLightsDirty = true;
 
 			bool bTextDirty = true;
 			bool bText2DDirty = true;
@@ -133,6 +122,7 @@ namespace Eagle
 				bSpotLightsDirty = bDirty;
 				bRectLightsDirty = bDirty;
 				bDirLightsDirty = bDirty;
+				bSkyLightsDirty = bDirty;
 				bTextDirty = bDirty;
 				bText2DDirty = bDirty;
 				bTextTransformsDirty = bDirty;
@@ -274,9 +264,6 @@ namespace Eagle
 		const PhysicsSettings& GetPhysicsSettings() const { return m_Settings.Physics; }
 		void SetPhysicsSettings(const PhysicsSettings& settings);
 
-		const SceneSkyboxSettings& GetSkyboxSettings() const { return m_Settings.Skybox; }
-		void SetSkyboxSettings(const SceneSkyboxSettings& settings);
-
 		void SetGravity(const glm::vec3& gravity);
 		const glm::vec3& GetGravity() const { return m_Settings.Physics.Gravity; }
 
@@ -330,23 +317,10 @@ namespace Eagle
 		bool IsForcingShowCollision() const { return bForceShowCollision; }
 		void SetForceShowCollision(bool bForce);
 
-		// Skybox
-		void SetSkybox(const Ref<AssetTextureCube>& ibl);
-		const Ref<AssetTextureCube>& GetSkybox() const { return m_Settings.Skybox.IBL; }
-		void SetSkyboxIntensity(float intensity);
-		float GetSkyboxIntensity() const { return m_Settings.Skybox.Intensity; }
-
-		void SetSkybox(const SkySettings& sky);
-		const SkySettings& GetSkySettings() const { return m_Settings.Skybox.Sky; }
-
-		// Also disables/enables sky (not just cubemap)
-		void SetSkyboxEnabled(bool bEnabled);
-		bool IsSkyboxEnabled() const { return m_Settings.Skybox.bEnabled; }
-		void SetRenderSkybox(bool bEnabled);
-		bool IsRenderSkyboxEnabled() const { return m_Settings.Skybox.bRenderSkybox; }
-
-		void SetUseSkyAsBackground(bool value);
-		bool GetUseSkyAsBackground() const { return m_Settings.Skybox.bUseSkyAsBackground; }
+		// Used if there are no sky lights.
+		// Used for asset previews, so that they're lit without adding an entity
+		void SetPreviewSkyLight(const std::optional<SkyLightSettings>& skyLight);
+		const std::optional<SkyLightSettings>& GetPreviewSkyLight() const { return m_PreviewSkyLight; }
 
 		bool BuildNavMesh(NavigationMeshComponent& navMesh); // Returns false on failure
 		void DestroyNavMesh(NavigationMeshComponent& navMesh);
@@ -511,10 +485,10 @@ namespace Eagle
 		size_t GetSpotLightsCount() const { return m_SpotLights.size(); }
 		size_t GetRectLightsCount() const { return m_RectLights.size(); }
 		size_t GetDirLightsCount() const { return m_DirectionalLights.size(); }
+		size_t GetSkyLightsCount() const { return m_SkyLights.size(); }
 		size_t GetShadowCastingPointLightsCount() const;
 		size_t GetShadowCastingSpotLightsCount() const;
 		size_t GetShadowCastingDirLightsCount() const;
-		bool HasIBL() const { return m_Settings.Skybox.IBL && IsSkyboxEnabled(); }
 
 	private:
 		static void OnSceneOpened(const Ref<Scene>& scene);
@@ -523,7 +497,6 @@ namespace Eagle
 		void InitPhysicsScenes(bool bRuntime);
 
 		void ApplyPhysicsSettings(PhysicsScene& physicsScene) const;
-		void ApplySkyboxSettings();
 
 		// Main thread only
 		void SetSceneRenderer(const Ref<SceneRenderer>& sceneRenderer);
@@ -603,6 +576,7 @@ namespace Eagle
 		void OnReverbRemoved(entt::registry& r, entt::entity e);
 		void OnDirectionalLightAdded(entt::registry& r, entt::entity e);
 		void OnDirectionalLightRemoved(entt::registry& r, entt::entity e);
+		void OnSkyLightAddedRemoved(entt::registry& r, entt::entity e);
 		void OnCharacterControllerRemoved(entt::registry& r, entt::entity e);
 
 		void DrawRootMotionDebug();
@@ -725,6 +699,14 @@ namespace Eagle
 					{
 						m_DirLightsDebugDirection.erase(component.Parent.GetID());
 					}
+				}
+			}
+
+			if constexpr (std::is_base_of<SkyLightComponent, T>::value)
+			{
+				if (notification == Notification::OnStateChanged)
+				{
+					m_DirtyFlags.bSkyLightsDirty = true;
 				}
 			}
 
@@ -909,6 +891,8 @@ namespace Eagle
 		std::vector<const SpotLightComponent*> m_SpotLights;
 		std::vector<const RectLightComponent*> m_RectLights;
 		std::vector<const DirectionalLightComponent*> m_DirectionalLights;
+		std::vector<const SkyLightComponent*> m_SkyLights;
+		std::optional<SkyLightSettings> m_PreviewSkyLight;
 		ankerl::unordered_dense::map<entt::entity, bool> m_EntitiesToDestroy; // Key - entity to destroy; Value - whether to destroy its children
 
 		// Camera override (see `SetCameraOverride`).

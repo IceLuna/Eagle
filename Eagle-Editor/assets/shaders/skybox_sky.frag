@@ -51,20 +51,21 @@ vec2 RSI(vec3 r0, vec3 rd, float sr)
     );
 }
 
-vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g)
+vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround)
 {
     // Normalize the sun and view directions.
     pSun = normalize(pSun);
     r = normalize(r);
 
-    // Calculate the step size of the primary ray.
+    // Calculate the range of the primary ray. Only the part in front of the camera matters.
+    // Since the camera is inside of the atmosphere, `p.x` is negative here (behind the camera). The same applies to the planet if we look away from it
     vec2 p = RSI(r0, r, rAtmos);
-    if (p.x > p.y) return vec3(0,0,0);
-    p.y = min(p.y, RSI(r0, r, rPlanet).x);
-    float iStepSize = (p.y - p.x) / float(iSteps);
-
-    // Initialize the primary ray time.
-    float iTime = 0.0;
+    if (p.x > p.y || p.y < 0.0) return vec3(0,0,0);
+    p.x = max(p.x, 0.0);
+    const vec2 ground = RSI(r0, r, rPlanet);
+    if (bGround && ground.x < ground.y && ground.x > 0.0)
+        p.y = min(p.y, ground.x);
+    const float rayLength = p.y - p.x;
 
     // Initialize accumulators for Rayleigh and Mie scattering.
     vec3 totalRlh = vec3(0,0,0);
@@ -84,8 +85,15 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
     // Sample the primary ray.
     for (int i = 0; i < iSteps; i++)
     {
+        // Steps get longer with the distance. Otherwise, a step at the horizon is more than 100km long, and it misses the dense air near the camera
+        const float iStart = float(i) / float(iSteps);
+        const float iEnd = float(i + 1) / float(iSteps);
+        const float tStart = p.x + rayLength * iStart * iStart;
+        const float tEnd = p.x + rayLength * iEnd * iEnd;
+        const float iStepSize = tEnd - tStart;
+
         // Calculate the primary ray sample position.
-        vec3 iPos = r0 + r * (iTime + iStepSize * 0.5);
+        vec3 iPos = r0 + r * (0.5 * (tStart + tEnd));
 
         // Calculate the height of the sample.
         float iHeight = length(iPos) - rPlanet;
@@ -93,6 +101,10 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         // Calculate the optical depth of the Rayleigh and Mie scattering for this step.
         float odStepRlh = exp(-iHeight / shRlh) * iStepSize;
         float odStepMie = exp(-iHeight / shMie) * iStepSize;
+
+        // Optical depth up to the middle of the step, since that's where the sample is
+        const float iOdRlhSample = iOdRlh + 0.5 * odStepRlh;
+        const float iOdMieSample = iOdMie + 0.5 * odStepMie;
 
         // Accumulate optical depth.
         iOdRlh += odStepRlh;
@@ -126,19 +138,47 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         }
 
         // Calculate attenuation.
-        vec3 attn = exp(-(kMie * (iOdMie + jOdMie) + kRlh * (iOdRlh + jOdRlh)));
+        vec3 attn = exp(-(kMie * (iOdMieSample + jOdMie) + kRlh * (iOdRlhSample + jOdRlh)));
 
         // Accumulate scattering.
         totalRlh += odStepRlh * attn;
         totalMie += odStepMie * attn;
-
-        // Increment the primary ray time.
-        iTime += iStepSize;
-
     }
 
     // Calculate and return the final color.
     return iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie);
+}
+
+vec3 GetAtmosphereColor(vec3 dir, bool bGround)
+{
+    return Atmosphere(
+        dir,                              // normalized ray direction
+        vec3(0, EG_SKY_CAMERA_RADIUS, 0), // ray origin
+        g_SunPos,                         // position of the sun
+        g_SkyIntensity,                   // intensity of the sun
+        EG_SKY_PLANET_RADIUS,             // radius of the planet in meters
+        EG_SKY_ATMOSPHERE_RADIUS,         // radius of the atmosphere in meters
+        vec3(EG_SKY_RAYLEIGH_SCATTERING), // Rayleigh scattering coefficient
+        EG_SKY_MIE_SCATTERING,            // Mie scattering coefficient
+        EG_SKY_RAYLEIGH_HEIGHT,           // Rayleigh scale height
+        EG_SKY_MIE_HEIGHT,                // Mie scale height
+        g_ScatterDir,                     // Mie preferred scattering direction
+        bGround                           // whether the planet blocks the ray
+    );
+}
+
+vec3 GetSkyColor(vec3 dir)
+{
+    // Height of the ray's closest point to the planet. It's negative below the horizon
+    const float height = EG_SKY_CAMERA_RADIUS * sqrt(1.0 - dir.y * dir.y) - EG_SKY_PLANET_RADIUS;
+    if (dir.y >= 0.0 || height >= 0.0)
+        return GetAtmosphereColor(dir, false);
+
+    // A ray right above the horizon goes through 10 times more air than a ray right below it, so there's a hard aliased edge between them.
+    // Fade it out over a fraction of a degree
+    const vec3 color = GetAtmosphereColor(dir, true);
+    const float fade = exp(height / 500.0);
+    return fade > 0.002 ? mix(color, GetAtmosphereColor(dir, false), fade) : color;
 }
 
 float Hash(float n)
@@ -174,26 +214,20 @@ void main()
     outMotion = ((i_CurPos.xy / i_CurPos.z) - (i_PrevPos.xy / i_PrevPos.z)) * 0.5f; // The + 0.5 part is unnecessary, since it cancels out in a-b anyway
 #endif
 
-    vec3 color = Atmosphere(
-        normalize(i_Pos),               // normalized ray direction
-        vec3(0,6372e3,0),               // ray origin
-        g_SunPos,                       // position of the sun
-        g_SkyIntensity,                 // intensity of the sun
-        6371e3,                         // radius of the planet in meters
-        6471e3,                         // radius of the atmosphere in meters
-        vec3(5.5e-6, 13.0e-6, 22.4e-6), // Rayleigh scattering coefficient
-        21e-6,                          // Mie scattering coefficient
-        8e3,                            // Rayleigh scale height
-        1.2e3,                          // Mie scale height
-        g_ScatterDir                    // Mie preferred scattering direction
-    );
+    vec3 color = GetSkyColor(normalize(i_Pos));
+
+#ifdef EG_SKY_CAPTURE
+    // The sky is being captured to light the scene. The peak around the sun is only a few texels wide but it's extremely bright, which causes fireflies.
+    // It's safe to cut it since the sun itself is represented by a directional light
+    color = min(color, vec3(g_SkyIntensity));
+#endif
 
     outColor = vec4(color, 1.0);
 
     if (!s_Cirrus && !s_Cumulus)
         return;
 
-    if (i_Pos.y < 0)
+    if (i_Pos.y <= 0) // Clouds are projected by dividing by `y`
         return;
 
     const float Br = 0.0025; // Rayleigh coefficient

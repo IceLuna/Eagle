@@ -172,6 +172,18 @@ namespace Eagle::Script
 	float Eagle_DirectionalLightComponent_GetSourceAngle(GUID entityID);
 	void Eagle_DirectionalLightComponent_SetSourceAngle(GUID entityID, float value);
 
+	// SkyLightComponent
+	bool Eagle_SkyLightComponent_GetAffectsWorld(GUID entityID);
+	void Eagle_SkyLightComponent_SetAffectsWorld(GUID entityID, bool bAffectsWorld);
+	SkyLightType Eagle_SkyLightComponent_GetType(GUID entityID);
+	void Eagle_SkyLightComponent_SetType(GUID entityID, SkyLightType type);
+	GUID Eagle_SkyLightComponent_GetIBL(GUID entityID);
+	void Eagle_SkyLightComponent_SetIBL(GUID entityID, GUID assetID);
+	float Eagle_SkyLightComponent_GetIntensity(GUID entityID);
+	void Eagle_SkyLightComponent_SetIntensity(GUID entityID, float intensity);
+	void Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus);
+	void Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds);
+
 	// StaticMeshComponent
 	void Eagle_StaticMeshComponent_SetMesh(GUID entityID, GUID guid);
 	GUID Eagle_StaticMeshComponent_GetMesh(GUID entityID);
@@ -774,10 +786,6 @@ namespace Eagle::Script
 	void Eagle_Renderer_SetOcclusionCullingEnabled(bool bEnabled);
 	bool Eagle_Renderer_IsDitheringEnabled();
 	void Eagle_Renderer_SetDitheringEnabled(bool bEnabled);
-	void Eagle_Renderer_GetSkySettings(glm::vec3* sunPos, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus);
-	void Eagle_Renderer_SetSkySettings(const glm::vec3* sunPos, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds);
-	void Eagle_Renderer_SetUseSkyAsBackground(bool value);
-	bool Eagle_Renderer_GetUseSkyAsBackground();
 	void Eagle_Renderer_SetVolumetricLightsSettings(const glm::vec3* albedo, float anisotropy, float density, uint32_t samples, float maxScatteringDist, float fogSpeed, float fogScale, const glm::vec3* windDirection, bool bFogEnable, VolumetricLightsSettings::Resolution resolution, bool bEnable);
 	void Eagle_Renderer_GetVolumetricLightsSettings(glm::vec3* albedo, float* anisotropy, float* density, uint32_t* outSamples, float* outMaxScatteringDist, float* fogSpeed, float* fogScale, glm::vec3* windDirection, bool* bFogEnable, VolumetricLightsSettings::Resolution* resolution, bool* bEnable);
 	MonoArray* Eagle_Renderer_GetShadowMapsSettings(uint32_t* outPointLightSize, uint32_t* outSpotLightSize, bool* outbUse16BitDepth);
@@ -806,10 +814,6 @@ namespace Eagle::Script
 	void Eagle_Renderer_GetUIScaleSettings(glm::vec2* outReferenceResolution, UIScaleMode* outMode, float* outMatchWidthOrHeight);
 	void Eagle_Renderer_ResetUIScaleSettings();
 	float Eagle_Renderer_GetUIScale();
-	void Eagle_Renderer_SetRenderSkyboxEnabled(bool value);
-	bool Eagle_Renderer_IsRenderSkyboxEnabled();
-	void Eagle_Renderer_SetSkyboxEnabled(bool value);
-	bool Eagle_Renderer_IsSkyboxEnabled();
 	void Eagle_Renderer_SetObjectPickingEnabled(bool value);
 	bool Eagle_Renderer_IsObjectPickingEnabled();
 	void Eagle_Renderer_Set2DObjectPickingEnabled(bool value);
@@ -818,13 +822,11 @@ namespace Eagle::Script
 	bool Eagle_Renderer_IsSortOpaqueParticlesEnabled();
 	void Eagle_Renderer_SetMaxParticlesBudget(uint32_t value);
 	uint32_t Eagle_Renderer_GetMaxParticlesBudget();
+	void Eagle_Renderer_SetSkyLightUpdateFrames(uint32_t value);
+	uint32_t Eagle_Renderer_GetSkyLightUpdateFrames();
 	void Eagle_Renderer_SetDebugLinesDepthTestEnabled(bool value);
 	bool Eagle_Renderer_IsDebugLinesDepthTestEnabled();
 
-	void Eagle_Renderer_SetSkybox(GUID cubemapID);
-	GUID Eagle_Renderer_GetSkybox();
-	void Eagle_Renderer_SetCubemapIntensity(float intensity);
-	float Eagle_Renderer_GetCubemapIntensity();
 
 	void Eagle_Renderer_DrawLine(const glm::vec3* startColor, const glm::vec3* endColor, const glm::vec3* start, const glm::vec3* end);
 	void Eagle_Renderer_DrawTriangle(const glm::vec3* v0Location, const glm::vec3* v0Color, const glm::vec3* v1Location, const glm::vec3* v1Color, const glm::vec3* v2Location, const glm::vec3* v2Color);

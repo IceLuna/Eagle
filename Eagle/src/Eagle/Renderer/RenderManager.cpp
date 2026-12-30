@@ -1136,7 +1136,7 @@ namespace Eagle
 		return s_RendererData->DescriptorManager;
 	}
 
-	Ref<PipelineGraphics> RenderManager::CreateIBLPipeline(const Ref<Image>& attachment)
+	Ref<PipelineGraphics> RenderManager::CreateIBLPipeline(const Ref<Image>& attachment, const Ref<Shader>& fragmentShader, const ShaderSpecializationInfo& fragmentConstants)
 	{
 		ColorAttachment colorAttachment;
 		colorAttachment.ClearOperation = ClearOperation::Clear;
@@ -1146,7 +1146,8 @@ namespace Eagle
 
 		PipelineGraphicsState state;
 		state.VertexShader = s_RendererData->IBLVertex;
-		state.FragmentShader = Shader::Create("ibl.frag", ShaderType::Fragment);
+		state.FragmentShader = fragmentShader;
+		state.FragmentSpecializationInfo = fragmentConstants;
 		state.ColorAttachments.push_back(colorAttachment);
 		state.Size = { TextureCube::SkyboxSize, TextureCube::SkyboxSize };
 		state.bImagelessFramebuffer = true;
@@ -1154,7 +1155,7 @@ namespace Eagle
 		return PipelineGraphics::Create(state);
 	}
 
-	Ref<PipelineGraphics> RenderManager::CreateIrradiancePipeline(const Ref<Image>& attachment)
+	Ref<PipelineGraphics> RenderManager::CreateIrradiancePipeline(const Ref<Image>& attachment, const ShaderDefines& defines)
 	{
 		ColorAttachment colorAttachment;
 		colorAttachment.ClearOperation = ClearOperation::Clear;
@@ -1164,7 +1165,7 @@ namespace Eagle
 
 		PipelineGraphicsState irradianceState;
 		irradianceState.VertexShader = s_RendererData->IBLVertex;
-		irradianceState.FragmentShader = Shader::Create("generate_irradiance.frag", ShaderType::Fragment);
+		irradianceState.FragmentShader = Shader::Create("generate_irradiance.frag", ShaderType::Fragment, defines);
 		irradianceState.ColorAttachments.push_back(colorAttachment);
 		irradianceState.Size = { TextureCube::IrradianceSize, TextureCube::IrradianceSize };
 		irradianceState.bImagelessFramebuffer = true;

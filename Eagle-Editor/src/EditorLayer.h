@@ -233,7 +233,6 @@ namespace Eagle
 		struct BeforeSimulationData
 		{
 			SceneRendererSettings RendererSettings{};
-			SceneSkyboxSettings Skybox;
 		} m_BeforeSimulationData;
 
 		glm::vec2 m_WindowSizeBeforeFS;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RendererTask.h"
+#include "Eagle/Renderer/SkyShaderData.h"
 #include "Eagle/Renderer/VidWrappers/PipelineGraphics.h"
 
 namespace Eagle
@@ -29,20 +30,6 @@ namespace Eagle
 		Ref<PipelineGraphics> m_SkyPipeline;
 		bool bMotionRequired = false;
 
-		struct Clouds
-		{
-			uint32_t bCirrus = 0;
-			uint32_t bCumulus = 0;
-			uint32_t CumulusLayers = 3u;
-
-			bool operator== (const Clouds& other) const
-			{
-				return bCirrus == other.bCirrus &&
-					bCumulus == other.bCumulus &&
-					CumulusLayers == other.CumulusLayers;
-			}
-
-			bool operator!= (const Clouds& other) const { return !(*this == other); }
-		} m_Clouds;
+		SkyCloudsConstants m_Clouds;
 	};
 }

@@ -49,6 +49,7 @@ namespace Eagle
 		REGISTER_COMPONENT_TYPE(DirectionalLightComponent);
 		REGISTER_COMPONENT_TYPE(SpotLightComponent);
 		REGISTER_COMPONENT_TYPE(RectLightComponent);
+		REGISTER_COMPONENT_TYPE(SkyLightComponent);
 		REGISTER_COMPONENT_TYPE(StaticMeshComponent);
 		REGISTER_COMPONENT_TYPE(SkeletalMeshComponent);
 		REGISTER_COMPONENT_TYPE(AudioComponent);

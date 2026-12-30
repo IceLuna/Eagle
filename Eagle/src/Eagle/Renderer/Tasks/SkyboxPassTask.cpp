@@ -15,10 +15,7 @@ namespace Eagle
 	SkyboxPassTask::SkyboxPassTask(SceneRenderer& renderer)
 		: RendererTask(renderer)
 	{
-		const auto& sky = m_Renderer.GetSkySettings();
-		m_Clouds.bCirrus = sky.bEnableCirrusClouds;
-		m_Clouds.bCumulus = sky.bEnableCumulusClouds;
-		m_Clouds.CumulusLayers = sky.CumulusLayers;
+		m_Clouds = SkyCloudsConstants(m_Renderer.GetSkySettings());
 
 		bMotionRequired = m_Renderer.GetOptions_RT().InternalState.bMotionBuffer;
 		InitPipeline();
@@ -37,9 +34,9 @@ namespace Eagle
 	{
 		const auto& skybox = m_Renderer.GetSkybox();
 		const bool bSkyboxValid = skybox && skybox->GetTexture()->IsLoaded();
-		const bool bSkyAsBackground = m_Renderer.GetUseSkyAsBackground();
+		const bool bSky = m_Renderer.GetSkyLightType() == SkyLightType::Sky;
 
-		if (!bSkyboxValid && !bSkyAsBackground)
+		if (!bSkyboxValid && !bSky)
 			return;
 
 		EG_GPU_TIMING_SCOPED(cmd, "Skybox Pass");
@@ -47,35 +44,11 @@ namespace Eagle
 
 		const glm::mat4 ViewProj = m_Renderer.GetProjectionMatrix() * glm::mat4(glm::mat3(m_Renderer.GetViewMatrix()));
 
-		if (bSkyAsBackground)
+		if (bSky)
 		{
-			struct PushData
-			{
-				glm::vec3 SunPos = glm::vec3(0.f, 0.f, -1.f);
-				float SkyIntensity = 11.f;
-
-				glm::vec3 Nitrogen = glm::vec3(0.650f, 0.570f, 0.475f);
-				float CloudsIntensity = 1.f;
-				float ScatteringDir = 0.995f;
-
-				float Cirrus = 0.4f;
-				float Cumulus = 0.8f;
-			} pushData;
-
 			const auto& sky = m_Renderer.GetSkySettings();
-
-			pushData.SunPos = sky.SunPos;
-			pushData.SkyIntensity = sky.SkyIntensity;
-			pushData.CloudsIntensity = sky.CloudsIntensity;
-			pushData.Nitrogen = sky.CloudsColor;
-			pushData.ScatteringDir = sky.Scattering;
-			pushData.Cirrus = sky.Cirrus;
-			pushData.Cumulus = sky.Cumulus;
-
-			Clouds clouds;
-			clouds.bCirrus = sky.bEnableCirrusClouds;
-			clouds.bCumulus = sky.bEnableCumulusClouds;
-			clouds.CumulusLayers = sky.CumulusLayers;
+			const SkyPushData pushData(sky, m_Renderer.GetSunDirection());
+			const SkyCloudsConstants clouds(sky);
 			if (clouds != m_Clouds)
 			{
 				m_Clouds = clouds;
@@ -146,11 +119,7 @@ namespace Eagle
 
 		state.FragmentShader = Shader::Create("skybox_sky.frag", ShaderType::Fragment, defines);
 		
-		ShaderSpecializationInfo constants;
-		constants.Data = &m_Clouds;
-		constants.Size = sizeof(Clouds);
-		constants.MapEntries = { {0, 0, 4}, {1, 4, 4}, {2, 8, 4} };
-		state.FragmentSpecializationInfo = constants;
+		state.FragmentSpecializationInfo = m_Clouds.GetSpecializationInfo();
 
 		if (m_SkyPipeline)
 			m_SkyPipeline->SetState(state);
@@ -161,11 +130,7 @@ namespace Eagle
 	void SkyboxPassTask::ReloadSkyPipeline()
 	{
 		auto state = m_SkyPipeline->GetState();
-		ShaderSpecializationInfo constants;
-		constants.Data = &m_Clouds;
-		constants.Size = sizeof(Clouds);
-		constants.MapEntries = { {0, 0, 4}, {1, 4, 4}, {2, 8, 4} };
-		state.FragmentSpecializationInfo = constants;
+		state.FragmentSpecializationInfo = m_Clouds.GetSpecializationInfo();
 
 		m_SkyPipeline->SetState(state);
 	}
