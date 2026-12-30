@@ -19,8 +19,10 @@ namespace Eagle
 		float Cumulus;
 		float Haze;
 		uint32_t GroundNightColors[3]; // Ground RGB, night RGB. Half floats
+		uint32_t SunDisk; // Radius, brightness. Half floats
 
-		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection)
+		// @sunRadius. In radians. If it's 0, the disk isn't rendered
+		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection, float sunRadius)
 			: SunPos(sunDirection)
 			, SkyIntensity(sky.SkyIntensity)
 			, Nitrogen(sky.CloudsColor)
@@ -36,9 +38,10 @@ namespace Eagle
 			GroundNightColors[0] = glm::packHalf2x16({ ground.r, ground.g });
 			GroundNightColors[1] = glm::packHalf2x16({ ground.b, night.r });
 			GroundNightColors[2] = glm::packHalf2x16({ night.g, night.b });
+			SunDisk = glm::packHalf2x16({ sunRadius * sky.SunSize, sky.SunBrightness });
 		}
 	};
-	static_assert(sizeof(SkyPushData) == 60);
+	static_assert(sizeof(SkyPushData) == 64);
 
 	struct SkyCloudsConstants
 	{

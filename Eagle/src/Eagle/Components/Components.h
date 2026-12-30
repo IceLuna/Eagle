@@ -706,6 +706,8 @@ namespace Eagle
 			m_Settings = settings;
 			m_Settings.Intensity = glm::max(0.f, settings.Intensity);
 			m_Settings.Sky.Haze = glm::max(0.f, settings.Sky.Haze);
+			m_Settings.Sky.SunSize = glm::max(0.f, settings.Sky.SunSize);
+			m_Settings.Sky.SunBrightness = glm::clamp(settings.Sky.SunBrightness, 0.f, 1000.f);
 			Parent.SignalComponentChanged<SkyLightComponent>(Notification::OnStateChanged);
 		}
 

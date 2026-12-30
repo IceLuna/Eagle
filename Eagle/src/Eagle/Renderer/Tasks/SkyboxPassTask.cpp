@@ -47,7 +47,7 @@ namespace Eagle
 		if (bSky)
 		{
 			const auto& sky = m_Renderer.GetSkySettings();
-			const SkyPushData pushData(sky, m_Renderer.GetSunDirection());
+			const SkyPushData pushData(sky, m_Renderer.GetSunDirection(), m_Renderer.GetSunRadius());
 			const SkyCloudsConstants clouds(sky);
 			if (clouds != m_Clouds)
 			{

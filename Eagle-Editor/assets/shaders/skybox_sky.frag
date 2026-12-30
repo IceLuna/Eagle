@@ -31,6 +31,7 @@ layout(push_constant) uniform PushData
     float g_Cumulus;
     float g_Haze;
     uvec3 g_GroundNightColors; // Ground RGB, night RGB. Half floats
+    uint g_SunDisk; // Radius in radians, brightness. Half floats
 };
 
 #define iSteps 8
@@ -53,7 +54,7 @@ vec2 RSI(vec3 r0, vec3 rd, float sr)
     );
 }
 
-vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround, vec3 groundColor, vec3 nightColor)
+vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAtmos, vec3 kRlh, float kMie, float shRlh, float shMie, float g, bool bGround, vec3 groundColor, vec3 nightColor, float sunDisk)
 {
     // Normalize the sun and view directions.
     pSun = normalize(pSun);
@@ -148,14 +149,15 @@ vec3 Atmosphere(vec3 r, vec3 r0, vec3 pSun, float iSun, float rPlanet, float rAt
         totalMie += odStepMie * attn;
     }
 
-    // The ground fades into the night sky with the distance
-    const vec3 groundVisibility = bHitsGround ? exp(-(kMie * iOdMie + kRlh * iOdRlh)) : vec3(0.0);
+    // What's behind the air. The ground fades into the night sky with the distance
+    const vec3 transmittance = exp(-(kMie * iOdMie + kRlh * iOdRlh));
+    const vec3 background = bHitsGround ? mix(nightColor, groundColor, transmittance) : nightColor + sunDisk * transmittance;
 
     // Calculate and return the final color.
-    return iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie) + mix(nightColor, groundColor, groundVisibility);
+    return iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie) + background;
 }
 
-vec3 GetAtmosphereColor(vec3 dir, bool bGround)
+vec3 GetAtmosphereColor(vec3 dir, bool bGround, float sunDisk)
 {
     const vec2 groundRG = unpackHalf2x16(g_GroundNightColors.x);
     const vec2 groundBNightR = unpackHalf2x16(g_GroundNightColors.y);
@@ -175,22 +177,32 @@ vec3 GetAtmosphereColor(vec3 dir, bool bGround)
         g_ScatterDir,                     // Mie preferred scattering direction
         bGround,                          // whether the planet blocks the ray
         vec3(groundRG, groundBNightR.x),  // color of the planet
-        vec3(groundBNightR.y, nightGB)    // added to the sky
+        vec3(groundBNightR.y, nightGB),   // added to the sky
+        sunDisk                           // brightness of the sun's disk
     );
 }
 
-vec3 GetSkyColor(vec3 dir)
+float GetSunDisk(vec3 dir)
+{
+    const vec2 radiusBrightness = unpackHalf2x16(g_SunDisk);
+    const float dist = length(dir - g_SunPos);
+    const float pixelSize = max(fwidth(dist), 1e-6);
+    const float coverage = clamp((radiusBrightness.x - dist) / pixelSize + 0.5, 0.0, min(2.0 * radiusBrightness.x / pixelSize, 1.0));
+    return g_SkyIntensity * radiusBrightness.y * coverage;
+}
+
+vec3 GetSkyColor(vec3 dir, float sunDisk)
 {
     // Height of the ray's closest point to the planet. It's negative below the horizon
     const float height = EG_SKY_CAMERA_RADIUS * sqrt(1.0 - dir.y * dir.y) - EG_SKY_PLANET_RADIUS;
     if (dir.y >= 0.0 || height >= 0.0)
-        return GetAtmosphereColor(dir, false);
+        return GetAtmosphereColor(dir, false, sunDisk);
 
     // A ray right above the horizon goes through 10 times more air than a ray right below it, so there's a hard aliased edge between them.
     // Fade it out over a fraction of a degree
-    const vec3 color = GetAtmosphereColor(dir, true);
+    const vec3 color = GetAtmosphereColor(dir, true, sunDisk);
     const float fade = exp(height / 500.0);
-    return fade > 0.002 ? mix(color, GetAtmosphereColor(dir, false), fade) : color;
+    return fade > 0.002 ? mix(color, GetAtmosphereColor(dir, false, sunDisk), fade) : color;
 }
 
 float Hash(float n)
@@ -226,7 +238,13 @@ void main()
     outMotion = ((i_CurPos.xy / i_CurPos.z) - (i_PrevPos.xy / i_PrevPos.z)) * 0.5f; // The + 0.5 part is unnecessary, since it cancels out in a-b anyway
 #endif
 
-    vec3 color = GetSkyColor(normalize(i_Pos));
+    const vec3 dir = normalize(i_Pos);
+#ifdef EG_SKY_CAPTURE
+    const float sunDisk = 0.0; // The directional light represents it
+#else
+    const float sunDisk = GetSunDisk(dir);
+#endif
+    vec3 color = GetSkyColor(dir, sunDisk);
 
 #ifdef EG_SKY_CAPTURE
     // The sky is being captured to light the scene. The peak around the sun is only a few texels wide but it's extremely bright, which causes fireflies.

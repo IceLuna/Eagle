@@ -159,6 +159,8 @@ namespace Eagle
 			out << YAML::Key << "Haze" << YAML::Value << sky.Haze;
 			out << YAML::Key << "GroundColor" << YAML::Value << sky.GroundColor;
 			out << YAML::Key << "NightColor" << YAML::Value << sky.NightColor;
+			out << YAML::Key << "SunSize" << YAML::Value << sky.SunSize;
+			out << YAML::Key << "SunBrightness" << YAML::Value << sky.SunBrightness;
 			out << YAML::EndMap;
 
 			out << YAML::EndMap; //SkyLightComponent
@@ -190,6 +192,10 @@ namespace Eagle
 				sky.GroundColor = node.as<glm::vec3>();
 			if (auto node = skyNode["NightColor"])
 				sky.NightColor = node.as<glm::vec3>();
+			if (auto node = skyNode["SunSize"])
+				sky.SunSize = node.as<float>();
+			if (auto node = skyNode["SunBrightness"])
+				sky.SunBrightness = node.as<float>();
 
 			auto& skyLight = deserializedEntity.AddComponent<SkyLightComponent>();
 			skyLight.SetSettings(settings);

@@ -237,6 +237,7 @@ namespace Eagle
 		const auto& GetPointLightMatrices() const { return m_LightsManagerTask->GetPointLightMatrices(); }
 		bool HasDirectionalLight() const { return m_LightsManagerTask->HasDirectionalLight(); }
 		glm::vec3 GetSunDirection() const { return HasDirectionalLight() ? -GetDirectionalLight().Direction : glm::vec3(0.f, 1.f, 0.f); } // Render thread
+		float GetSunRadius() const { return HasDirectionalLight() ? glm::atan(GetDirectionalLight().TanHalfSourceAngle) : glm::radians(0.5357f) * 0.5f; } // Render thread. In radians
 		bool HasVolumetricLights() const { return m_LightsManagerTask->HasVolumetricLights(); }
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_LightsManagerTask->GetPointLightsBuffer(); }

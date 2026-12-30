@@ -181,8 +181,8 @@ namespace Eagle::Script
 	void Eagle_SkyLightComponent_SetIBL(GUID entityID, GUID assetID);
 	float Eagle_SkyLightComponent_GetIntensity(GUID entityID);
 	void Eagle_SkyLightComponent_SetIntensity(GUID entityID, float intensity);
-	void Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor);
-	void Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor);
+	void Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor, float* sunSize, float* sunBrightness);
+	void Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor, float sunSize, float sunBrightness);
 
 	// StaticMeshComponent
 	void Eagle_StaticMeshComponent_SetMesh(GUID entityID, GUID guid);

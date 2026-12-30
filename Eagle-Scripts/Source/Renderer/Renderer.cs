@@ -207,6 +207,8 @@ namespace Eagle
         public float Haze;
         public Color3 GroundColor;
         public Color3 NightColor;
+        public float SunSize;
+        public float SunBrightness;
     }
 
     public enum UIScaleMode

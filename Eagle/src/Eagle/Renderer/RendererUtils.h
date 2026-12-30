@@ -908,7 +908,7 @@ namespace Eagle
         float SkyIntensity = 11.f;
         
         glm::vec3 CloudsColor = glm::vec3(0.650f, 0.570f, 0.475f);
-        float Scattering = 0.995f;
+        float Scattering = 0.8f;
         
         float Cirrus = 0.4f;
         float CloudsIntensity = 1.f;
@@ -920,9 +920,11 @@ namespace Eagle
         bool bEnableCumulusClouds = false;
 
         bool bAffectsDirectionalLight = true; // The atmosphere tints the directional light, and it's off when the sun is behind the horizon
-        float Haze = 1.f; // Multiplier of the haze's density. 0 - clear air
+        float Haze = 0.2f; // Multiplier of the haze's density. 0 - clear air
         glm::vec3 GroundColor = glm::vec3(0.f); // Below the horizon. It's lit by the sun & `NightColor`
         glm::vec3 NightColor = glm::vec3(0.f); // Added to the sky, so that it's not black without the sun
+        float SunSize = 3.f; // Multiplier of the directional light's source angle. Doesn't affect shadows
+        float SunBrightness = 10.f; // Of the sun's disk, relative to `SkyIntensity`. 0 hides it
 
         bool operator== (const SkySettings& other) const = default;
     };

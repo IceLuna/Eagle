@@ -1631,6 +1631,8 @@ namespace Eagle
 						bSettingsChanged |= UI::PropertyDrag("Haze", sky.Haze, 0.01f, 0.f, FLT_MAX, "Multiplier of the haze's density. 0 - clear air");
 						bSettingsChanged |= UI::PropertyColor("Ground Color", sky.GroundColor, false, "Color below the horizon. It's lit by the sun and `Night Color`");
 						bSettingsChanged |= UI::PropertyColor("Night Color", sky.NightColor, true, "Added to the sky, so that it's not black without the sun");
+						bSettingsChanged |= UI::PropertyDrag("Sun Size", sky.SunSize, 0.01f, 0.f, FLT_MAX, "Multiplier of the directional light's source angle. Doesn't affect shadows");
+						bSettingsChanged |= UI::PropertyDrag("Sun Brightness", sky.SunBrightness, 0.1f, 0.f, 1000.f, "Brightness of the sun's disk, relative to the sky's intensity. 0 hides it");
 						bSettingsChanged |= UI::Property("Affects Directional Light", sky.bAffectsDirectionalLight, "If enabled, the directional light gets dimmer & redder when the sun is low, and it's off when the sun is behind the horizon");
 						UI::EndPropertyGrid();
 

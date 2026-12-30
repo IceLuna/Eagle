@@ -113,7 +113,7 @@ namespace Eagle
 
 		cmd->TransitionLayout(m_Cube, m_Cube->GetLayout(), ImageLayoutType::RenderTarget);
 
-		const SkyPushData pushData(m_CapturedSky, m_CapturedSunDirection);
+		const SkyPushData pushData(m_CapturedSky, m_CapturedSunDirection, 0.f);
 		for (uint32_t face = 0; face < (uint32_t)m_CubeFramebuffers.size(); ++face)
 			IBL::DrawCubemapFace(cmd, m_CapturePipeline, m_CubeFramebuffers[face], face, &pushData);
 

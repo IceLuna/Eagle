@@ -1826,7 +1826,7 @@ namespace Eagle
 		ChangeSkyLightSettings(entityID, [intensity](SkyLightSettings& settings) { settings.Intensity = intensity; });
 	}
 
-	void Script::Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor)
+	void Script::Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor, float* sunSize, float* sunBrightness)
 	{
 		const SkySettings sky = GetSkyLightSettings(entityID).Sky;
 
@@ -1843,9 +1843,11 @@ namespace Eagle
 		*haze = sky.Haze;
 		*groundColor = sky.GroundColor;
 		*nightColor = sky.NightColor;
+		*sunSize = sky.SunSize;
+		*sunBrightness = sky.SunBrightness;
 	}
 
-	void Script::Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor)
+	void Script::Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor, float sunSize, float sunBrightness)
 	{
 		SkySettings sky;
 		sky.CloudsColor = *cloudsColor;
@@ -1861,6 +1863,8 @@ namespace Eagle
 		sky.Haze = haze;
 		sky.GroundColor = *groundColor;
 		sky.NightColor = *nightColor;
+		sky.SunSize = sunSize;
+		sky.SunBrightness = sunBrightness;
 
 		ChangeSkyLightSettings(entityID, [&sky](SkyLightSettings& settings) { settings.Sky = sky; });
 	}
