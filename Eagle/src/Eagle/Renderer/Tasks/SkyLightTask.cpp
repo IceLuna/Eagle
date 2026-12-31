@@ -39,7 +39,14 @@ namespace Eagle
 	{
 		const SkySettings& sky = m_Renderer.GetSkySettings();
 		const glm::vec3 sunDirection = m_Renderer.GetSunDirection();
-		if (!m_bGenerating && m_bReady && sky == m_CapturedSky && sunDirection == m_CapturedSunDirection)
+		const glm::vec3 cloudsOffset = m_Renderer.GetCloudsOffset();
+
+		// Clouds move every frame, so they are captured with a set delay
+		m_TimeSinceCapture += m_Renderer.GetGameDeltaTime_RT();
+		const bool bUpdateClouds = sky.bCloudsUpdateLighting && (sky.bEnableCirrusClouds || sky.bEnableCumulusClouds) && cloudsOffset != m_CapturedCloudsOffset &&
+			m_TimeSinceCapture >= m_Renderer.GetOptions_RT().SkyLightUpdateInterval;
+
+		if (!m_bGenerating && m_bReady && sky == m_CapturedSky && sunDirection == m_CapturedSunDirection && !bUpdateClouds)
 			return;
 
 		EG_GPU_TIMING_SCOPED(cmd, "Sky Light");
@@ -54,6 +61,8 @@ namespace Eagle
 		{
 			m_CapturedSky = sky;
 			m_CapturedSunDirection = sunDirection;
+			m_CapturedCloudsOffset = cloudsOffset;
+			m_TimeSinceCapture = 0.f;
 			m_NextWorkItem = 0;
 			m_GeneratedSamples = 0;
 			m_GeneratedFrames = 0;
@@ -113,7 +122,7 @@ namespace Eagle
 
 		cmd->TransitionLayout(m_Cube, m_Cube->GetLayout(), ImageLayoutType::RenderTarget);
 
-		const SkyPushData pushData(m_CapturedSky, m_CapturedSunDirection, 0.f);
+		const SkyPushData pushData(m_CapturedSky, m_CapturedSunDirection, 0.f, m_CapturedCloudsOffset);
 		for (uint32_t face = 0; face < (uint32_t)m_CubeFramebuffers.size(); ++face)
 			IBL::DrawCubemapFace(cmd, m_CapturePipeline, m_CubeFramebuffers[face], face, &pushData);
 

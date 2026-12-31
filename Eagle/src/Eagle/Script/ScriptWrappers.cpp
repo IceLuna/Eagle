@@ -1826,7 +1826,7 @@ namespace Eagle
 		ChangeSkyLightSettings(entityID, [intensity](SkyLightSettings& settings) { settings.Intensity = intensity; });
 	}
 
-	void Script::Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor, float* sunSize, float* sunBrightness)
+	void Script::Eagle_SkyLightComponent_GetSkySettings(GUID entityID, glm::vec3* cloudsColor, float* skyIntensity, float* cloudsIntensity, float* scattering, float* cirrus, float* cumulus, uint32_t* cumulusLayers, bool* bCirrus, bool* bCumulus, bool* bAffectsDirectionalLight, float* haze, glm::vec3* groundColor, glm::vec3* nightColor, float* sunSize, float* sunBrightness, float* windSpeed, float* windDirection, float* cloudsChangeSpeed, bool* bCloudsUpdateLighting)
 	{
 		const SkySettings sky = GetSkyLightSettings(entityID).Sky;
 
@@ -1845,9 +1845,13 @@ namespace Eagle
 		*nightColor = sky.NightColor;
 		*sunSize = sky.SunSize;
 		*sunBrightness = sky.SunBrightness;
+		*windSpeed = sky.WindSpeed;
+		*windDirection = sky.WindDirection;
+		*cloudsChangeSpeed = sky.CloudsChangeSpeed;
+		*bCloudsUpdateLighting = sky.bCloudsUpdateLighting;
 	}
 
-	void Script::Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor, float sunSize, float sunBrightness)
+	void Script::Eagle_SkyLightComponent_SetSkySettings(GUID entityID, const glm::vec3* cloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint32_t cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, const glm::vec3* groundColor, const glm::vec3* nightColor, float sunSize, float sunBrightness, float windSpeed, float windDirection, float cloudsChangeSpeed, bool bCloudsUpdateLighting)
 	{
 		SkySettings sky;
 		sky.CloudsColor = *cloudsColor;
@@ -1865,6 +1869,10 @@ namespace Eagle
 		sky.NightColor = *nightColor;
 		sky.SunSize = sunSize;
 		sky.SunBrightness = sunBrightness;
+		sky.WindSpeed = windSpeed;
+		sky.WindDirection = windDirection;
+		sky.CloudsChangeSpeed = cloudsChangeSpeed;
+		sky.bCloudsUpdateLighting = bCloudsUpdateLighting;
 
 		ChangeSkyLightSettings(entityID, [&sky](SkyLightSettings& settings) { settings.Sky = sky; });
 	}

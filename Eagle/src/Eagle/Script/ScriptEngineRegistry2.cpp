@@ -152,6 +152,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::GetMaxParticlesBudget_Native", Eagle::Script::Eagle_Renderer_GetMaxParticlesBudget);
 		mono_add_internal_call("Eagle.Renderer::SetSkyLightUpdateFrames_Native", Eagle::Script::Eagle_Renderer_SetSkyLightUpdateFrames);
 		mono_add_internal_call("Eagle.Renderer::GetSkyLightUpdateFrames_Native", Eagle::Script::Eagle_Renderer_GetSkyLightUpdateFrames);
+		mono_add_internal_call("Eagle.Renderer::SetSkyLightUpdateInterval_Native", Eagle::Script::Eagle_Renderer_SetSkyLightUpdateInterval);
+		mono_add_internal_call("Eagle.Renderer::GetSkyLightUpdateInterval_Native", Eagle::Script::Eagle_Renderer_GetSkyLightUpdateInterval);
 		mono_add_internal_call("Eagle.Renderer::SetDebugLinesDepthTestEnabled_Native", Eagle::Script::Eagle_Renderer_SetDebugLinesDepthTestEnabled);
 		mono_add_internal_call("Eagle.Renderer::IsDebugLinesDepthTestEnabled_Native", Eagle::Script::Eagle_Renderer_IsDebugLinesDepthTestEnabled);
 		mono_add_internal_call("Eagle.Renderer::DrawLine_Native", Eagle::Script::Eagle_Renderer_DrawLine);

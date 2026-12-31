@@ -17,6 +17,7 @@ namespace Eagle
 		void CopyNonPanelOptions(SceneRendererSettings& dst, const SceneRendererSettings& src)
 		{
 			dst.GridCellSize = src.GridCellSize;
+			dst.LineWidth = src.LineWidth;
 			dst.bEnableDebugLinesDepthTest = src.bEnableDebugLinesDepthTest;
 			dst.bVisualizeCascades = src.bVisualizeCascades;
 			dst.bVisualizeLightTiles = src.bVisualizeLightTiles;
@@ -29,7 +30,6 @@ namespace Eagle
 			bool (*IsSame)(const SceneRendererSettings& a, const SceneRendererSettings& b);
 		};
 
-		// In the order of the panel
 		constexpr RendererOptionsGroup s_RendererOptionsGroups[] =
 		{
 			{ "Gamma", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.Gamma == b.Gamma; } },
@@ -40,7 +40,6 @@ namespace Eagle
 			{ "2D Object Picking", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bEnable2DObjectPicking == b.bEnable2DObjectPicking; } },
 			{ "Sort Opaque Particles", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bSortOpaqueParticles == b.bSortOpaqueParticles; } },
 			{ "Max Particles Budget", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.MaxParticlesBudget == b.MaxParticlesBudget; } },
-			{ "Line Width", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.LineWidth == b.LineWidth; } },
 			{ "Transparency Layers", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.TransparencyLayers == b.TransparencyLayers; } },
 			{ "Ambient Occlusion", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.AO == b.AO; } },
 			{ "Anti-Aliasing", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.AA == b.AA; } },
@@ -48,6 +47,7 @@ namespace Eagle
 			{ "LOD Distance Scale", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.LODDistanceScale == b.LODDistanceScale; } },
 			{ "Occlusion Culling", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bOcclusionCulling == b.bOcclusionCulling; } },
 			{ "Sky Light Update Frames", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.SkyLightUpdateFrames == b.SkyLightUpdateFrames; } },
+			{ "Sky Light Update Interval", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.SkyLightUpdateInterval == b.SkyLightUpdateInterval; } },
 			{ "Auto Exposure Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.AutoExposure == b.AutoExposure; } },
 			{ "Shadow Settings", [](const SceneRendererSettings& a, const SceneRendererSettings& b)
 				{

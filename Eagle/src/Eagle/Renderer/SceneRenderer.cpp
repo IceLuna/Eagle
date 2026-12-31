@@ -648,6 +648,14 @@ namespace Eagle
 			return;
 		}
 
+		// The noise of the clouds is 3D and they are its horizontal slice, so moving it vertically changes their shape
+		constexpr float metersToNoise = 0.7f / (EG_SKY_CLOUDS_RADIUS - EG_SKY_PLANET_RADIUS); // 0.7 is the scale of cumulus clouds in the shader
+		constexpr float changeSpeed = 10.f; // In m/s
+		const SkySettings& sky = GetSkySettings();
+		const float windDirection = glm::radians(sky.WindDirection);
+		const glm::vec3 velocity = glm::vec3(glm::cos(windDirection) * sky.WindSpeed, changeSpeed * sky.CloudsChangeSpeed, glm::sin(windDirection) * sky.WindSpeed);
+		m_CloudsOffset -= velocity * metersToNoise * GetGameDeltaTime_RT();
+
 		if (!m_SkyLightTask)
 			m_SkyLightTask = MakeRef<SkyLightTask>(*this);
 		m_SkyLightTask->RecordCommandBuffer(cmd);

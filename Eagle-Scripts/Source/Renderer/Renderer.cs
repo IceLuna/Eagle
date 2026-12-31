@@ -209,6 +209,10 @@ namespace Eagle
         public Color3 NightColor;
         public float SunSize;
         public float SunBrightness;
+        public float WindSpeed;
+        public float WindDirection;
+        public float CloudsChangeSpeed;
+        public bool bCloudsUpdateLighting;
     }
 
     public enum UIScaleMode
@@ -1025,6 +1029,13 @@ namespace Eagle
             get { return GetSkyLightUpdateFrames_Native(); }
         }
 
+        // How often moving clouds update the lighting from the sky. In seconds. 0 - all the time
+        public static float SkyLightUpdateInterval
+        {
+            set { SetSkyLightUpdateInterval_Native(value); }
+            get { return GetSkyLightUpdateInterval_Native(); }
+        }
+
         public static bool bEnableDebugLinesDepthTest
         {
             set { SetDebugLinesDepthTestEnabled_Native(value); }
@@ -1245,6 +1256,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern uint GetSkyLightUpdateFrames_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetSkyLightUpdateInterval_Native(float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern float GetSkyLightUpdateInterval_Native();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetDebugLinesDepthTestEnabled_Native(bool value);

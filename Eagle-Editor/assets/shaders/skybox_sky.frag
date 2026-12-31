@@ -25,11 +25,9 @@ layout(push_constant) uniform PushData
     layout(offset = 64) vec3 g_SunPos;
     float g_SkyIntensity;
     vec3 g_CloudsLight;
-    float g_CloudsIntensity;
-    float g_ScatterDir;
-    float g_Cirrus;
-    float g_Cumulus;
-    float g_Haze;
+    uint g_ScatterDirHaze; // Half floats
+    vec3 g_CloudsOffset;
+    uint g_CirrusCumulus; // Half floats
     uvec3 g_GroundNightColors; // Ground RGB, night RGB. Half floats
     uint g_SunDisk; // Radius in radians, brightness. Half floats
 };
@@ -173,6 +171,9 @@ vec3 GetAtmosphereColor(vec3 dir, bool bGround, float sunDisk)
     const vec2 groundRG = unpackHalf2x16(g_GroundNightColors.x);
     const vec2 groundBNightR = unpackHalf2x16(g_GroundNightColors.y);
     const vec2 nightGB = unpackHalf2x16(g_GroundNightColors.z);
+    const vec2 scatterDirHaze = unpackHalf2x16(g_ScatterDirHaze);
+    const float scatterDir = scatterDirHaze.x;
+    const float haze = scatterDirHaze.y;
 
     return Atmosphere(
         dir,                              // normalized ray direction
@@ -182,11 +183,11 @@ vec3 GetAtmosphereColor(vec3 dir, bool bGround, float sunDisk)
         EG_SKY_PLANET_RADIUS,             // radius of the planet in meters
         EG_SKY_ATMOSPHERE_RADIUS,         // radius of the atmosphere in meters
         vec3(EG_SKY_RAYLEIGH_SCATTERING), // Rayleigh scattering coefficient
-        EG_SKY_MIE_SCATTERING * g_Haze,   // Mie scattering coefficient
+        EG_SKY_MIE_SCATTERING * haze,     // Mie scattering coefficient
         vec3(EG_SKY_OZONE_ABSORPTION),    // Ozone absorption coefficient
         EG_SKY_RAYLEIGH_HEIGHT,           // Rayleigh scale height
         EG_SKY_MIE_HEIGHT,                // Mie scale height
-        g_ScatterDir,                     // Mie preferred scattering direction
+        scatterDir,                       // Mie preferred scattering direction
         bGround,                          // whether the planet blocks the ray
         vec3(groundRG, groundBNightR.x),  // color of the planet
         vec3(groundBNightR.y, nightGB),   // added to the sky
@@ -244,6 +245,33 @@ float fbm(vec3 p) // TODO: Optimize?
     return f;
 }
 
+float GetCirrusDensity(vec3 pos)
+{
+    return smoothstep(1.0 - unpackHalf2x16(g_CirrusCumulus).x, 1.0, fbm(pos / pos.y * 2.0 + g_CloudsOffset)) * 0.3;
+}
+
+float GetCumulusDensity(vec3 pos, int layer)
+{
+    return smoothstep(1.0 - unpackHalf2x16(g_CirrusCumulus).y, 1.0, fbm((0.7 + float(layer) * 0.01) * pos / pos.y + g_CloudsOffset));
+}
+
+// How much of the sun's disk is visible through the clouds. Even thin clouds hide it, although they don't look opaque
+float GetSunVisibility(vec3 pos)
+{
+    if (pos.y <= 0.0)
+        return 1.0;
+
+    float density = 0.0;
+    if (s_Cirrus)
+        density += GetCirrusDensity(pos);
+    if (s_Cumulus)
+    {
+        for (int i = 0; i < s_CumulusLayers; i++)
+            density += GetCumulusDensity(pos, i);
+    }
+    return exp(-density * pos.y * 12.0);
+}
+
 void main()
 {
 #ifdef EG_MOTION
@@ -254,7 +282,9 @@ void main()
 #ifdef EG_SKY_CAPTURE
     const float sunDisk = 0.0; // The directional light represents it
 #else
-    const float sunDisk = GetSunDisk(dir);
+    float sunDisk = GetSunDisk(dir);
+    if (sunDisk > 0.0)
+        sunDisk *= GetSunVisibility(i_Pos);
 #endif
     vec3 color = GetSkyColor(dir, sunDisk);
 
@@ -277,16 +307,16 @@ void main()
 
     if (s_Cirrus) // Cirrus Clouds
     {
-        float density = smoothstep(1.0 - g_Cirrus, 1.0, fbm(pos.xyz / pos.y * 2.0)) * 0.3;
-        outColor.rgb = mix(outColor.rgb, cloudsColor * 0.8 * g_CloudsIntensity, density * pos.y);
+        float density = GetCirrusDensity(pos);
+        outColor.rgb = mix(outColor.rgb, cloudsColor * 0.8, density * pos.y);
     }
 
     if (s_Cumulus) // Cumulus Clouds
     {
         for (int i = 0; i < s_CumulusLayers; i++)
         {
-            float density = smoothstep(1.0 - g_Cumulus, 1.0, fbm((0.7 + float(i) * 0.01) * pos.xyz / pos.y));
-            outColor.rgb = mix(outColor.rgb, cloudsColor * density * g_CloudsIntensity, min(density, 1.0) * pos.y);
+            float density = GetCumulusDensity(pos, i);
+            outColor.rgb = mix(outColor.rgb, cloudsColor * density, min(density, 1.0) * pos.y);
         }
     }
 }

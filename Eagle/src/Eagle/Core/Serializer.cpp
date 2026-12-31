@@ -104,6 +104,7 @@ namespace Eagle
 		out << YAML::Key << "LODDistanceScale" << YAML::Value << settings.LODDistanceScale;
 		out << YAML::Key << "OcclusionCulling" << YAML::Value << settings.bOcclusionCulling;
 		out << YAML::Key << "SkyLightUpdateFrames" << YAML::Value << settings.SkyLightUpdateFrames;
+		out << YAML::Key << "SkyLightUpdateInterval" << YAML::Value << settings.SkyLightUpdateInterval;
 		out << YAML::Key << "Dithering" << YAML::Value << settings.bDithering;
 		out << YAML::Key << "Gamma" << YAML::Value << settings.Gamma;
 		out << YAML::Key << "Exposure" << YAML::Value << settings.Exposure;
@@ -326,6 +327,8 @@ namespace Eagle
 			settings.bOcclusionCulling = node.as<bool>();
 		if (auto node = data["SkyLightUpdateFrames"])
 			settings.SkyLightUpdateFrames = node.as<uint32_t>();
+		if (auto node = data["SkyLightUpdateInterval"])
+			settings.SkyLightUpdateInterval = node.as<float>();
 		if (auto node = data["Dithering"])
 			settings.bDithering = node.as<bool>();
 		if (auto gammaNode = data["Gamma"])

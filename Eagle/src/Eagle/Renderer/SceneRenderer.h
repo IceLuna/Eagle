@@ -238,6 +238,7 @@ namespace Eagle
 		bool HasDirectionalLight() const { return m_LightsManagerTask->HasDirectionalLight(); }
 		glm::vec3 GetSunDirection() const { return HasDirectionalLight() ? -GetDirectionalLight().Direction : glm::vec3(0.f, 1.f, 0.f); } // Render thread
 		float GetSunRadius() const { return HasDirectionalLight() ? glm::atan(GetDirectionalLight().TanHalfSourceAngle) : glm::radians(0.5357f) * 0.5f; } // Render thread. In radians
+		glm::vec3 GetCloudsOffset() const { return m_CloudsOffset; } // Render thread
 		bool HasVolumetricLights() const { return m_LightsManagerTask->HasVolumetricLights(); }
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_LightsManagerTask->GetPointLightsBuffer(); }
@@ -472,6 +473,7 @@ namespace Eagle
 		Ref<Image> m_FinalImage;
 		Ref<Image> m_HDRRTImage; // Render target
 		SkyLightSettings m_SkyLight;
+		glm::dvec3 m_CloudsOffset = glm::dvec3(0.0); // Render thread. Double since it grows by tiny amounts
 		bool m_bSkyboxEnabled = false;
 		bool m_bRenderSkybox = true;
 

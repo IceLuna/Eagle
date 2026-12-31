@@ -856,12 +856,12 @@ namespace Eagle
             get
             {
                 SkySettings settings = new SkySettings();
-                GetSkySettings_Native(Parent.ID, out settings.CloudsColor, out settings.SkyIntensity, out settings.CloudsIntensity, out settings.Scattering, out settings.Cirrus, out settings.Cumulus, out settings.CumulusLayers, out settings.bEnableCirrusClouds, out settings.bEnableCumulusClouds, out settings.bAffectsDirectionalLight, out settings.Haze, out settings.GroundColor, out settings.NightColor, out settings.SunSize, out settings.SunBrightness);
+                GetSkySettings_Native(Parent.ID, out settings.CloudsColor, out settings.SkyIntensity, out settings.CloudsIntensity, out settings.Scattering, out settings.Cirrus, out settings.Cumulus, out settings.CumulusLayers, out settings.bEnableCirrusClouds, out settings.bEnableCumulusClouds, out settings.bAffectsDirectionalLight, out settings.Haze, out settings.GroundColor, out settings.NightColor, out settings.SunSize, out settings.SunBrightness, out settings.WindSpeed, out settings.WindDirection, out settings.CloudsChangeSpeed, out settings.bCloudsUpdateLighting);
                 return settings;
             }
             set
             {
-                SetSkySettings_Native(Parent.ID, ref value.CloudsColor, value.SkyIntensity, value.CloudsIntensity, value.Scattering, value.Cirrus, value.Cumulus, value.CumulusLayers, value.bEnableCirrusClouds, value.bEnableCumulusClouds, value.bAffectsDirectionalLight, value.Haze, ref value.GroundColor, ref value.NightColor, value.SunSize, value.SunBrightness);
+                SetSkySettings_Native(Parent.ID, ref value.CloudsColor, value.SkyIntensity, value.CloudsIntensity, value.Scattering, value.Cirrus, value.Cumulus, value.CumulusLayers, value.bEnableCirrusClouds, value.bEnableCumulusClouds, value.bAffectsDirectionalLight, value.Haze, ref value.GroundColor, ref value.NightColor, value.SunSize, value.SunBrightness, value.WindSpeed, value.WindDirection, value.CloudsChangeSpeed, value.bCloudsUpdateLighting);
             }
         }
 
@@ -896,10 +896,10 @@ namespace Eagle
         internal static extern void SetIntensity_Native(in GUID entityID, float value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void GetSkySettings_Native(in GUID entityID, out Color3 cloudsColor, out float skyIntensity, out float cloudsIntensity, out float scattering, out float cirrus, out float cumulus, out uint cumulusLayers, out bool bCirrus, out bool bCumulus, out bool bAffectsDirectionalLight, out float haze, out Color3 groundColor, out Color3 nightColor, out float sunSize, out float sunBrightness);
+        internal static extern void GetSkySettings_Native(in GUID entityID, out Color3 cloudsColor, out float skyIntensity, out float cloudsIntensity, out float scattering, out float cirrus, out float cumulus, out uint cumulusLayers, out bool bCirrus, out bool bCumulus, out bool bAffectsDirectionalLight, out float haze, out Color3 groundColor, out Color3 nightColor, out float sunSize, out float sunBrightness, out float windSpeed, out float windDirection, out float cloudsChangeSpeed, out bool bCloudsUpdateLighting);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void SetSkySettings_Native(in GUID entityID, ref Color3 CloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, ref Color3 groundColor, ref Color3 nightColor, float sunSize, float sunBrightness);
+        internal static extern void SetSkySettings_Native(in GUID entityID, ref Color3 CloudsColor, float skyIntensity, float cloudsIntensity, float scattering, float cirrus, float cumulus, uint cumulusLayers, bool bEnableCirrusClouds, bool bEnableCumulusClouds, bool bAffectsDirectionalLight, float haze, ref Color3 groundColor, ref Color3 nightColor, float sunSize, float sunBrightness, float windSpeed, float windDirection, float cloudsChangeSpeed, bool bCloudsUpdateLighting);
     }
 
     public class StaticMeshComponent : SceneComponent

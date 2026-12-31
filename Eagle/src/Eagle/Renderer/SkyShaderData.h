@@ -13,24 +13,20 @@ namespace Eagle
 		glm::vec3 SunPos;
 		float SkyIntensity;
 		glm::vec3 CloudsLight;
-		float CloudsIntensity;
-		float ScatteringDir;
-		float Cirrus;
-		float Cumulus;
-		float Haze;
+		uint32_t ScatteringDirHaze; // Half floats
+		glm::vec3 CloudsOffset;
+		uint32_t CirrusCumulus; // Half floats
 		uint32_t GroundNightColors[3]; // Ground RGB, night RGB. Half floats
 		uint32_t SunDisk; // Radius, brightness. Half floats
 
 		// @sunRadius. In radians. If it's 0, the disk isn't rendered
-		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection, float sunRadius)
+		SkyPushData(const SkySettings& sky, const glm::vec3& sunDirection, float sunRadius, const glm::vec3& cloudsOffset)
 			: SunPos(sunDirection)
 			, SkyIntensity(sky.SkyIntensity)
-			, CloudsLight(sky.CloudsColor * (sky.SkyIntensity * GetSunTransmittance(sunDirection, sky.Haze, EG_SKY_CLOUDS_RADIUS) + float(EG_PI) * sky.NightColor))
-			, CloudsIntensity(sky.CloudsIntensity)
-			, ScatteringDir(sky.Scattering)
-			, Cirrus(sky.Cirrus)
-			, Cumulus(sky.Cumulus)
-			, Haze(sky.Haze)
+			, CloudsLight(sky.CloudsColor * sky.CloudsIntensity * (sky.SkyIntensity * GetSunTransmittance(sunDirection, sky.Haze, EG_SKY_CLOUDS_RADIUS) + float(EG_PI) * sky.NightColor))
+			, ScatteringDirHaze(glm::packHalf2x16({ sky.Scattering, sky.Haze }))
+			, CloudsOffset(cloudsOffset)
+			, CirrusCumulus(glm::packHalf2x16({ sky.Cirrus, sky.Cumulus }))
 		{
 			const glm::vec3 sunLight = sky.SkyIntensity * glm::max(sunDirection.y, 0.f) / float(EG_PI) * GetSunTransmittance(sunDirection, sky.Haze);
 			const glm::vec3 ground = sky.GroundColor * (sunLight + sky.NightColor);

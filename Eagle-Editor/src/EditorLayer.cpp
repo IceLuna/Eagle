@@ -29,6 +29,8 @@ namespace Eagle
 {
 	static const char* s_SkyLightUpdateFramesHelpMsg = "When the sky changes, the lighting from it is regenerated across this many frames.\n"
 		"Higher - cheaper frames, but the lighting takes longer to update. Doesn't affect the quality";
+	static const char* s_SkyLightUpdateIntervalHelpMsg = "How often moving clouds update the lighting from the sky. In seconds. 0 - all the time.\n"
+		"Other changes of the sky update it right away";
 	static const char* s_EnableVolumetricLightsHelpMsg = "Note that this just notifies the engine that volumetric lights can be used! To use volumetric lights, you'll need to check `Is Volumetric` of a particular light";
 	static const char* s_MaxShadowDistHelpMsg = "If a light source is beyond this distance from the camera, its shadows won't be rendered (doesn't affect a directional light since it doesn't really have a position)";
 	static const char* s_CascadesSplitAlphaHelpMsg = "It's used to determine how to split cascades for directional light shadows";
@@ -1587,165 +1589,406 @@ namespace Eagle
 			Application::Get().GetWindow().SetVSync(bVSync);
 		}
 
-		bSettingsChanged |= UI::PropertyDrag("Gamma", options.Gamma, 0.1f, 0.0f, 10.f);
-
-		if (options.AutoExposure.bEnable)
-			UI::PushItemDisabled();
-		bSettingsChanged |= UI::PropertyDrag("Exposure", options.Exposure, 0.1f, 0.0f, 100.f, "Disabled, if Auto Exposure is used");
-		if (options.AutoExposure.bEnable)
-			UI::PopItemDisabled();
-
-		bSettingsChanged |= UI::ComboEnum<TonemappingMethod>("Tonemapping", options.Tonemapping);
-		bSettingsChanged |= UI::Property("Dithering", options.bDithering, "Hides the banding of smooth gradients by adding a bit of blue noise");
-
-		if (UI::Property("In-game object picking", options.bEnableObjectPicking, "You can disable it through C# when it's not needed to improve performance and reduce memory usage"))
-		{
-			EG_CORE_TRACE("Changed Object Picking to: {}", options.bEnableObjectPicking);
-			bSettingsChanged = true;
-		}
-
-		if (UI::Property("In-game 2D object picking", options.bEnable2DObjectPicking, "If set to false, 2D objects will be ignored (for example, Text2D and Image2D components)"))
-		{
-			EG_CORE_TRACE("Changed 2D Object Picking to: {}", options.bEnable2DObjectPicking);
-			bSettingsChanged = true;
-		}
-
-		if (UI::Property("Sort opaque particles", options.bSortOpaqueParticles))
-		{
-			EG_CORE_TRACE("Changed `Sort opaque particles` to: {}", options.bSortOpaqueParticles);
-			bSettingsChanged = true;
-		}
-
-		if (UI::PropertyDrag("Max particles budget", options.MaxParticlesBudget, 1024.f, int(SceneRendererSettings::MinParticlesBudget), INT_MAX,
-			"Max number of particles that can be alive at once, across all emitters. Particle buffers grow on demand up to this limit. "
-			"Lowering it below the currently allocated amount kills all alive particles"))
-		{
-			EG_CORE_TRACE("Changed `Max particles budget` to: {}", options.MaxParticlesBudget);
-			bSettingsChanged = true;
-		}
-
-		if (UI::PropertyDrag("Line width", options.LineWidth, 0.1f))
-		{
-			options.LineWidth = glm::max(options.LineWidth, 0.f);
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed Line Width to: {}", options.LineWidth);
-		}
-
-		int transparencyLayers = options.TransparencyLayers;
-		if (UI::PropertyDrag("Transparency Layers", transparencyLayers, 1.f, 1, 16, s_TransparencyLayersHelpMsg))
-		{
-			options.TransparencyLayers = uint32_t(transparencyLayers);
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed Transparency Layers to: {}", options.TransparencyLayers);
-		}
-
-		// Ambient Occlusion method
-		{
-			const AmbientOcclusion oldAO = options.AO;
-			if (UI::ComboEnum<AmbientOcclusion>("Ambient Occlusion", options.AO))
-			{
-				bSettingsChanged = true;
-				EG_CORE_TRACE("Changed AO to: {}", magic_enum::enum_name(options.AO));
-
-				if (options.AO == AmbientOcclusion::None)
-				{
-					if (m_VisualizingGBufferType == GBufferVisualizingType::AO)
-					{
-						SetVisualizingBufferType(GBufferVisualizingType::Final);
-						m_ViewportImage = sceneRenderer->GetOutput();
-					}
-				}
-			}
-		}
-
-		if (UI::ComboEnum<AAMethod>("Anti-Aliasing", options.AA))
-		{
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed AA to: {}", magic_enum::enum_name(options.AA));
-		}
-
-		if (UI::Property("Geometric Specular Anti-Aliasing", options.bGeometricSpecularAA))
-		{
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed Geometric Specular Anti-aliasing to: {}", options.bGeometricSpecularAA);
-		}
-
-		if (UI::PropertyDrag("LOD Distance Scale", options.LODDistanceScale, 0.05f, 0.f, 0.f, s_LODDistanceScaleHelpMsg))
-		{
-			options.LODDistanceScale = glm::max(options.LODDistanceScale, 0.f);
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed LOD Distance Scale to: {}", options.LODDistanceScale);
-		}
-
-		if (UI::Property("Occlusion Culling", options.bOcclusionCulling, s_OcclusionCullingHelpMsg))
-		{
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed Occlusion Culling to: {}", options.bOcclusionCulling);
-		}
-
-		if (UI::PropertyDrag("Sky Light Update Frames", options.SkyLightUpdateFrames, 0.1f, 1, 16, s_SkyLightUpdateFramesHelpMsg))
-		{
-			bSettingsChanged = true;
-			EG_CORE_TRACE("Changed Sky Light Update Frames to: {}", options.SkyLightUpdateFrames);
-		}
-
 		UI::EndPropertyGrid();
 
-		// Depth prepass settings
+		// Tonemapping & Exposure
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Depth Prepass"))
+			if (UI::PushTreeNode("Tonemapping & Exposure", true))
 			{
-				UI::BeginPropertyGrid("Depth Prepass Settings");
+				UI::BeginPropertyGrid("Tonemapping Settings");
 
-				DepthPrepassSettings& settings = options.DepthPrepass;
+				bSettingsChanged |= UI::ComboEnum<TonemappingMethod>("Tonemapping", options.Tonemapping);
 
-				if (UI::Property("Enable", settings.bEnable, "Renders the depth of opaque meshes before the base pass, so that the base pass shades only the visible fragments"))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Depth Prepass to: {}", settings.bEnable);
-				}
-
-				if (!settings.bEnable)
+				if (options.AutoExposure.bEnable)
 					UI::PushItemDisabled();
-				if (UI::Property("Include Masked", settings.bIncludeMasked, "Masked meshes are alpha tested in the prepass, so that the base pass doesn't have to"))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Depth Prepass Include Masked to: {}", settings.bIncludeMasked);
-				}
-				if (!settings.bEnable)
+				bSettingsChanged |= UI::PropertyDrag("Exposure", options.Exposure, 0.1f, 0.0f, 100.f, "Disabled, if Auto Exposure is used");
+				if (options.AutoExposure.bEnable)
 					UI::PopItemDisabled();
 
+				bSettingsChanged |= UI::PropertyDrag("Gamma", options.Gamma, 0.1f, 0.0f, 10.f);
+				bSettingsChanged |= UI::Property("Dithering", options.bDithering, "Hides the banding of smooth gradients by adding a bit of blue noise");
+
 				UI::EndPropertyGrid();
+
+				// Photo Linear Tonemapping Settings
+				if (options.Tonemapping == TonemappingMethod::PhotoLinear)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Photo Linear tonemapping", true))
+					{
+						UI::BeginPropertyGrid("PhotoSettings");
+
+						auto params = options.PhotoLinearTonemappingParams;
+						bool bChanged = false;
+						if (UI::PropertyDrag("Sensitivity", params.Sensitivity, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Photo Linear sensitivity to: {}", params.Sensitivity);
+							bChanged = true;
+						}
+						if (UI::PropertyDrag("Exposure time (sec)", params.ExposureTime, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Photo Linear Exposure time to: {}", params.ExposureTime);
+							bChanged = true;
+						}
+						if (UI::PropertyDrag("F-Stop", params.FStop, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Photo Linear F-Stop to: {}", params.FStop);
+							bChanged = true;
+						}
+
+						if (bChanged)
+							options.PhotoLinearTonemappingParams = params;
+
+						bSettingsChanged |= bChanged;
+
+						UI::PopTreeNode();
+						UI::EndPropertyGrid();
+					}
+				}
+
+				// Filmic Tonemapping settings
+				if (options.Tonemapping == TonemappingMethod::Filmic)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Filmic tonemapping", true))
+					{
+						UI::BeginPropertyGrid("FilmicSettings");
+
+						if (UI::PropertyDrag("White Point", options.FilmicTonemappingParams.WhitePoint, 0.05f))
+						{
+							EG_CORE_TRACE("Changed Filmic White Point to: {}", options.FilmicTonemappingParams.WhitePoint);
+							bSettingsChanged = true;
+						}
+						UI::PopTreeNode();
+
+						UI::EndPropertyGrid();
+					}
+				}
+
+				// AgX Tonemapping settings
+				if (options.Tonemapping == TonemappingMethod::AgX)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("AgX tonemapping", true))
+					{
+						auto& agx = options.AgXTonemappingParams;
+
+						UI::BeginPropertyGrid("AgXSettings");
+
+						if (UI::PropertyDrag("Slope", agx.Slope, 0.01f))
+						{
+							EG_CORE_TRACE("Changed AgX Slope to: {}", agx.Slope);
+							bSettingsChanged = true;
+						}
+
+						if (UI::PropertyDrag("Power", agx.Power, 0.01f))
+						{
+							EG_CORE_TRACE("Changed AgX Power to: {}", agx.Power);
+							bSettingsChanged = true;
+						}
+
+						if (UI::PropertyDrag("Offset", agx.Offset, 0.01f))
+						{
+							EG_CORE_TRACE("Changed AgX Offset to: {}", agx.Offset);
+							bSettingsChanged = true;
+						}
+
+						if (UI::PropertyDrag("Saturation", agx.Saturation, 0.01f))
+						{
+							EG_CORE_TRACE("Changed AgX Saturation to: {}", agx.Saturation);
+							bSettingsChanged = true;
+						}
+						UI::EndPropertyGrid();
+
+						ImGui::Separator();
+
+						// Buttons to reset AgX settings
+						{
+							constexpr int buttonCount = 3;
+							const float totalWidth = ImGui::GetContentRegionAvail().x;
+							const float spacing = ImGui::GetStyle().ItemSpacing.x;
+							const float buttonWidth = (totalWidth - spacing * (buttonCount - 1)) / buttonCount;
+
+							if (ImGui::Button("Default", ImVec2(buttonWidth, 0)))
+							{
+								agx = AgXTonemappingSettings::GetDefaultLook();
+								bSettingsChanged = true;
+							}
+							ImGui::SameLine();
+
+							if (ImGui::Button("Punchy Look", ImVec2(buttonWidth, 0)))
+							{
+								agx = AgXTonemappingSettings::GetPunchyLook();
+								bSettingsChanged = true;
+							}
+							ImGui::SameLine();
+
+							if (ImGui::Button("Golden Look", ImVec2(buttonWidth, 0)))
+							{
+								agx = AgXTonemappingSettings::GetGoldenLook();
+								bSettingsChanged = true;
+							}
+						}
+
+						UI::PopTreeNode();
+					}
+				}
+
+				// Auto Exposure settings
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Auto Exposure"))
+					{
+						UI::BeginPropertyGrid("Auto Exposure Settings");
+
+						auto& settings = options.AutoExposure;
+
+						bSettingsChanged |= UI::Property("Enable", settings.bEnable);
+						bSettingsChanged |= UI::Property("Half Resolution", settings.bHalfResolution, "If set to true, histogram calculation are performed in half-res, hence improving performance by the cost of the quality.");
+						bSettingsChanged |= UI::PropertyDrag("Min Luminance (log)", settings.MinLogLum, 0.1f, 0.f, 0.f, "Logarithmic value");
+						bSettingsChanged |= UI::PropertyDrag("Max Luminance (log)", settings.MaxLogLum, 0.1f, 0.f, 0.f, "Logarithmic value");
+						if (UI::PropertyDrag("Adaptation Speed", settings.AdaptationSpeed, 0.05f, 0.f, 0.f, "Controls how fast Auto Exposure reacts to changes"))
+						{
+							settings.AdaptationSpeed = glm::max(settings.AdaptationSpeed, 0.f);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Adaptation Key", settings.AdaptationKey, 0.01f, 0.f, 0.f, "Controls the final Exposure"))
+						{
+							settings.AdaptationKey = glm::max(settings.AdaptationKey, 0.f);
+							bSettingsChanged = true;
+						}
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
 				UI::PopTreeNode();
 			}
 		}
 
-		// Auto Exposure settings
+		// Anti-Aliasing
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Auto Exposure"))
+			if (UI::PushTreeNode("Anti-Aliasing"))
 			{
-				UI::BeginPropertyGrid("Auto Exposure Settings");
+				UI::BeginPropertyGrid("Anti-Aliasing Settings");
 
-				auto& settings = options.AutoExposure;
-
-				bSettingsChanged |= UI::Property("Enable", settings.bEnable);
-				bSettingsChanged |= UI::Property("Half Resolution", settings.bHalfResolution, "If set to true, histogram calculation are performed in half-res, hence improving performance by the cost of the quality.");
-				bSettingsChanged |= UI::PropertyDrag("Min Luminance (log)", settings.MinLogLum, 0.1f, 0.f, 0.f, "Logarithmic value");
-				bSettingsChanged |= UI::PropertyDrag("Max Luminance (log)", settings.MaxLogLum, 0.1f, 0.f, 0.f, "Logarithmic value");
-				if (UI::PropertyDrag("Adaptation Speed", settings.AdaptationSpeed, 0.05f, 0.f, 0.f, "Controls how fast Auto Exposure reacts to changes"))
+				if (UI::ComboEnum<AAMethod>("Anti-Aliasing", options.AA))
 				{
-					settings.AdaptationSpeed = glm::max(settings.AdaptationSpeed, 0.f);
 					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed AA to: {}", magic_enum::enum_name(options.AA));
 				}
-				if (UI::PropertyDrag("Adaptation Key", settings.AdaptationKey, 0.01f, 0.f, 0.f, "Controls the final Exposure"))
+
+				if (UI::Property("Geometric Specular Anti-Aliasing", options.bGeometricSpecularAA))
 				{
-					settings.AdaptationKey = glm::max(settings.AdaptationKey, 0.f);
 					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed Geometric Specular Anti-aliasing to: {}", options.bGeometricSpecularAA);
 				}
 
 				UI::EndPropertyGrid();
+
+				// MSAA settings
+				if (options.AA == AAMethod::MSAA)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("MSAA", true))
+					{
+						UI::BeginPropertyGrid("MSAA Settings");
+
+						MSAASettings& settings = options.MSAAParams;
+
+						if (UI::ComboEnum("Samples", settings.Samples))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed MSAA samples to: {}", Utils::GetEnumName(settings.Samples));
+						}
+
+						if (UI::PropertySlider("Edge Threshold", settings.EdgeThreshold, 0.0f, 1.0f))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed MSAA Edge Threshold to: {}", settings.EdgeThreshold);
+						}
+
+						if (UI::Property("Visualize Edges", settings.bVisualizeEdges))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed MSAA Visualize Edges to: {}", settings.bVisualizeEdges);
+						}
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
+				UI::PopTreeNode();
+			}
+		}
+
+		// Ambient Occlusion
+		{
+			ImGui::Separator();
+			if (UI::PushTreeNode("Ambient Occlusion"))
+			{
+				UI::BeginPropertyGrid("Ambient Occlusion Settings");
+
+				// Ambient Occlusion method
+				{
+					const AmbientOcclusion oldAO = options.AO;
+					if (UI::ComboEnum<AmbientOcclusion>("Ambient Occlusion", options.AO))
+					{
+						bSettingsChanged = true;
+						EG_CORE_TRACE("Changed AO to: {}", magic_enum::enum_name(options.AO));
+
+						if (options.AO == AmbientOcclusion::None)
+						{
+							if (m_VisualizingGBufferType == GBufferVisualizingType::AO)
+							{
+								SetVisualizingBufferType(GBufferVisualizingType::Final);
+								m_ViewportImage = sceneRenderer->GetOutput();
+							}
+						}
+					}
+				}
+
+				UI::EndPropertyGrid();
+
+				// SSAO settings
+				if (options.AO == AmbientOcclusion::SSAO)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("SSAO", true))
+					{
+						UI::BeginPropertyGrid("SSAO Settings");
+
+						SSAOSettings& settings = options.SSAOSettings;
+						int samples = (int)settings.GetNumberOfSamples();
+						float radius = settings.GetRadius();
+						float bias = settings.GetBias();
+
+						if (UI::PropertyDrag("Samples", samples, 2, 2, INT_MAX))
+						{
+							settings.SetNumberOfSamples(uint32_t(samples));
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed SSAO Samples Number to: {}", settings.GetNumberOfSamples());
+						}
+						if (UI::PropertyDrag("Radius", radius, 0.01f))
+						{
+							settings.SetRadius(radius);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed SSAO Radius to: {}", settings.GetRadius());
+						}
+						if (UI::PropertyDrag("Bias", bias, 0.01f))
+						{
+							settings.SetBias(bias);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed SSAO Bias to: {}", settings.GetBias());
+						}
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
+				// GTAO settings
+				if (options.AO == AmbientOcclusion::GTAO)
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("GTAO", true))
+					{
+						UI::BeginPropertyGrid("GTAO Settings");
+
+						GTAOSettings& settings = options.GTAOSettings;
+						if (UI::PropertyDrag("Samples", settings.Quality.NumberOfSamples, 1, 1, 12))
+						{
+							settings.Quality.NumberOfSamples = glm::min(12u, settings.Quality.NumberOfSamples);
+
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO Samples Number to: {}", settings.Quality.NumberOfSamples);
+						}
+						if (UI::PropertyDrag("Steps per Sample", settings.Quality.StepsPerSample, 1, 1, 6))
+						{
+							settings.Quality.StepsPerSample = glm::min(6u, settings.Quality.StepsPerSample);
+
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO Steps per Sample to: {}", settings.Quality.StepsPerSample);
+						}
+						if (UI::PropertyDrag("Number of Blur Passes", settings.Quality.NumberOfBlurPasses, 1, 1, 10))
+						{
+							settings.Quality.NumberOfBlurPasses = glm::max(1u, settings.Quality.NumberOfBlurPasses);
+
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO Number of Blur Passes to: {}", settings.Quality.NumberOfBlurPasses);
+						}
+						if (UI::PropertyDrag("Radius", settings.Radius, 0.01f))
+						{
+							settings.Radius = glm::max(0.0f, settings.Radius);
+
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO Radius to: {}", settings.Radius);
+						}
+						if (UI::PropertyDrag("Falloff Range", settings.FalloffRange, 0.01f, 0.0f, FLT_MAX, "Distant samples contribute less"))
+						{
+							settings.FalloffRange = glm::max(0.0f, settings.FalloffRange);
+
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO Falloff Range to: {}", settings.FalloffRange);
+						}
+						if (UI::Property("Generate Bent Normals", settings.bGenerateBentNormals, s_GTAOBentNormalHelpMsg))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO `bGenerateBentNormals` to: {}", settings.bGenerateBentNormals);
+						}
+						if (UI::Property("Half Res", settings.bHalfRes, "If enabled, GTAO will be computed in half resolution"))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed GTAO HalfRes to: {}", settings.bHalfRes);
+						}
+
+						UI::EndPropertyGrid();
+
+						ImGui::Separator();
+
+						// Buttons to reset GTAO settings
+						{
+							constexpr int buttonCount = 4;
+							const float totalWidth = ImGui::GetContentRegionAvail().x;
+							const float spacing = ImGui::GetStyle().ItemSpacing.x;
+							const float buttonWidth = (totalWidth - spacing * (buttonCount - 1)) / buttonCount;
+
+							if (ImGui::Button("Low", ImVec2(buttonWidth, 0)))
+							{
+								settings.Quality = GTAOSettings::GetLowQuality();
+								bSettingsChanged = true;
+							}
+							ImGui::SameLine();
+
+							if (ImGui::Button("Medium", ImVec2(buttonWidth, 0)))
+							{
+								settings.Quality = GTAOSettings::GetMediumQuality();
+								bSettingsChanged = true;
+							}
+							ImGui::SameLine();
+
+							if (ImGui::Button("High", ImVec2(buttonWidth, 0)))
+							{
+								settings.Quality = GTAOSettings::GetHighQuality();
+								bSettingsChanged = true;
+							}
+							ImGui::SameLine();
+
+							if (ImGui::Button("Ultra", ImVec2(buttonWidth, 0)))
+							{
+								settings.Quality = GTAOSettings::GetUltraQuality();
+								bSettingsChanged = true;
+							}
+						}
+
+						UI::PopTreeNode();
+					}
+				}
+
 				UI::PopTreeNode();
 			}
 		}
@@ -1793,31 +2036,32 @@ namespace Eagle
 				}
 
 				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
 
-		// Screen Space Shadow settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("Screen Space Shadows"))
-			{
-				UI::BeginPropertyGrid("ScreenSpaceSettings");
+				// Screen Space Shadow settings
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Screen Space Shadows"))
+					{
+						UI::BeginPropertyGrid("ScreenSpaceSettings");
 
-				auto& settings = options.ScreenSpaceShadows;
-				bSettingsChanged |= UI::PropertyDrag("Samples", settings.Samples, 1, 1, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of shadow samples per-pixel. Determines overall cost, as this value controls the length of the shadow (in pixels)");
-				bSettingsChanged |= UI::PropertyDrag("Hard Shadow Samples", settings.HardShadowSamples, 1, 0, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of initial shadow samples that will produce a hard shadow, and not perform sample-averaging. This trades aliasing for grounding pixels very close to the shadow caster.");
-				bSettingsChanged |= UI::PropertyDrag("Fade Out Samples", settings.FadeOutSamples, 1, 0, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of samples that will fade out at the end of the shadow (for a minor cost).");
-				bSettingsChanged |= UI::PropertyDrag("Surface Thickness", settings.SurfaceThickness, 0.005f, 0, 1.0, "This is the assumed thickness of each pixel for shadow-casting, measured as a percentage of the difference in non-linear depth between the sample and FarDepthValue (which is 1.0).");
-				bSettingsChanged |= UI::PropertyDrag("Bilinear Threshold", settings.BilinearThreshold, 0.005f, 0, 1.0, s_ScreenSpaceShadowsBilinearThresholdHelpMsg);
-				bSettingsChanged |= UI::PropertyDrag("Shadow Contrast", settings.ShadowContrast, 0.01f, 1.0f, FLT_MAX, "A contrast boost is applied to the transition in/out of shadow. Must be >= 1.0");
-				bSettingsChanged |= UI::Property("Ignore Edge Pixels", settings.bIgnoreEdgePixels, s_ScreenSpaceShadowsIgnoreEdgePixelsHelpMsg);
-				bSettingsChanged |= UI::Property("Use Precision Offset", settings.bUsePrecisionOffset, "A small offset is applied to account for an imprecise depth buffer");
-				bSettingsChanged |= UI::Property("Offset samples", settings.bBilinearSamplingOffsetMode, s_ScreenSpaceShadowsBilinearSamplingOffsetModeHelpMsg);
-				bSettingsChanged |= UI::Property("Use Early Out", settings.bUseEarlyOut, s_ScreenSpaceShadowsEarlyOutHelpMsg);
-				bSettingsChanged |= UI::Property("Debug Output Edge Mask", settings.bDebugOutputEdgeMask);
+						auto& settings = options.ScreenSpaceShadows;
+						bSettingsChanged |= UI::PropertyDrag("Samples", settings.Samples, 1, 1, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of shadow samples per-pixel. Determines overall cost, as this value controls the length of the shadow (in pixels)");
+						bSettingsChanged |= UI::PropertyDrag("Hard Shadow Samples", settings.HardShadowSamples, 1, 0, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of initial shadow samples that will produce a hard shadow, and not perform sample-averaging. This trades aliasing for grounding pixels very close to the shadow caster.");
+						bSettingsChanged |= UI::PropertyDrag("Fade Out Samples", settings.FadeOutSamples, 1, 0, int(ScreenSpaceShadowsSettings::MaxSamples), "Number of samples that will fade out at the end of the shadow (for a minor cost).");
+						bSettingsChanged |= UI::PropertyDrag("Surface Thickness", settings.SurfaceThickness, 0.005f, 0, 1.0, "This is the assumed thickness of each pixel for shadow-casting, measured as a percentage of the difference in non-linear depth between the sample and FarDepthValue (which is 1.0).");
+						bSettingsChanged |= UI::PropertyDrag("Bilinear Threshold", settings.BilinearThreshold, 0.005f, 0, 1.0, s_ScreenSpaceShadowsBilinearThresholdHelpMsg);
+						bSettingsChanged |= UI::PropertyDrag("Shadow Contrast", settings.ShadowContrast, 0.01f, 1.0f, FLT_MAX, "A contrast boost is applied to the transition in/out of shadow. Must be >= 1.0");
+						bSettingsChanged |= UI::Property("Ignore Edge Pixels", settings.bIgnoreEdgePixels, s_ScreenSpaceShadowsIgnoreEdgePixelsHelpMsg);
+						bSettingsChanged |= UI::Property("Use Precision Offset", settings.bUsePrecisionOffset, "A small offset is applied to account for an imprecise depth buffer");
+						bSettingsChanged |= UI::Property("Offset samples", settings.bBilinearSamplingOffsetMode, s_ScreenSpaceShadowsBilinearSamplingOffsetModeHelpMsg);
+						bSettingsChanged |= UI::Property("Use Early Out", settings.bUseEarlyOut, s_ScreenSpaceShadowsEarlyOutHelpMsg);
+						bSettingsChanged |= UI::Property("Debug Output Edge Mask", settings.bDebugOutputEdgeMask);
 
-				UI::EndPropertyGrid();
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
 				UI::PopTreeNode();
 			}
 		}
@@ -1854,213 +2098,23 @@ namespace Eagle
 			}
 		}
 
-		// Bloom settings
+		// Sky Light
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Bloom"))
+			if (UI::PushTreeNode("Sky Light"))
 			{
-				UI::BeginPropertyGrid("Bloom Settings");
+				UI::BeginPropertyGrid("Sky Light Settings");
 
-				BloomSettings& settings = options.BloomSettings;
-				if (UI::Property("Enable Bloom", settings.bEnable))
-				{
-					EG_CORE_TRACE("Enabled Bloom: {}", settings.bEnable);
-					bSettingsChanged = true;
-				}
-
-				if (UI::PropertyDrag("Threshold", settings.Threshold, 0.05f))
-				{
-					settings.Threshold = std::max(0.f, settings.Threshold);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Bloom Threshold to: {}", settings.Threshold);
-				}
-				if (UI::PropertyDrag("Intensity", settings.Intensity, 0.05f))
-				{
-					settings.Intensity = std::max(0.f, settings.Intensity);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Bloom Intensity to: {}", settings.Intensity);
-				}
-				if (UI::PropertyDrag("Dirt Intensity", settings.DirtIntensity, 0.05f))
-				{
-					settings.DirtIntensity = std::max(0.f, settings.DirtIntensity);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Bloom Dirt Intensity to: {}", settings.DirtIntensity);
-				}
-				if (UI::PropertyDrag("Knee", settings.Knee, 0.01f))
-				{
-					settings.Knee = std::max(0.f, settings.Knee);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Bloom Knee to: {}", settings.Knee);
-				}
-				if (EditorResources::DrawAssetSelection("Dirt", settings.Dirt))
+				if (UI::PropertyDrag("Sky Light Update Frames", options.SkyLightUpdateFrames, 0.1f, 1, 16, s_SkyLightUpdateFramesHelpMsg))
 				{
 					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed Bloom Dirt Texture to: {}", settings.Dirt ? settings.Dirt->GetPath() : "None");
+					EG_CORE_TRACE("Changed Sky Light Update Frames to: {}", options.SkyLightUpdateFrames);
 				}
 
-				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
-		
-		// SSAO settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("SSAO"))
-			{
-				UI::BeginPropertyGrid("SSAO Settings");
-
-				SSAOSettings& settings = options.SSAOSettings;
-				int samples = (int)settings.GetNumberOfSamples();
-				float radius = settings.GetRadius();
-				float bias = settings.GetBias();
-
-				if (UI::PropertyDrag("Samples", samples, 2, 2, INT_MAX))
-				{
-					settings.SetNumberOfSamples(uint32_t(samples));
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed SSAO Samples Number to: {}", settings.GetNumberOfSamples());
-				}
-				if (UI::PropertyDrag("Radius", radius, 0.01f))
-				{
-					settings.SetRadius(radius);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed SSAO Radius to: {}", settings.GetRadius());
-				}
-				if (UI::PropertyDrag("Bias", bias, 0.01f))
-				{
-					settings.SetBias(bias);
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed SSAO Bias to: {}", settings.GetBias());
-				}
-
-				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
-
-		// GTAO settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("GTAO"))
-			{
-				UI::BeginPropertyGrid("GTAO Settings");
-
-				GTAOSettings& settings = options.GTAOSettings;
-				if (UI::PropertyDrag("Samples", settings.Quality.NumberOfSamples, 1, 1, 12))
-				{
-					settings.Quality.NumberOfSamples = glm::min(12u, settings.Quality.NumberOfSamples);
-
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO Samples Number to: {}", settings.Quality.NumberOfSamples);
-				}
-				if (UI::PropertyDrag("Steps per Sample", settings.Quality.StepsPerSample, 1, 1, 6))
-				{
-					settings.Quality.StepsPerSample = glm::min(6u, settings.Quality.StepsPerSample);
-
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO Steps per Sample to: {}", settings.Quality.StepsPerSample);
-				}
-				if (UI::PropertyDrag("Number of Blur Passes", settings.Quality.NumberOfBlurPasses, 1, 1, 10))
-				{
-					settings.Quality.NumberOfBlurPasses = glm::max(1u, settings.Quality.NumberOfBlurPasses);
-
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO Number of Blur Passes to: {}", settings.Quality.NumberOfBlurPasses);
-				}
-				if (UI::PropertyDrag("Radius", settings.Radius, 0.01f))
-				{
-					settings.Radius = glm::max(0.0f, settings.Radius);
-
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO Radius to: {}", settings.Radius);
-				}
-				if (UI::PropertyDrag("Falloff Range", settings.FalloffRange, 0.01f, 0.0f, FLT_MAX, "Distant samples contribute less"))
-				{
-					settings.FalloffRange = glm::max(0.0f, settings.FalloffRange);
-
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO Falloff Range to: {}", settings.FalloffRange);
-				}
-				if (UI::Property("Generate Bent Normals", settings.bGenerateBentNormals, s_GTAOBentNormalHelpMsg))
+				if (UI::PropertyDrag("Sky Light Update Interval", options.SkyLightUpdateInterval, 0.1f, 0.f, FLT_MAX, s_SkyLightUpdateIntervalHelpMsg))
 				{
 					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO `bGenerateBentNormals` to: {}", settings.bGenerateBentNormals);
-				}
-				if (UI::Property("Half Res", settings.bHalfRes, "If enabled, GTAO will be computed in half resolution"))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed GTAO HalfRes to: {}", settings.bHalfRes);
-				}
-
-				UI::EndPropertyGrid();
-
-				ImGui::Separator();
-
-				// Buttons to reset GTAO settings
-				{
-					constexpr int buttonCount = 4;
-					const float totalWidth = ImGui::GetContentRegionAvail().x;
-					const float spacing = ImGui::GetStyle().ItemSpacing.x;
-					const float buttonWidth = (totalWidth - spacing * (buttonCount - 1)) / buttonCount;
-
-					if (ImGui::Button("Low", ImVec2(buttonWidth, 0)))
-					{
-						settings.Quality = GTAOSettings::GetLowQuality();
-						bSettingsChanged = true;
-					}
-					ImGui::SameLine();
-
-					if (ImGui::Button("Medium", ImVec2(buttonWidth, 0)))
-					{
-						settings.Quality = GTAOSettings::GetMediumQuality();
-						bSettingsChanged = true;
-					}
-					ImGui::SameLine();
-
-					if (ImGui::Button("High", ImVec2(buttonWidth, 0)))
-					{
-						settings.Quality = GTAOSettings::GetHighQuality();
-						bSettingsChanged = true;
-					}
-					ImGui::SameLine();
-
-					if (ImGui::Button("Ultra", ImVec2(buttonWidth, 0)))
-					{
-						settings.Quality = GTAOSettings::GetUltraQuality();
-						bSettingsChanged = true;
-					}
-				}
-
-				UI::PopTreeNode();
-			}
-		}
-
-		// MSAA settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("MSAA"))
-			{
-				UI::BeginPropertyGrid("MSAA Settings");
-
-				MSAASettings& settings = options.MSAAParams;
-
-				if (UI::ComboEnum("Samples", settings.Samples))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed MSAA samples to: {}", Utils::GetEnumName(settings.Samples));
-				}
-
-				if (UI::PropertySlider("Edge Threshold", settings.EdgeThreshold, 0.0f, 1.0f))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed MSAA Edge Threshold to: {}", settings.EdgeThreshold);
-				}
-
-				if (UI::Property("Visualize Edges", settings.bVisualizeEdges))
-				{
-					bSettingsChanged = true;
-					EG_CORE_TRACE("Changed MSAA Visualize Edges to: {}", settings.bVisualizeEdges);
+					EG_CORE_TRACE("Changed Sky Light Update Interval to: {}", options.SkyLightUpdateInterval);
 				}
 
 				UI::EndPropertyGrid();
@@ -2165,247 +2219,298 @@ namespace Eagle
 			}
 		}
 
-		// DOF settings
+		// Post Effects
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Depth of Field"))
+			if (UI::PushTreeNode("Post Effects"))
 			{
-				UI::BeginPropertyGrid("DOF Settings");
-
-				auto& settings = options.DOFSettings;
-
-				bSettingsChanged |= UI::PropertyDrag("Aperture Shape X", settings.ApertureShape.x, 0.1f, 0.f, 2.f);
-				bSettingsChanged |= UI::PropertyDrag("Aperture Shape Y", settings.ApertureShape.y, 0.1f, 0.f, 2.f);
-				bSettingsChanged |= UI::PropertyDrag("Aperture Size", settings.ApertureSize, 0.01f, 0.f, FLT_MAX, "Set to 0 to disable DoF");
-				bSettingsChanged |= UI::PropertyDrag("Focal Length", settings.FocalLength, 0.01f);
-				bSettingsChanged |= UI::PropertyDrag("COC Scale", settings.COCScale, 0.1f, 0.f, FLT_MAX, "Circle of Confusion scale");
-				bSettingsChanged |= UI::PropertyDrag("Max COC", settings.MaxCOC, 0.1f, 0.f, FLT_MAX, "Max Circle of Confusion");
-				bSettingsChanged |= UI::Property("Debug Output", settings.bDebugOutput);
-
-				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
-
-		// Motion Blur settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("Motion Blur"))
-			{
-				UI::BeginPropertyGrid("Motion Blur Settings");
-
-				auto& settings = options.MotionBlur;
-
-				bSettingsChanged |= UI::Property("Enable", settings.bEnable);
-				bSettingsChanged |= UI::PropertySlider("Num Samples", settings.NumSamples, 1u, 64u);
-				bSettingsChanged |= UI::PropertySlider("Strength", settings.Strength, 0.f, 2.f);
-				bSettingsChanged |= UI::Property("Use cheap on low motion", settings.bUseCheapOnLowMotion, "Whether to apply cheaper motion blur. If disabled, more computationally expensive blur is applied instead.");
-				bSettingsChanged |= UI::PropertyDrag("No Motion Blur threshold", settings.NoMotionBlurThreshold, 0.001f, 0.f, 1.f, "If a motion vector's magnitude is lower then this value, no motion blur is applied.");
-				bSettingsChanged |= UI::PropertyDrag("Low Motion Blur threshold", settings.LowMotionThreshold, 0.001f, 0.f, 1.f, "If a motion vector's magnitude is lower then this value, cheaper motion blur is applied.");
-				bSettingsChanged |= UI::Property("Debug Output", settings.bDebugOutput, "Blue - no motion blur; Green - cheaper quality; Red - higher quality");
-
-				UI::EndPropertyGrid();
-				UI::PopTreeNode();
-			}
-		}
-
-		// Photo Linear Tonemapping Settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("Photo Linear tonemapping"))
-			{
-				UI::BeginPropertyGrid("PhotoSettings");
-
-				auto params = options.PhotoLinearTonemappingParams;
-				bool bChanged = false;
-				if (UI::PropertyDrag("Sensitivity", params.Sensitivity, 0.01f))
+				// Bloom settings
 				{
-					EG_CORE_TRACE("Changed Photo Linear sensitivity to: {}", params.Sensitivity);
-					bChanged = true;
-				}
-				if (UI::PropertyDrag("Exposure time (sec)", params.ExposureTime, 0.01f))
-				{
-					EG_CORE_TRACE("Changed Photo Linear Exposure time to: {}", params.ExposureTime);
-					bChanged = true;
-				}
-				if (UI::PropertyDrag("F-Stop", params.FStop, 0.01f))
-				{
-					EG_CORE_TRACE("Changed Photo Linear F-Stop to: {}", params.FStop);
-					bChanged = true;
-				}
-
-				if (bChanged)
-					options.PhotoLinearTonemappingParams = params;
-
-				bSettingsChanged |= bChanged;
-
-				UI::PopTreeNode();
-				UI::EndPropertyGrid();
-			}
-		}
-
-		// Filmic Tonemapping settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("Filmic tonemapping"))
-			{
-				UI::BeginPropertyGrid("FilmicSettings");
-
-				if (UI::PropertyDrag("White Point", options.FilmicTonemappingParams.WhitePoint, 0.05f))
-				{
-					EG_CORE_TRACE("Changed Filmic White Point to: {}", options.FilmicTonemappingParams.WhitePoint);
-					bSettingsChanged = true;
-				}
-				UI::PopTreeNode();
-
-				UI::EndPropertyGrid();
-			}
-		}
-
-		// AgX Tonemapping settings
-		{
-			ImGui::Separator();
-			if (UI::PushTreeNode("AgX tonemapping"))
-			{
-				auto& agx = options.AgXTonemappingParams;
-
-				UI::BeginPropertyGrid("AgXSettings");
-
-				if (UI::PropertyDrag("Slope", agx.Slope, 0.01f))
-				{
-					EG_CORE_TRACE("Changed AgX Slope to: {}", agx.Slope);
-					bSettingsChanged = true;
-				}
-
-				if (UI::PropertyDrag("Power", agx.Power, 0.01f))
-				{
-					EG_CORE_TRACE("Changed AgX Power to: {}", agx.Power);
-					bSettingsChanged = true;
-				}
-
-				if (UI::PropertyDrag("Offset", agx.Offset, 0.01f))
-				{
-					EG_CORE_TRACE("Changed AgX Offset to: {}", agx.Offset);
-					bSettingsChanged = true;
-				}
-
-				if (UI::PropertyDrag("Saturation", agx.Saturation, 0.01f))
-				{
-					EG_CORE_TRACE("Changed AgX Saturation to: {}", agx.Saturation);
-					bSettingsChanged = true;
-				}
-				UI::EndPropertyGrid();
-
-				ImGui::Separator();
-
-				// Buttons to reset AgX settings
-				{
-					constexpr int buttonCount = 3;
-					const float totalWidth = ImGui::GetContentRegionAvail().x;
-					const float spacing = ImGui::GetStyle().ItemSpacing.x;
-					const float buttonWidth = (totalWidth - spacing * (buttonCount - 1)) / buttonCount;
-
-					if (ImGui::Button("Default", ImVec2(buttonWidth, 0)))
+					ImGui::Separator();
+					if (UI::PushTreeNode("Bloom"))
 					{
-						agx = AgXTonemappingSettings::GetDefaultLook();
-						bSettingsChanged = true;
-					}
-					ImGui::SameLine();
+						UI::BeginPropertyGrid("Bloom Settings");
 
-					if (ImGui::Button("Punchy Look", ImVec2(buttonWidth, 0)))
-					{
-						agx = AgXTonemappingSettings::GetPunchyLook();
-						bSettingsChanged = true;
-					}
-					ImGui::SameLine();
+						BloomSettings& settings = options.BloomSettings;
+						if (UI::Property("Enable Bloom", settings.bEnable))
+						{
+							EG_CORE_TRACE("Enabled Bloom: {}", settings.bEnable);
+							bSettingsChanged = true;
+						}
 
-					if (ImGui::Button("Golden Look", ImVec2(buttonWidth, 0)))
-					{
-						agx = AgXTonemappingSettings::GetGoldenLook();
-						bSettingsChanged = true;
+						if (UI::PropertyDrag("Threshold", settings.Threshold, 0.05f))
+						{
+							settings.Threshold = std::max(0.f, settings.Threshold);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Bloom Threshold to: {}", settings.Threshold);
+						}
+						if (UI::PropertyDrag("Intensity", settings.Intensity, 0.05f))
+						{
+							settings.Intensity = std::max(0.f, settings.Intensity);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Bloom Intensity to: {}", settings.Intensity);
+						}
+						if (UI::PropertyDrag("Dirt Intensity", settings.DirtIntensity, 0.05f))
+						{
+							settings.DirtIntensity = std::max(0.f, settings.DirtIntensity);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Bloom Dirt Intensity to: {}", settings.DirtIntensity);
+						}
+						if (UI::PropertyDrag("Knee", settings.Knee, 0.01f))
+						{
+							settings.Knee = std::max(0.f, settings.Knee);
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Bloom Knee to: {}", settings.Knee);
+						}
+						if (EditorResources::DrawAssetSelection("Dirt", settings.Dirt))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Bloom Dirt Texture to: {}", settings.Dirt ? settings.Dirt->GetPath() : "None");
+						}
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
 					}
 				}
 
+				// DOF settings
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Depth of Field"))
+					{
+						UI::BeginPropertyGrid("DOF Settings");
+
+						auto& settings = options.DOFSettings;
+
+						bSettingsChanged |= UI::PropertyDrag("Aperture Shape X", settings.ApertureShape.x, 0.1f, 0.f, 2.f);
+						bSettingsChanged |= UI::PropertyDrag("Aperture Shape Y", settings.ApertureShape.y, 0.1f, 0.f, 2.f);
+						bSettingsChanged |= UI::PropertyDrag("Aperture Size", settings.ApertureSize, 0.01f, 0.f, FLT_MAX, "Set to 0 to disable DoF");
+						bSettingsChanged |= UI::PropertyDrag("Focal Length", settings.FocalLength, 0.01f);
+						bSettingsChanged |= UI::PropertyDrag("COC Scale", settings.COCScale, 0.1f, 0.f, FLT_MAX, "Circle of Confusion scale");
+						bSettingsChanged |= UI::PropertyDrag("Max COC", settings.MaxCOC, 0.1f, 0.f, FLT_MAX, "Max Circle of Confusion");
+						bSettingsChanged |= UI::Property("Debug Output", settings.bDebugOutput);
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
+				// Motion Blur settings
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Motion Blur"))
+					{
+						UI::BeginPropertyGrid("Motion Blur Settings");
+
+						auto& settings = options.MotionBlur;
+
+						bSettingsChanged |= UI::Property("Enable", settings.bEnable);
+						bSettingsChanged |= UI::PropertySlider("Num Samples", settings.NumSamples, 1u, 64u);
+						bSettingsChanged |= UI::PropertySlider("Strength", settings.Strength, 0.f, 2.f);
+						bSettingsChanged |= UI::Property("Use cheap on low motion", settings.bUseCheapOnLowMotion, "Whether to apply cheaper motion blur. If disabled, more computationally expensive blur is applied instead.");
+						bSettingsChanged |= UI::PropertyDrag("No Motion Blur threshold", settings.NoMotionBlurThreshold, 0.001f, 0.f, 1.f, "If a motion vector's magnitude is lower then this value, no motion blur is applied.");
+						bSettingsChanged |= UI::PropertyDrag("Low Motion Blur threshold", settings.LowMotionThreshold, 0.001f, 0.f, 1.f, "If a motion vector's magnitude is lower then this value, cheaper motion blur is applied.");
+						bSettingsChanged |= UI::Property("Debug Output", settings.bDebugOutput, "Blue - no motion blur; Green - cheaper quality; Red - higher quality");
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
+				// Chromatic Aberration
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Chromatic Aberration"))
+					{
+						UI::BeginPropertyGrid("ChromaticAbSettings");
+
+						if (UI::Property("Enable", options.Lens.bEnableChromaticAberration))
+						{
+							EG_CORE_TRACE("Changed Chromatic Aberration state to: {}", options.Lens.bEnableChromaticAberration);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Intensity", options.Lens.ChromaticIntensity, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Chromatic Aberration Intensity to: {}", options.Lens.ChromaticIntensity);
+							bSettingsChanged = true;
+						}
+						UI::PopTreeNode();
+
+						UI::EndPropertyGrid();
+					}
+				}
+
+				// Vignette
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Vignette"))
+					{
+						UI::BeginPropertyGrid("VignetteSettings");
+
+						if (UI::Property("Enable", options.Lens.bEnableVignette))
+						{
+							EG_CORE_TRACE("Changed Vignette state to: {}", options.Lens.bEnableVignette);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Intensity", options.Lens.VignetteIntensity, 0.01f, 0.f, 2.5f))
+						{
+							EG_CORE_TRACE("Changed Vignette Intensity to: {}", options.Lens.VignetteIntensity);
+							bSettingsChanged = true;
+						}
+						UI::PopTreeNode();
+
+						UI::EndPropertyGrid();
+					}
+				}
+
+				// Film Grain
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Film Grain"))
+					{
+						UI::BeginPropertyGrid("FilmGrainSettings");
+
+						if (UI::Property("Enable", options.Lens.bEnableFilmGrain))
+						{
+							EG_CORE_TRACE("Changed Film Grain state to: {}", options.Lens.bEnableFilmGrain);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Scale", options.Lens.FilmGrainScale, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Film Grain Scale to: {}", options.Lens.FilmGrainScale);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Amount", options.Lens.FilmGrainAmount, 0.01f))
+						{
+							EG_CORE_TRACE("Changed Film Grain Amount to: {}", options.Lens.FilmGrainAmount);
+							bSettingsChanged = true;
+						}
+						if (UI::PropertyDrag("Seed Update Rate", options.Lens.FilmGrainSeedUpdateRate, 0.005f, 0.0f, 0.0f, "Seed will update every X seconds"))
+						{
+							EG_CORE_TRACE("Changed Film Grain Rate to: {}", options.Lens.FilmGrainSeedUpdateRate);
+							bSettingsChanged = true;
+						}
+						UI::PopTreeNode();
+
+						UI::EndPropertyGrid();
+					}
+				}
+
 				UI::PopTreeNode();
 			}
 		}
 
-		// Chromatic Aberration
+		// Geometry
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Chromatic Aberration"))
+			if (UI::PushTreeNode("Geometry"))
 			{
-				UI::BeginPropertyGrid("ChromaticAbSettings");
+				UI::BeginPropertyGrid("Geometry Settings");
 
-				if (UI::Property("Enable", options.Lens.bEnableChromaticAberration))
+				if (UI::PropertyDrag("LOD Distance Scale", options.LODDistanceScale, 0.05f, 0.f, 0.f, s_LODDistanceScaleHelpMsg))
 				{
-					EG_CORE_TRACE("Changed Chromatic Aberration state to: {}", options.Lens.bEnableChromaticAberration);
+					options.LODDistanceScale = glm::max(options.LODDistanceScale, 0.f);
 					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed LOD Distance Scale to: {}", options.LODDistanceScale);
 				}
-				if (UI::PropertyDrag("Intensity", options.Lens.ChromaticIntensity, 0.01f))
+
+				if (UI::Property("Occlusion Culling", options.bOcclusionCulling, s_OcclusionCullingHelpMsg))
 				{
-					EG_CORE_TRACE("Changed Chromatic Aberration Intensity to: {}", options.Lens.ChromaticIntensity);
 					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed Occlusion Culling to: {}", options.bOcclusionCulling);
 				}
-				UI::PopTreeNode();
+
+				int transparencyLayers = options.TransparencyLayers;
+				if (UI::PropertyDrag("Transparency Layers", transparencyLayers, 1.f, 1, 16, s_TransparencyLayersHelpMsg))
+				{
+					options.TransparencyLayers = uint32_t(transparencyLayers);
+					bSettingsChanged = true;
+					EG_CORE_TRACE("Changed Transparency Layers to: {}", options.TransparencyLayers);
+				}
 
 				UI::EndPropertyGrid();
+
+				// Depth prepass settings
+				{
+					ImGui::Separator();
+					if (UI::PushTreeNode("Depth Prepass"))
+					{
+						UI::BeginPropertyGrid("Depth Prepass Settings");
+
+						DepthPrepassSettings& settings = options.DepthPrepass;
+
+						if (UI::Property("Enable", settings.bEnable, "Renders the depth of opaque meshes before the base pass, so that the base pass shades only the visible fragments"))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Depth Prepass to: {}", settings.bEnable);
+						}
+
+						if (!settings.bEnable)
+							UI::PushItemDisabled();
+						if (UI::Property("Include Masked", settings.bIncludeMasked, "Masked meshes are alpha tested in the prepass, so that the base pass doesn't have to"))
+						{
+							bSettingsChanged = true;
+							EG_CORE_TRACE("Changed Depth Prepass Include Masked to: {}", settings.bIncludeMasked);
+						}
+						if (!settings.bEnable)
+							UI::PopItemDisabled();
+
+						UI::EndPropertyGrid();
+						UI::PopTreeNode();
+					}
+				}
+
+				UI::PopTreeNode();
 			}
 		}
 
-		// Vignette
+		// Particles
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Vignette"))
+			if (UI::PushTreeNode("Particles"))
 			{
-				UI::BeginPropertyGrid("VignetteSettings");
+				UI::BeginPropertyGrid("Particles Settings");
 
-				if (UI::Property("Enable", options.Lens.bEnableVignette))
+				if (UI::PropertyDrag("Max particles budget", options.MaxParticlesBudget, 1024.f, int(SceneRendererSettings::MinParticlesBudget), INT_MAX,
+					"Max number of particles that can be alive at once, across all emitters. Particle buffers grow on demand up to this limit. "
+					"Lowering it below the currently allocated amount kills all alive particles"))
 				{
-					EG_CORE_TRACE("Changed Vignette state to: {}", options.Lens.bEnableVignette);
+					EG_CORE_TRACE("Changed `Max particles budget` to: {}", options.MaxParticlesBudget);
 					bSettingsChanged = true;
 				}
-				if (UI::PropertyDrag("Intensity", options.Lens.VignetteIntensity, 0.01f, 0.f, 2.5f))
+
+				if (UI::Property("Sort opaque particles", options.bSortOpaqueParticles))
 				{
-					EG_CORE_TRACE("Changed Vignette Intensity to: {}", options.Lens.VignetteIntensity);
+					EG_CORE_TRACE("Changed `Sort opaque particles` to: {}", options.bSortOpaqueParticles);
 					bSettingsChanged = true;
 				}
-				UI::PopTreeNode();
 
 				UI::EndPropertyGrid();
+				UI::PopTreeNode();
 			}
 		}
 
-		// Film Grain
+		// Object Picking
 		{
 			ImGui::Separator();
-			if (UI::PushTreeNode("Film Grain"))
+			if (UI::PushTreeNode("Object Picking"))
 			{
-				UI::BeginPropertyGrid("FilmGrainSettings");
+				UI::BeginPropertyGrid("Object Picking Settings");
 
-				if (UI::Property("Enable", options.Lens.bEnableFilmGrain))
+				if (UI::Property("In-game object picking", options.bEnableObjectPicking, "You can disable it through C# when it's not needed to improve performance and reduce memory usage"))
 				{
-					EG_CORE_TRACE("Changed Film Grain state to: {}", options.Lens.bEnableFilmGrain);
+					EG_CORE_TRACE("Changed Object Picking to: {}", options.bEnableObjectPicking);
 					bSettingsChanged = true;
 				}
-				if (UI::PropertyDrag("Scale", options.Lens.FilmGrainScale, 0.01f))
+
+				if (UI::Property("In-game 2D object picking", options.bEnable2DObjectPicking, "If set to false, 2D objects will be ignored (for example, Text2D and Image2D components)"))
 				{
-					EG_CORE_TRACE("Changed Film Grain Scale to: {}", options.Lens.FilmGrainScale);
+					EG_CORE_TRACE("Changed 2D Object Picking to: {}", options.bEnable2DObjectPicking);
 					bSettingsChanged = true;
 				}
-				if (UI::PropertyDrag("Amount", options.Lens.FilmGrainAmount, 0.01f))
-				{
-					EG_CORE_TRACE("Changed Film Grain Amount to: {}", options.Lens.FilmGrainAmount);
-					bSettingsChanged = true;
-				}
-				if (UI::PropertyDrag("Seed Update Rate", options.Lens.FilmGrainSeedUpdateRate, 0.005f, 0.0f, 0.0f, "Seed will update every X seconds"))
-				{
-					EG_CORE_TRACE("Changed Film Grain Rate to: {}", options.Lens.FilmGrainSeedUpdateRate);
-					bSettingsChanged = true;
-				}
-				UI::PopTreeNode();
 
 				UI::EndPropertyGrid();
+				UI::PopTreeNode();
 			}
 		}
 
@@ -2653,6 +2758,12 @@ namespace Eagle
 			UI::Property("Color Nav Mesh by Area", bColorNavMeshByArea, "Polygons of nav areas other than Default are drawn in their area's color (see Project Settings > Navigation > Areas)");
 			UI::Property("Draw AABBs of Meshes", bDrawMeshAABBs);
 			UI::Property("Draw All Text & UI Bounds", bDrawAllTextUIBounds, "Outlines the boxes of all 2D/3D texts and 2D images");
+			if (UI::PropertyDrag("Line width", options.LineWidth, 0.1f))
+			{
+				options.LineWidth = glm::max(options.LineWidth, 0.f);
+				sceneRenderer->SetOptions(options);
+				EG_CORE_TRACE("Changed Line Width to: {}", options.LineWidth);
+			}
 			if (UI::Property("Debug lines depth test", bEnableDebugLinesDepthTest, "If disabled, debug lines will be drawn over everything"))
 			{
 				options.bEnableDebugLinesDepthTest = bEnableDebugLinesDepthTest;

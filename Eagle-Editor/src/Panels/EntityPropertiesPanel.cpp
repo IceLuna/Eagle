@@ -1628,7 +1628,7 @@ namespace Eagle
 						SkySettings& sky = settings.Sky;
 						bSettingsChanged |= UI::PropertyDrag("Sky Intensity", sky.SkyIntensity, 0.1f);
 						bSettingsChanged |= UI::PropertyDrag("Sky Scattering", sky.Scattering, 0.01f, 0.001f, 0.999f);
-						bSettingsChanged |= UI::PropertyDrag("Haze", sky.Haze, 0.01f, 0.f, FLT_MAX, "Multiplier of the haze's density. 0 - clear air");
+						bSettingsChanged |= UI::PropertyDrag("Haze", sky.Haze, 0.01f, 0.f, 1000.f, "Multiplier of the haze's density. 0 - clear air");
 						bSettingsChanged |= UI::PropertyColor("Ground Color", sky.GroundColor, false, "Color below the horizon. It's lit by the sun and `Night Color`");
 						bSettingsChanged |= UI::PropertyColor("Night Color", sky.NightColor, true, "Added to the sky, so that it's not black without the sun");
 						bSettingsChanged |= UI::PropertyDrag("Sun Size", sky.SunSize, 0.01f, 0.f, FLT_MAX, "Multiplier of the directional light's source angle. Doesn't affect shadows");
@@ -1649,6 +1649,11 @@ namespace Eagle
 							bSettingsChanged |= UI::PropertyDrag("Cirrus Clouds Amount", sky.Cirrus, 0.01f);
 							bSettingsChanged |= UI::PropertyDrag("Cumulus Clouds Amount", sky.Cumulus, 0.01f);
 							bSettingsChanged |= UI::PropertyDrag("Cumulus Clouds Layers", sky.CumulusLayers, 1.f, 1, INT_MAX);
+
+							bSettingsChanged |= UI::PropertyDrag("Wind Speed", sky.WindSpeed, 0.1f, 0.f, FLT_MAX, "How fast the clouds move. In m/s");
+							bSettingsChanged |= UI::PropertyDrag("Wind Direction", sky.WindDirection, 1.f, 0.f, 360.f, "Where the clouds move to. In degrees. 0 - along the X axis, 90 - along the Z axis");
+							bSettingsChanged |= UI::PropertyDrag("Clouds Change Speed", sky.CloudsChangeSpeed, 0.01f, 0.f, FLT_MAX, "How fast the clouds change their shape. 0 - never");
+							bSettingsChanged |= UI::Property("Clouds Update Lighting", sky.bCloudsUpdateLighting, "If enabled, moving clouds update the lighting from the sky every `Sky Light Update Interval`. Other changes of the sky always update it");
 
 							UI::EndPropertyGrid();
 							UI::PopTreeNode();

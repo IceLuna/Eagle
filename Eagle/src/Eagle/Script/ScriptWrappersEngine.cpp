@@ -1179,6 +1179,20 @@ namespace Eagle
 		return sceneRenderer->GetOptions().SkyLightUpdateFrames;
 	}
 
+	void Script::Eagle_Renderer_SetSkyLightUpdateInterval(float value)
+	{
+		const auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+		options.SkyLightUpdateInterval = value;
+		sceneRenderer->SetOptions(options);
+	}
+
+	float Script::Eagle_Renderer_GetSkyLightUpdateInterval()
+	{
+		const auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();
+		return sceneRenderer->GetOptions().SkyLightUpdateInterval;
+	}
+
 	void Script::Eagle_Renderer_SetDebugLinesDepthTestEnabled(bool value)
 	{
 		auto& sceneRenderer = Scene::GetCurrentScene()->GetSceneRenderer();

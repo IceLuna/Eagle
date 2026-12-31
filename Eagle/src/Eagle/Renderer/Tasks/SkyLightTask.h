@@ -49,6 +49,8 @@ namespace Eagle
 
 		SkySettings m_CapturedSky;
 		glm::vec3 m_CapturedSunDirection = glm::vec3(0.f);
+		glm::vec3 m_CapturedCloudsOffset = glm::vec3(0.f);
+		float m_TimeSinceCapture = 0.f; // In seconds
 		std::vector<WorkItem> m_WorkItems;
 		size_t m_NextWorkItem = 0;
 		uint64_t m_TotalSamples = 0; // Of all work items

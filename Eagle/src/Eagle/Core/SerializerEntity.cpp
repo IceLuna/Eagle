@@ -161,6 +161,10 @@ namespace Eagle
 			out << YAML::Key << "NightColor" << YAML::Value << sky.NightColor;
 			out << YAML::Key << "SunSize" << YAML::Value << sky.SunSize;
 			out << YAML::Key << "SunBrightness" << YAML::Value << sky.SunBrightness;
+			out << YAML::Key << "WindSpeed" << YAML::Value << sky.WindSpeed;
+			out << YAML::Key << "WindDirection" << YAML::Value << sky.WindDirection;
+			out << YAML::Key << "CloudsChangeSpeed" << YAML::Value << sky.CloudsChangeSpeed;
+			out << YAML::Key << "bCloudsUpdateLighting" << YAML::Value << sky.bCloudsUpdateLighting;
 			out << YAML::EndMap;
 
 			out << YAML::EndMap; //SkyLightComponent
@@ -196,6 +200,14 @@ namespace Eagle
 				sky.SunSize = node.as<float>();
 			if (auto node = skyNode["SunBrightness"])
 				sky.SunBrightness = node.as<float>();
+			if (auto node = skyNode["WindSpeed"])
+				sky.WindSpeed = node.as<float>();
+			if (auto node = skyNode["WindDirection"])
+				sky.WindDirection = node.as<float>();
+			if (auto node = skyNode["CloudsChangeSpeed"])
+				sky.CloudsChangeSpeed = node.as<float>();
+			if (auto node = skyNode["bCloudsUpdateLighting"])
+				sky.bCloudsUpdateLighting = node.as<bool>();
 
 			auto& skyLight = deserializedEntity.AddComponent<SkyLightComponent>();
 			skyLight.SetSettings(settings);

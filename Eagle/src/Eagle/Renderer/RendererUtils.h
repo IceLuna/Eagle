@@ -919,6 +919,11 @@ namespace Eagle
         bool bEnableCirrusClouds = false;
         bool bEnableCumulusClouds = false;
 
+        float WindSpeed = 10.f; // m/s
+        float WindDirection = 0.f; // Where the clouds move to (in degrees). 0 - along the X axis, 90 - along the Z axis
+        float CloudsChangeSpeed = 1.f; // How fast the clouds change their shape
+        bool bCloudsUpdateLighting = false; // If true, moving clouds update the lighting every `SkyLightUpdateInterval`
+
         bool bAffectsDirectionalLight = true; // The atmosphere tints the directional light, and it's off when the sun is behind the horizon
         float Haze = 0.2f; // Multiplier of the haze's density. 0 - clear air
         glm::vec3 GroundColor = glm::vec3(0.f); // Below the horizon. It's lit by the sun & `NightColor`
@@ -1321,6 +1326,7 @@ namespace Eagle
         // When the sky changes, the lighting from it is regenerated across this many frames.
         // Higher - cheaper frames, but the lighting takes longer to update. Frames don't get cheaper above 16
         uint32_t SkyLightUpdateFrames = 4;
+        float SkyLightUpdateInterval = 1.f; // How often moving clouds update the lighting from the sky. In seconds. 0 - all the time
         bool bDithering = true; // Hides the banding of smooth gradients in the 8-bit output by adding a bit of blue noise
 
         SceneRendererInternalState InternalState; // Internal
@@ -1365,6 +1371,7 @@ namespace Eagle
                 LODDistanceScale == other.LODDistanceScale &&
                 bOcclusionCulling == other.bOcclusionCulling &&
                 SkyLightUpdateFrames == other.SkyLightUpdateFrames &&
+                SkyLightUpdateInterval == other.SkyLightUpdateInterval &&
                 bDithering == other.bDithering &&
                 BloomSettings == other.BloomSettings;
         }
