@@ -189,7 +189,7 @@ struct SpotLight
 struct RectLight
 {
 	vec3 Position;
-	float BoundingRadius; // Radius of the sphere around `Position`. Used for culling
+	float BoundingRadius; // Radius of the sphere around `Position`. Used for culling & as the far plane of the shadow map
 
 	vec3 HalfWidth; // `Right vector` * `half of the width`
 	float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
@@ -199,6 +199,11 @@ struct RectLight
 
 	vec3 LightColor; // `Color` * `Intensity` / `Area`
 	uint bTwoSided;
+
+	uint bCastsShadows;
+	uint ShadowMapIndex;
+	uint ViewProjOffset; // Note: it's invalid to use it on shader side, same as `PointLight::ViewProjOffset`
+	float ShadowNearPlane;
 };
 
 struct ShadowCullingView

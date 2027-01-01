@@ -21,9 +21,10 @@ namespace Eagle
 		void RecordCommandBuffer(const Ref<CommandBuffer>& cmd) override;
 		void InitWithOptions(const SceneRendererSettings& settings) override;
 
-		const std::vector<Ref<Image>>& GetPointLightShadowMaps() const { return m_PLShadowMaps; }
-		const std::vector<Ref<Image>>& GetPointLightShadowMapsColored() const { return m_PLCShadowMaps; }
-		const std::vector<Ref<Image>>& GetPointLightShadowMapsColoredDepth() const { return m_PLCDShadowMaps; }
+		// Shadow maps of point & rect lights
+		const std::vector<Ref<Image>>& GetCubeShadowMaps() const { return m_CubeShadowMaps; }
+		const std::vector<Ref<Image>>& GetCubeShadowMapsColored() const { return m_CubeShadowMapsColored; }
+		const std::vector<Ref<Image>>& GetCubeShadowMapsColoredDepth() const { return m_CubeShadowMapsColoredDepth; }
 
 		const std::vector<Ref<Image>>& GetSpotLightShadowMaps() const { return m_SLShadowMaps; }
 		const std::vector<Ref<Image>>& GetSpotLightShadowMapsColored() const { return m_SLCShadowMaps; }
@@ -68,14 +69,14 @@ namespace Eagle
 		void InitColoredDirectionalLightFramebuffers(std::vector<Ref<Framebuffer>>& framebuffers, const Ref<PipelineGraphics>& pipeline);
 		void FreeColoredDirectionalLightShadowMaps();
 
-		void HandlePointLightResources(const Ref<CommandBuffer>& cmd);
+		void HandleCubeShadowMapsResources(const Ref<CommandBuffer>& cmd);
 		void HandleSpotLightResources(const Ref<CommandBuffer>& cmd);
 		void HandleDirectionalLightResources(const Ref<CommandBuffer>& cmd);
 		void CullShadowCasters(const Ref<CommandBuffer>& cmd);
 		void PrepareShadowMapsForRendering(const Ref<CommandBuffer>& cmd);
 		void PrepareShadowMapsForSampling(const Ref<CommandBuffer>& cmd);
 
-		void HandleColoredPointLightShadowMaps();
+		void HandleColoredCubeShadowMaps();
 		void HandleColoredSpotLightShadowMaps();
 
 		// Shadow pipelines of one light type
@@ -115,6 +116,16 @@ namespace Eagle
 		void InitNonVolumetricPipelines();
 		LightTypePipelines GetNonVolumetricPipelines(LightTypePipelines pipelines, NonVolumetricPipelines& nonVolumetricPipelines);
 
+		// A point or a rect light that renders its cube shadow map this frame
+		struct CubeShadowLight
+		{
+			glm::vec3 Position;
+			float Radius; // Far plane
+			uint32_t ShadowMapIndex;
+			uint32_t MaxShadowMapSize;
+			bool bVolumetric;
+		};
+
 		struct ShadowMapView
 		{
 			Ref<Framebuffer> DepthFramebuffer;
@@ -130,7 +141,7 @@ namespace Eagle
 		void RenderShadowMap(const Ref<CommandBuffer>& cmd, const LightTypePipelines& pipelines, const ShadowMapView& view);
 
 		void RenderDirectionalLightShadowMaps(const Ref<CommandBuffer>& cmd);
-		void RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd);
+		void RenderCubeShadowMaps(const Ref<CommandBuffer>& cmd);
 		void RenderSpotLightShadowMaps(const Ref<CommandBuffer>& cmd);
 
 		bool LightOutputsColoredDepth(bool bVolumetricLight) const { return bOutputColoredDepth && (bVolumetricLight || bPCSS); }
@@ -141,27 +152,27 @@ namespace Eagle
 	private:
 		ShadowMapsSettings m_Settings;
 
-		std::vector<size_t> m_PointLightIndices;
+		std::vector<CubeShadowLight> m_CubeShadowLights;
 		std::vector<size_t> m_SpotLightIndices;
 
 		ScopedDataBuffer m_ShadowCullingViews; // Replaces `std::vector<ShadowCullingView>` to avoid exposing `ShadowCullingView`
 		uint32_t m_DirLightFirstCullingView = 0;
 		uint32_t m_SpotLightsFirstCullingView = 0;
-		uint32_t m_PointLightsFirstCullingView = 0;
+		uint32_t m_CubeShadowLightsFirstCullingView = 0;
 
 		Ref<Sampler> m_PCFSampler;
 		Ref<Sampler> m_PointSampler;
 		Ref<Sampler> m_ColoredShadowMapSampler;
 
-		// Point Light
-		std::vector<Ref<Framebuffer>> m_PLFramebuffers;
-		std::vector<Ref<Image>> m_PLShadowMaps;
-		Ref<Buffer> m_PLVPsBuffer;
-		std::vector<glm::mat4> m_PLVPs;
+		// Point & Rect Lights
+		std::vector<Ref<Framebuffer>> m_CubeFramebuffers;
+		std::vector<Ref<Image>> m_CubeShadowMaps;
+		Ref<Buffer> m_CubeVPsBuffer;
+		std::vector<glm::mat4> m_CubeVPs; // 6 per light in `m_CubeShadowLights`
 		//Colored
-		std::vector<Ref<Framebuffer>> m_PLCFramebuffers;
-		std::vector<Ref<Image>> m_PLCShadowMaps;
-		std::vector<Ref<Image>> m_PLCDShadowMaps;
+		std::vector<Ref<Framebuffer>> m_CubeFramebuffersColored;
+		std::vector<Ref<Image>> m_CubeShadowMapsColored;
+		std::vector<Ref<Image>> m_CubeShadowMapsColoredDepth;
 
 		// Spot Light
 		std::vector<Ref<Framebuffer>> m_SLFramebuffers;

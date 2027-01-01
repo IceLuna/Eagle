@@ -703,7 +703,7 @@ namespace Eagle
 		*bEnable = settings.bEnable;
 	}
 
-	MonoArray* Script::Eagle_Renderer_GetShadowMapsSettings(uint32_t* outPointLightSize, uint32_t* outSpotLightSize, bool* outbUse16BitDepth)
+	MonoArray* Script::Eagle_Renderer_GetShadowMapsSettings(uint32_t* outPointLightSize, uint32_t* outSpotLightSize, uint32_t* outRectLightSize, bool* outbUse16BitDepth)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		const auto& sceneRenderer = scene->GetSceneRenderer();
@@ -711,6 +711,7 @@ namespace Eagle
 
 		*outPointLightSize = settings.PointLightShadowMapSize;
 		*outSpotLightSize = settings.SpotLightShadowMapSize;
+		*outRectLightSize = settings.RectLightShadowMapSize;
 		*outbUse16BitDepth = settings.bUse16BitDepth;
 
 		MonoClass* uintClass = mono_get_uint32_class();
@@ -818,7 +819,7 @@ namespace Eagle
 		*filmGrainSeedUpdateRate = settings.FilmGrainSeedUpdateRate;
 	}
 
-	void Script::Eagle_Renderer_SetShadowMapsSettings(uint32_t pointLightSize, uint32_t spotLightSize, MonoArray* dirLightSizes, bool bUse16BitDepth)
+	void Script::Eagle_Renderer_SetShadowMapsSettings(uint32_t pointLightSize, uint32_t spotLightSize, uint32_t rectLightSize, MonoArray* dirLightSizes, bool bUse16BitDepth)
 	{
 		const auto& scene = Scene::GetCurrentScene();
 		const auto& sceneRenderer = scene->GetSceneRenderer();
@@ -826,6 +827,7 @@ namespace Eagle
 		auto settings = sceneRenderer->GetOptions();
 		settings.ShadowsSettings.PointLightShadowMapSize = glm::max(pointLightSize, ShadowMapsSettings::MinPointLightShadowMapSize);
 		settings.ShadowsSettings.SpotLightShadowMapSize = glm::max(spotLightSize, ShadowMapsSettings::MinSpotLightShadowMapSize);
+		settings.ShadowsSettings.RectLightShadowMapSize = glm::max(rectLightSize, ShadowMapsSettings::MinRectLightShadowMapSize);
 		settings.ShadowsSettings.bUse16BitDepth = bUse16BitDepth;
 
 		const uint32_t monoLength = (uint32_t)mono_array_length(dirLightSizes);

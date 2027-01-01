@@ -52,22 +52,20 @@ float GetCubeShadowMapTexelWorldSize(samplerCubeShadow shadowMap, vec3 lightToRe
 	return 2.0 * axisDepth / shadowMapSize;
 }
 
-vec3 GetPointLightSamplePosition(samplerCubeShadow shadowMap, PointLight light, vec3 worldPos, vec3 geomNormal, float NdotL)
+// @bPCSS. True if the shadow is filtered by PCSS, false if by the hard filter
+vec3 GetCubeShadowMapSamplePosition(samplerCubeShadow shadowMap, vec3 lightPos, vec3 worldPos, vec3 geomNormal, float NdotL, bool bPCSS)
 {
 	vec3 normalOffset = vec3(0);
 	if (NdotL > 0)
 	{
 		vec3 axis;
-		const float texelWorldSize = GetCubeShadowMapTexelWorldSize(shadowMap, worldPos - light.Position, axis);
-#ifdef EG_PCSS
+		const float texelWorldSize = GetCubeShadowMapTexelWorldSize(shadowMap, worldPos - lightPos, axis);
 		// PCSS's taps follow the receiver's plane, so it doesn't need the slope to the cube face, which jumps at the cube's edges & shifts the shadow there
-		normalOffset = GetShadowNormalOffset(geomNormal, NdotL, texelWorldSize);
-#else
-		normalOffset = GetShadowNormalOffset(geomNormal, dot(geomNormal, -axis), texelWorldSize);
-#endif
+		const float NdotAxis = bPCSS ? NdotL : dot(geomNormal, -axis);
+		normalOffset = GetShadowNormalOffset(geomNormal, NdotAxis, texelWorldSize);
 	}
 
-	return (worldPos + normalOffset) - light.Position;
+	return (worldPos + normalOffset) - lightPos;
 }
 
 // Applies normal offset
@@ -148,7 +146,7 @@ float DirLight_ShadowCalculation_Hard(sampler2DShadow shadowMap, vec3 fragPosLig
 	return ShadowVisibility_PCF(shadowMap, uv, currentDepth);
 }
 
-float PointLight_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
+float CubeMap_ShadowCalculation_Hard(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
 	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
@@ -199,7 +197,7 @@ vec3 DirLight_ColoredShadowCalculation_Hard(sampler2D coloredTexture, vec3 fragP
 	return coloredShadow * invPCFMatrixSize;
 }
 
-vec3 PointLight_ColoredShadowCalculation_Hard(samplerCube depthTexture, vec3 lightToFrag)
+vec3 CubeMap_ColoredShadowCalculation_Hard(samplerCube depthTexture, vec3 lightToFrag)
 {
 	const int samples = 20;
 	const float invSamples = 1.f / float(samples);
@@ -252,11 +250,31 @@ vec3 SpotLight_ColoredShadowCalculation_Hard(sampler2D coloredTexture, vec3 frag
 #define DirLight_ShadowCalculation(depthTexture, light, lightVP, fragPos_LS, geomNormal, cascade) DirLight_ShadowCalculation_Hard(depthTexture, fragPos_LS)
 #endif
 
+#ifdef EG_PCSS
+#define GetPointLightSamplePosition(shadowMap, light, worldPos, geomNormal, NdotL) GetCubeShadowMapSamplePosition(shadowMap, light.Position, worldPos, geomNormal, NdotL, true)
+#else
+#define GetPointLightSamplePosition(shadowMap, light, worldPos, geomNormal, NdotL) GetCubeShadowMapSamplePosition(shadowMap, light.Position, worldPos, geomNormal, NdotL, false)
+#endif
+
+// With PCSS, a part of the source can be above the horizon even if its center isn't, so the normal offset is always applied
+#ifdef EG_PCSS
+#define GetRectLightSamplePosition(shadowMap, light, worldPos, geomNormal, NdotL) GetCubeShadowMapSamplePosition(shadowMap, light.Position, worldPos, geomNormal, max(NdotL, EG_FLT_SMALL), true)
+#else
+#define GetRectLightSamplePosition(shadowMap, light, worldPos, geomNormal, NdotL) GetCubeShadowMapSamplePosition(shadowMap, light.Position, worldPos, geomNormal, NdotL, false)
+#endif
+
 // 0 = in shadow, 1 = not in shadow
 #ifdef EG_PCSS
 #define PointLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) PointLight_ShadowCalculation_PCSS(depthTexture, light, samplePos, geomNormal)
 #else
-#define PointLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) PointLight_ShadowCalculation_Hard(depthTexture, samplePos, light.ShadowNearPlane, light.Radius)
+#define PointLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) CubeMap_ShadowCalculation_Hard(depthTexture, samplePos, light.ShadowNearPlane, light.Radius)
+#endif
+
+// 0 = in shadow, 1 = not in shadow
+#ifdef EG_PCSS
+#define RectLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) RectLight_ShadowCalculation_PCSS(depthTexture, light, samplePos, geomNormal)
+#else
+#define RectLight_ShadowCalculation(depthTexture, light, samplePos, geomNormal) CubeMap_ShadowCalculation_Hard(depthTexture, samplePos, light.ShadowNearPlane, light.BoundingRadius)
 #endif
 
 // 0 = in shadow, 1 = not in shadow
@@ -276,7 +294,13 @@ vec3 SpotLight_ColoredShadowCalculation_Hard(sampler2D coloredTexture, vec3 frag
 #ifdef EG_PCSS
 #define PointLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) PointLight_ColoredShadowCalculation_PCSS(depthTexture, light, lightToFrag, geomNormal)
 #else
-#define PointLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) PointLight_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
+#define PointLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) CubeMap_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
+#endif
+
+#ifdef EG_PCSS
+#define RectLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) RectLight_ColoredShadowCalculation_PCSS(depthTexture, light, lightToFrag, geomNormal)
+#else
+#define RectLight_ColoredShadowCalculation(depthTexture, light, lightToFrag, geomNormal) CubeMap_ColoredShadowCalculation_Hard(depthTexture, lightToFrag)
 #endif
 
 #ifdef EG_PCSS

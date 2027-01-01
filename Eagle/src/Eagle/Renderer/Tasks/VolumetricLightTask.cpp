@@ -269,17 +269,17 @@ namespace Eagle
 		m_Pipeline->SetBuffer(lightCulling->GetCulledRectLightsBuffer(), EG_SCENE_SET, 8);
 		m_Pipeline->SetBuffer(lightCulling->GetTiles_Translucent_RL(), EG_SCENE_SET, 9);
 		m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 2, 0);
-		m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
+		m_Pipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
 
 		if (bTranslucentShadows)
 		{
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 5, 0);
-			m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 6, 0);
+			m_Pipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 6, 0);
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMapsColored(), m_Renderer.GetColoredShadowMapSampler(), 7, 0);
 
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
-			m_Pipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 9, 0);
+			m_Pipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 9, 0);
 			m_Pipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMapsColoredDepth(), m_Renderer.GetShadowMapPointSampler(), 10, 0);
 		}
 

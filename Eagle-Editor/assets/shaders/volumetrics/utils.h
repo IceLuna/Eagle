@@ -72,7 +72,7 @@ float DirLight_ShadowCalculation_Volumetric(sampler2DShadow shadowMap, vec3 frag
 	return texture(shadowMap, vec3(uv, currentDepth));
 }
 
-float PointLight_ShadowCalculation_Volumetric(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
+float CubeMap_ShadowCalculation_Volumetric(samplerCubeShadow depthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
 	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
@@ -102,7 +102,7 @@ vec3 DirLight_ColoredShadowCalculation_Volumetric(sampler2D coloredTexture, samp
 	return texture(coloredTexture, projCoords).rgb;
 }
 
-vec3 PointLight_ColoredShadowCalculation_Volumetric(samplerCube coloredTexture, samplerCube coloredDepthTexture, vec3 samplePos, float nearDistance, float farDistance)
+vec3 CubeMap_ColoredShadowCalculation_Volumetric(samplerCube coloredTexture, samplerCube coloredDepthTexture, vec3 samplePos, float nearDistance, float farDistance)
 {
 	const float bias = s_BaseBias;
 	const float currentDepth = VectorToDepth(samplePos, farDistance, nearDistance) + bias;
@@ -277,9 +277,9 @@ vec3 PointLight_Volumetric(in PointLight light, samplerCubeShadow shadowMap,
 			if (bCastsShadow)
 			{
 				const vec3 samplePos = GetPointLightSamplePosition(shadowMap, light, currentPos, normIncoming, 1.f);
-				visibility = PointLight_ShadowCalculation_Volumetric(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
+				visibility = CubeMap_ShadowCalculation_Volumetric(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
 #ifdef EG_TRANSLUCENT_SHADOWS
-				coloredVisibility = PointLight_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.ShadowNearPlane, light.Radius);
+				coloredVisibility = CubeMap_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.ShadowNearPlane, light.Radius);
 #endif
 			}
 #ifdef EG_VOLUMETRIC_FOG
@@ -307,7 +307,12 @@ float TriangleSolidAngle(vec3 a, vec3 b, vec3 c)
 	return numerator > 0.f ? 2.f * atan(numerator, denominator) : 0.f;
 }
 
-vec3 RectLight_Volumetric(in RectLight light, vec3 worldPos, vec3 cameraPos, uint scatteringSamples, float scatteringZFar, float rayOffset)
+vec3 RectLight_Volumetric(in RectLight light, samplerCubeShadow shadowMap,
+#ifdef EG_TRANSLUCENT_SHADOWS
+	samplerCube coloredTexture, samplerCube coloredDepthTexture,
+#endif
+	vec3 worldPos, vec3 cameraPos,
+	uint scatteringSamples, float scatteringZFar, float rayOffset, bool bCastsShadow)
 {
 	const vec3 camToFrag = worldPos - cameraPos;
 	const float camToFragLen = length(camToFrag);
@@ -350,7 +355,12 @@ vec3 RectLight_Volumetric(in RectLight light, vec3 worldPos, vec3 cameraPos, uin
 
 	const float deltaStep = (t1 - t0) / float(scatteringSamples);
 
+#ifdef EG_TRANSLUCENT_SHADOWS
+	vec3 result = vec3(0.0);
+#else
 	float result = 0.f;
+#endif
+
 	for (uint i = 0; i < scatteringSamples; ++i)
 	{
 		const float t = t0 + (float(i) + rayOffset) * deltaStep;
@@ -376,13 +386,34 @@ vec3 RectLight_Volumetric(in RectLight light, vec3 worldPos, vec3 cameraPos, uin
 		const float distance2 = dot(incoming, incoming);
 		const vec3 normIncoming = distance2 > 0.f ? (incoming * inversesqrt(distance2)) : (bBehind ? lightDir : -lightDir);
 
+#ifdef EG_TRANSLUCENT_SHADOWS
+		vec3 coloredVisibility = vec3(1.f);
+#endif
+		float visibility = 1.f;
+		if (bCastsShadow)
+		{
+			// The shadow map is rendered from the center of the light
+			const float centerDistance = length(toCenter);
+			const vec3 normToCenter = centerDistance > 0.f ? (toCenter / centerDistance) : vec3(0.f);
+			const vec3 samplePos = GetCubeShadowMapSamplePosition(shadowMap, light.Position, currentPos, normToCenter, 1.f, false);
+			visibility = CubeMap_ShadowCalculation_Volumetric(shadowMap, samplePos, light.ShadowNearPlane, light.BoundingRadius);
+#ifdef EG_TRANSLUCENT_SHADOWS
+			coloredVisibility = CubeMap_ColoredShadowCalculation_Volumetric(coloredTexture, coloredDepthTexture, samplePos, light.ShadowNearPlane, light.BoundingRadius);
+#endif
+		}
+
 #ifdef EG_VOLUMETRIC_FOG
 		float fog = SampleFog(currentPos);
 #else
 		float fog = 1.f;
 #endif
 
-		result += Transmittance(t) * fog * attenuation * solidAngle * PhaseFunction(g_FogAnisotropy, dot(normIncoming, camDir));
+		const float weight = Transmittance(t) * fog * attenuation * solidAngle * PhaseFunction(g_FogAnisotropy, dot(normIncoming, camDir));
+#ifdef EG_TRANSLUCENT_SHADOWS
+		result += weight * coloredVisibility * visibility;
+#else
+		result += weight * visibility;
+#endif
 	}
 
 	return result * deltaStep * light.LightColor * abs(light.VolumetricFogIntensity);

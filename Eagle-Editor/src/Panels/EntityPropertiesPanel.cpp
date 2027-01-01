@@ -1526,6 +1526,7 @@ namespace Eagle
 					bool bTwoSided = rectLight.IsTwoSided();
 					bool bVisualize = rectLight.VisualizeEnabled();
 					bool bAffectsWorld = rectLight.DoesAffectWorld();
+					bool bCastsShadows = rectLight.DoesCastShadows();
 					bool bVolumetric = rectLight.IsVolumetricLight();
 
 					UI::BeginPropertyGrid("RectLightComponent");
@@ -1568,6 +1569,12 @@ namespace Eagle
 					if (UI::Property("Affects world", bAffectsWorld))
 					{
 						rectLight.SetAffectsWorld(bAffectsWorld);
+						bEntityChanged = true;
+					}
+
+					if (UI::Property("Casts shadows", bCastsShadows))
+					{
+						rectLight.SetCastsShadows(bCastsShadows);
 						bEntityChanged = true;
 					}
 

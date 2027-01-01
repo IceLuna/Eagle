@@ -38,10 +38,10 @@ vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geom
         {
             const float NdotL = clamp(dot(normIncoming, geometryNormal), 0.0, 1.0);
 
-            const vec3 samplePos = GetPointLightSamplePosition(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, worldPos, geometryNormal, NdotL);
-            visibility = PointLight_ShadowCalculation(g_PointShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, samplePos, geometryNormal);
+            const vec3 samplePos = GetPointLightSamplePosition(g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, worldPos, geometryNormal, NdotL);
+            visibility = PointLight_ShadowCalculation(g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)], pointLight, samplePos, geometryNormal);
 #ifdef EG_TRANSLUCENT_SHADOWS
-            coloredVisibility = PointLight_ColoredShadowCalculation(g_PointShadowMapsColored[nonuniformEXT(shadowMapIndex)], pointLight, -incoming, geometryNormal);
+            coloredVisibility = PointLight_ColoredShadowCalculation(g_CubeShadowMapsColored[nonuniformEXT(shadowMapIndex)], pointLight, -incoming, geometryNormal);
 #endif
         }
     }
@@ -103,7 +103,7 @@ vec3 CalculateSpotLightRadiance(SpotLight spotLight, vec3 worldPos, vec3 geometr
 #endif
 }
 
-vec3 CalculateRectLightRadiance(RectLight rectLight, vec3 worldPos, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,
+vec3 CalculateRectLightRadiance(RectLight rectLight, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,
     float metalness, float roughness)
 {
     vec3 closestPoint;
@@ -111,8 +111,34 @@ vec3 CalculateRectLightRadiance(RectLight rectLight, vec3 worldPos, vec3 shading
     if (IS_ZERO(attenuation))
         return vec3(0);
 
-    return EvaluateRectLightPBR(albedo, worldPos, V, shadingNormal, F0, metalness, roughness, rectLight.LightColor * attenuation,
+    float visibility = 1.f;
+#ifdef EG_TRANSLUCENT_SHADOWS
+    vec3 coloredVisibility = vec3(1.f);
+#endif
+    if (rectLight.bCastsShadows != 0)
+    {
+        const uint shadowMapIndex = rectLight.ShadowMapIndex;
+        if (shadowMapIndex < EG_MAX_LIGHT_SHADOW_MAPS)
+        {
+            // The shadow map is rendered from the center of the light
+            const vec3 incoming = rectLight.Position - worldPos;
+            const float NdotL = dot(normalize(incoming), geometryNormal);
+
+            const vec3 samplePos = GetRectLightSamplePosition(g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)], rectLight, worldPos, geometryNormal, NdotL);
+            visibility = RectLight_ShadowCalculation(g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)], rectLight, samplePos, geometryNormal);
+#ifdef EG_TRANSLUCENT_SHADOWS
+            coloredVisibility = RectLight_ColoredShadowCalculation(g_CubeShadowMapsColored[nonuniformEXT(shadowMapIndex)], rectLight, -incoming, geometryNormal);
+#endif
+        }
+    }
+
+    const vec3 rectLightLo = EvaluateRectLightPBR(albedo, worldPos, V, shadingNormal, F0, metalness, roughness, rectLight.LightColor * attenuation,
         rectLight.Position, rectLight.HalfWidth, rectLight.HalfHeight, rectLight.bTwoSided != 0, g_LTC1, g_LTC2);
+#ifdef EG_TRANSLUCENT_SHADOWS
+    return rectLightLo * coloredVisibility * visibility;
+#else
+    return rectLightLo * visibility;
+#endif
 }
 
 vec3 CalculateDirectionalLightRadiance(DirectionalLight light, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,

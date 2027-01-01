@@ -84,16 +84,16 @@ readonly buffer RectLightsBucketsBuffer
 };
 
 layout(set = 2, binding = 0) uniform sampler2DShadow   g_DirShadowMaps[EG_CASCADES_COUNT];
-layout(set = 3, binding = 0) uniform samplerCubeShadow g_PointShadowMaps[];
+layout(set = 3, binding = 0) uniform samplerCubeShadow g_CubeShadowMaps[];
 layout(set = 4, binding = 0) uniform sampler2DShadow   g_SpotShadowMaps[];
 
 #ifdef EG_TRANSLUCENT_SHADOWS
 layout(set = 5, binding = 0) uniform sampler2D   g_DirShadowMapsColored[EG_CASCADES_COUNT];
-layout(set = 6, binding = 0) uniform samplerCube g_PointShadowMapsColored[];
+layout(set = 6, binding = 0) uniform samplerCube g_CubeShadowMapsColored[];
 layout(set = 7, binding = 0) uniform sampler2D   g_SpotShadowMapsColored[];
 
 layout(set = 8, binding = 0)  uniform sampler2D   g_DirShadowMapsColoredDepth[EG_CASCADES_COUNT];
-layout(set = 9, binding = 0)  uniform samplerCube g_PointShadowMapsColoredDepth[];
+layout(set = 9, binding = 0)  uniform samplerCube g_CubeShadowMapsColoredDepth[];
 layout(set = 10, binding = 0) uniform sampler2D   g_SpotShadowMapsColoredDepth[];
 #endif
 
@@ -189,9 +189,9 @@ void main()
             const bool bCastsShadows = (pointLight.Radius2 < 0) && (pointLight.ShadowMapIndex < EG_MAX_LIGHT_SHADOW_MAPS);
             const uint shadowMapIndex = bCastsShadows ? pointLight.ShadowMapIndex : 0u;
 
-            Lo += PointLight_Volumetric(pointLight, g_PointShadowMaps[nonuniformEXT(shadowMapIndex)],
+            Lo += PointLight_Volumetric(pointLight, g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)],
 #ifdef EG_TRANSLUCENT_SHADOWS
-                g_PointShadowMapsColored[nonuniformEXT(shadowMapIndex)], g_PointShadowMapsColoredDepth[nonuniformEXT(shadowMapIndex)],
+                g_CubeShadowMapsColored[nonuniformEXT(shadowMapIndex)], g_CubeShadowMapsColoredDepth[nonuniformEXT(shadowMapIndex)],
 #endif
                 worldPos, g_CameraPos, s_VolumetricSamples, g_VolumetricMaxDistance, rayOffset, bCastsShadows);
         }
@@ -240,7 +240,14 @@ void main()
 	        if (!bVolumetricLight)
 		        continue;
 
-            Lo += RectLight_Volumetric(rectLight, worldPos, g_CameraPos, s_VolumetricSamples, g_VolumetricMaxDistance, rayOffset);
+            const bool bCastsShadows = (rectLight.bCastsShadows != 0) && (rectLight.ShadowMapIndex < EG_MAX_LIGHT_SHADOW_MAPS);
+            const uint shadowMapIndex = bCastsShadows ? rectLight.ShadowMapIndex : 0u;
+
+            Lo += RectLight_Volumetric(rectLight, g_CubeShadowMaps[nonuniformEXT(shadowMapIndex)],
+#ifdef EG_TRANSLUCENT_SHADOWS
+                g_CubeShadowMapsColored[nonuniformEXT(shadowMapIndex)], g_CubeShadowMapsColoredDepth[nonuniformEXT(shadowMapIndex)],
+#endif
+                worldPos, g_CameraPos, s_VolumetricSamples, g_VolumetricMaxDistance, rayOffset, bCastsShadows);
         }
     }
 

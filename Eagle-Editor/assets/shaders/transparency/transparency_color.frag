@@ -196,7 +196,7 @@ vec3 Lighting(in ShaderMaterial material, vec2 uv)
             bucketBits ^= (1 << bucketLightIndex);
 
             const RectLight rectLight = g_RectLights[lightIndex];
-            Lo += CalculateRectLightRadiance(rectLight, worldPos, shadingNormal, albedo, V, F0, metalness, roughness);
+            Lo += CalculateRectLightRadiance(rectLight, worldPos, geometryNormal, shadingNormal, albedo, V, F0, metalness, roughness);
         }
     }
 

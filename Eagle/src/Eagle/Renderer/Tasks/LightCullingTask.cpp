@@ -19,7 +19,10 @@ static_assert(sizeof(DirectionalLight) == sizeof(Eagle::LightsManagerTask::Direc
 
 namespace Eagle
 {
-	uint32_t ShadowMapSlots::Acquire(uint32_t lightID)
+	// Point & rect lights share the slots. If an entity has both, their entity IDs are the same, so this bit makes the ID of the rect light unique
+	static constexpr uint64_t s_RectLightIDBit = 1ull << 32;
+
+	uint32_t ShadowMapSlots::Acquire(uint64_t lightID)
 	{
 		auto it = m_LightSlots.find(lightID);
 		if (it == m_LightSlots.end())
@@ -159,7 +162,7 @@ namespace Eagle
 							const float distance2 = glm::distance2(cameraPos, light.Position);
 							const bool bInShadowRange = distance2 <= maxShadowDistance2;
 							if (bInShadowRange)
-								emplaced.ShadowMapIndex = m_PointLightShadowMapSlots.Acquire(lightIDs[lightIndex]);
+								emplaced.ShadowMapIndex = m_CubeShadowMapSlots.Acquire(lightIDs[lightIndex]);
 							emplaced.SetCastsShadows(emplaced.ShadowMapIndex != EG_INVALID_SHADOW_MAP);
 						}
 					}
@@ -192,15 +195,28 @@ namespace Eagle
 
 		// Rect lights
 		{
-			for (const auto& light : m_Renderer.GetRectLights())
+			const auto& lights = m_Renderer.GetRectLights();
+			const auto& lightIDs = m_Renderer.GetRectLightIDs();
+			for (size_t lightIndex = 0; lightIndex < lights.size(); ++lightIndex)
 			{
+				const auto& light = lights[lightIndex];
 				const ::Sphere sphere = SphereFromRectLight((::RectLight&)light, view);
 				if (SphereInsideFrustum(sphere, frustum, nearClipVS, maxDepthVS) && RectLightIntersectsAABB((::RectLight&)light, sphere, aabb, view))
-					m_CulledRectLights.push_back(light);
+				{
+					auto& emplaced = m_CulledRectLights.emplace_back(light);
+					if (emplaced.bCastsShadows != 0)
+					{
+						const float distance2 = glm::distance2(cameraPos, light.Position);
+						const bool bInShadowRange = distance2 <= maxShadowDistance2;
+						if (bInShadowRange)
+							emplaced.ShadowMapIndex = m_CubeShadowMapSlots.Acquire(s_RectLightIDBit | lightIDs[lightIndex]);
+						emplaced.bCastsShadows = emplaced.ShadowMapIndex != EG_INVALID_SHADOW_MAP ? 1u : 0u;
+					}
+				}
 			}
 		}
 
-		m_PointLightShadowMapSlots.Update();
+		m_CubeShadowMapSlots.Update();
 		m_SpotLightShadowMapSlots.Update();
 
 		if (!m_CulledPointLights.empty())

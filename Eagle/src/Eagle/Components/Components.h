@@ -574,7 +574,7 @@ namespace Eagle
 	class RectLightComponent : public LightComponent
 	{
 	public:
-		RectLightComponent(const Entity& entity) : LightComponent(entity) { m_bCastsShadows = false; }
+		RectLightComponent(const Entity& entity) : LightComponent(entity) {}
 
 		RectLightComponent(const RectLightComponent&) = delete;
 		RectLightComponent(RectLightComponent&& other) = default;
@@ -630,6 +630,12 @@ namespace Eagle
 		void SetVolumetricFogIntensity(float intensity) override
 		{
 			m_VolumetricFogIntensity = glm::max(0.f, intensity);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
+		void SetCastsShadows(bool bCasts) override
+		{
+			m_bCastsShadows = bCasts;
 			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
 		}
 

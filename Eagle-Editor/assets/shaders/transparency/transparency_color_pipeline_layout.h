@@ -67,11 +67,11 @@ layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 4) uniform s
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 5) uniform sampler2DShadow   g_DirShadowMaps[EG_CASCADES_COUNT];
 layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC1)                  uniform sampler2D         g_LTC1;
 layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC2)                  uniform sampler2D         g_LTC2;
-layout(set = 3, binding = 0)                                           uniform samplerCubeShadow g_PointShadowMaps[];
+layout(set = 3, binding = 0)                                           uniform samplerCubeShadow g_CubeShadowMaps[];
 layout(set = 4, binding = 0)                                           uniform sampler2DShadow   g_SpotShadowMaps[];
 #ifdef EG_PCSS
 layout(set = EG_SCENE_SET, binding = EG_BINDING_DIRECTIONAL_LIGHT + 6) uniform sampler2D         g_DirShadowMapsDepth[EG_CASCADES_COUNT];
-layout(set = 7, binding = 0)                                           uniform samplerCube       g_PointShadowMapsDepth[];
+layout(set = 7, binding = 0)                                           uniform samplerCube       g_CubeShadowMapsDepth[];
 layout(set = 8, binding = 0)                                           uniform sampler2D         g_SpotShadowMapsDepth[];
 #endif
 

@@ -12,7 +12,8 @@ namespace Eagle
 	{
 	public:
 		// Returns `EG_INVALID_SHADOW_MAP` if all slots are taken
-		uint32_t Acquire(uint32_t lightID);
+		// @lightID. Has to be unique among all the lights that use these slots
+		uint32_t Acquire(uint64_t lightID);
 
 		void Update();
 
@@ -22,13 +23,13 @@ namespace Eagle
 	private:
 		struct Slot
 		{
-			uint32_t LightID = 0;
+			uint64_t LightID = 0;
 			uint32_t UnusedFrames = 0;
 			bool bFree = true;
 		};
 
 		std::vector<Slot> m_Slots;
-		std::unordered_map<uint32_t, uint32_t> m_LightSlots; // Light ID -> slot
+		std::unordered_map<uint64_t, uint32_t> m_LightSlots; // Light ID -> slot
 
 		static constexpr uint32_t s_ReleaseDelay = 120;
 	};
@@ -54,7 +55,7 @@ namespace Eagle
 		const auto& GetCulledSpotLights() const { return m_CulledSpotLights; }
 		const auto& GetCulledRectLights() const { return m_CulledRectLights; }
 
-		const ShadowMapSlots& GetPointLightShadowMapSlots() const { return m_PointLightShadowMapSlots; }
+		const ShadowMapSlots& GetCubeShadowMapSlots() const { return m_CubeShadowMapSlots; }
 		const ShadowMapSlots& GetSpotLightShadowMapSlots() const { return m_SpotLightShadowMapSlots; }
 
 		const Ref<Buffer>& GetCulledPointLightsBuffer() const { return m_CulledPointLightsBuffer; }
@@ -96,7 +97,7 @@ namespace Eagle
 		std::vector<LightsManagerTask::SpotLight> m_CulledSpotLights;
 		std::vector<LightsManagerTask::RectLight> m_CulledRectLights;
 
-		ShadowMapSlots m_PointLightShadowMapSlots;
+		ShadowMapSlots m_CubeShadowMapSlots; // Shared by point & rect lights
 		ShadowMapSlots m_SpotLightShadowMapSlots;
 
 		uint32_t m_TilesBufferWidth = 0;

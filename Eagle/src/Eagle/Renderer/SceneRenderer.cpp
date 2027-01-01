@@ -1153,19 +1153,19 @@ namespace Eagle
 		return m_RenderBillboardsTask->GetIndexBuffer();
 	}
 
-	const std::vector<Ref<Image>>& SceneRenderer::GetPointLightShadowMaps() const
+	const std::vector<Ref<Image>>& SceneRenderer::GetCubeShadowMaps() const
 	{
-		return m_ShadowPassTask->GetPointLightShadowMaps();
+		return m_ShadowPassTask->GetCubeShadowMaps();
 	}
 
-	const std::vector<Ref<Image>>& SceneRenderer::GetPointLightShadowMapsColored() const
+	const std::vector<Ref<Image>>& SceneRenderer::GetCubeShadowMapsColored() const
 	{
-		return m_ShadowPassTask->GetPointLightShadowMapsColored();
+		return m_ShadowPassTask->GetCubeShadowMapsColored();
 	}
 
-	const std::vector<Ref<Image>>& SceneRenderer::GetPointLightShadowMapsColoredDepth() const
+	const std::vector<Ref<Image>>& SceneRenderer::GetCubeShadowMapsColoredDepth() const
 	{
-		return m_ShadowPassTask->GetPointLightShadowMapsColoredDepth();
+		return m_ShadowPassTask->GetCubeShadowMapsColoredDepth();
 	}
 
 	const std::vector<Ref<Image>>& SceneRenderer::GetSpotLightShadowMaps() const

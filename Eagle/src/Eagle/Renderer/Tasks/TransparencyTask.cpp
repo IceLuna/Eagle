@@ -318,13 +318,13 @@ namespace Eagle
 		m_MeshesColorPipeline->SetImageSampler(smDistribution, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 4);
 		
 		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
-		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
+		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
 
 		if (bPCSS)
 		{
 			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
-			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
 			m_MeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
 		}
 
@@ -373,13 +373,13 @@ namespace Eagle
 		m_SkeletalMeshesColorPipeline->SetImageSampler(smDistribution, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 4);
 		
 		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
-		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
+		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
 
 		if (bPCSS)
 		{
 			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
-			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
 			m_SkeletalMeshesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
 		}
 
@@ -441,13 +441,13 @@ namespace Eagle
 		m_SpritesColorPipeline->SetImageSampler(smDistributionToUse, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 4);
 		
 		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
-		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
+		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
 
 		if (bPCSS)
 		{
 			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
-			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
 			m_SpritesColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
 		}
 
@@ -512,13 +512,13 @@ namespace Eagle
 		m_TextColorPipeline->SetImageSampler(smDistributionToUse, Sampler::PointSampler, EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 4);
 
 		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 5);
-		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
+		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 3, 0);
 		m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPCFSampler(), 4, 0);
 
 		if (bPCSS)
 		{
 			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetDirectionalLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), EG_SCENE_SET, EG_BINDING_DIRECTIONAL_LIGHT + 6);
-			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetPointLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
+			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetCubeShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 7, 0);
 			m_TextColorPipeline->SetImageSamplerArray(m_Renderer.GetSpotLightShadowMaps(), m_Renderer.GetShadowMapPointSampler(), 8, 0);
 		}
 

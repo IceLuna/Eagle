@@ -126,7 +126,7 @@ namespace Eagle
 		struct RectLight
 		{
 			glm::vec3 Position;
-			float BoundingRadius; // Radius of the sphere around `Position`. Used for culling
+			float BoundingRadius; // Radius of the sphere around `Position`. Used for culling & as the far plane of the shadow map
 
 			glm::vec3 HalfWidth; // `Right vector` * `half of the width`
 			float VolumetricFogIntensity; // Sign bit is used as a flag for `bVolumetricLight`
@@ -136,6 +136,11 @@ namespace Eagle
 
 			glm::vec3 LightColor;
 			uint32_t bTwoSided;
+
+			uint32_t bCastsShadows;
+			uint32_t ShadowMapIndex = EG_INVALID_SHADOW_MAP;
+			uint32_t ViewProjOffset; // Note: it's invalid to use it on shader side, same as `PointLight::ViewProjOffset`
+			float ShadowNearPlane;
 
 			void SetIsVolumetric(bool bVolumetric)
 			{
@@ -165,9 +170,11 @@ namespace Eagle
 		const std::vector<RectLight>& GetRectLights() const { return m_RectLights; }
 		const std::vector<uint32_t>& GetPointLightIDs() const { return m_PointLightIDs; }
 		const std::vector<uint32_t>& GetSpotLightIDs() const { return m_SpotLightIDs; }
+		const std::vector<uint32_t>& GetRectLightIDs() const { return m_RectLightIDs; }
 		const DirectionalLight& GetDirectionalLight() const { return m_DirectionalLight; }
 		const std::vector<glm::mat4>& GetLightMatrices() const { return m_LightMatrices; }
 		const std::vector<glm::mat4>& GetPointLightMatrices() const { return m_PointLightMatrices; }
+		const std::vector<glm::mat4>& GetRectLightMatrices() const { return m_RectLightMatrices; }
 		bool HasDirectionalLight() const { return bHasDirectionalLight; }
 
 		const Ref<Buffer>& GetPointLightsBuffer() const { return m_PointLightsBuffer; }
@@ -188,13 +195,16 @@ namespace Eagle
 		std::vector<RectLight> m_RectLights;
 		std::vector<uint32_t> m_PointLightIDs; // Entity IDs of `m_PointLights`
 		std::vector<uint32_t> m_SpotLightIDs; // Entity IDs of `m_SpotLights`
+		std::vector<uint32_t> m_RectLightIDs; // Entity IDs of `m_RectLights`
 		DirectionalLight m_DirectionalLight{};
 
 		std::vector<glm::mat4> m_LightMatrices;
 		std::vector<glm::mat4> m_PointLightMatrices;
 		std::vector<glm::mat4> m_SpotLightMatrices;
+		std::vector<glm::mat4> m_RectLightMatrices;
 		std::vector<glm::mat4> m_PointLightViews;
 		std::vector<glm::mat4> m_SpotLightViews;
+		std::vector<glm::mat4> m_RectLightViews;
 		std::array<glm::mat4, EG_CASCADES_COUNT> m_DirLightMatrices = {};
 
 		Ref<Buffer> m_PointLightsBuffer;

@@ -177,10 +177,10 @@ namespace Eagle
 		return size;
 	}
 
-	static glm::uvec2 GetPointLightSMSize2(const SceneRenderer& renderer, uint32_t pointLightShadowMapSize, uint32_t currentSize, float distance, float radius)
+	static glm::uvec2 GetCubeSMSize(const SceneRenderer& renderer, uint32_t maxSize, uint32_t currentSize, float distance, float radius)
 	{
 		// Each cube face covers 90 degrees
-		return glm::uvec2(GetLocalLightSMSize(renderer, pointLightShadowMapSize, currentSize, distance, radius, 1.f));
+		return glm::uvec2(GetLocalLightSMSize(renderer, maxSize, currentSize, distance, radius, 1.f));
 	}
 
 	static glm::uvec2 GetSpotLightSMSize(const SceneRenderer& renderer, uint32_t spotLightShadowMapSize, uint32_t currentSize, float distanceToCamera, float distance, float outerCutOffRadians)
@@ -256,11 +256,11 @@ namespace Eagle
 
 		InitPipelines();
 
-		BufferSpecifications pointLightsVPBufferSpecs;
-		pointLightsVPBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
-		pointLightsVPBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
-		pointLightsVPBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
-		m_PLVPsBuffer = Buffer::Create(pointLightsVPBufferSpecs, "Shadow Maps/Point Lights/View Projections");
+		BufferSpecifications cubeVPsBufferSpecs;
+		cubeVPsBufferSpecs.Size = sizeof(glm::mat4) * 6 * 10;
+		cubeVPsBufferSpecs.Layout = BufferLayoutType::StorageBuffer;
+		cubeVPsBufferSpecs.Usage = BufferUsage::StorageBuffer | BufferUsage::TransferDst;
+		m_CubeVPsBuffer = Buffer::Create(cubeVPsBufferSpecs, "Shadow Maps/Cube/View Projections");
 
 		InitWithOptions(m_Renderer.GetOptions());
 	}
@@ -315,7 +315,7 @@ namespace Eagle
 		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass");
 		EG_CPU_TIMING_SCOPED("Shadow pass");
 
-		HandlePointLightResources(cmd);
+		HandleCubeShadowMapsResources(cmd);
 		HandleSpotLightResources(cmd);
 		HandleDirectionalLightResources(cmd);
 		CullShadowCasters(cmd);
@@ -323,29 +323,28 @@ namespace Eagle
 		PrepareShadowMapsForRendering(cmd);
 
 		RenderDirectionalLightShadowMaps(cmd);
-		RenderPointLightShadowMaps(cmd);
+		RenderCubeShadowMaps(cmd);
 		RenderSpotLightShadowMaps(cmd);
 
 		PrepareShadowMapsForSampling(cmd);
 	}
 
-	void ShadowPassTask::HandlePointLightResources(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::HandleCubeShadowMapsResources(const Ref<CommandBuffer>& cmd)
 	{
-		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass. Handle PointLight Resources");
-		EG_CPU_TIMING_SCOPED("Shadow pass. Handle PointLight Resources");
+		EG_GPU_TIMING_SCOPED(cmd, "Shadow pass. Handle Cube Shadow Maps Resources");
+		EG_CPU_TIMING_SCOPED("Shadow pass. Handle Cube Shadow Maps Resources");
 
-		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		auto& framebuffers = m_PLFramebuffers;
-		auto& shadowMaps = m_PLShadowMaps;
-		auto& coloredShadowMaps = m_PLCShadowMaps;
-		auto& depthShadowMaps = m_PLCDShadowMaps;
+		auto& framebuffers = m_CubeFramebuffers;
+		auto& shadowMaps = m_CubeShadowMaps;
+		auto& coloredShadowMaps = m_CubeShadowMapsColored;
+		auto& depthShadowMaps = m_CubeShadowMapsColoredDepth;
 		const auto& pipeline = m_OpacityMPLPipeline;
 
-		auto& translucentFramebuffers = m_PLCFramebuffers;
+		auto& translucentFramebuffers = m_CubeFramebuffersColored;
 		auto& translucentPipeline = m_TranslucentMPLPipeline;
 
 		// Preallocate
-		const ShadowMapSlots& slots = m_Renderer.GetLightCullingTask()->GetPointLightShadowMapSlots();
+		const ShadowMapSlots& slots = m_Renderer.GetLightCullingTask()->GetCubeShadowMapSlots();
 		const uint32_t slotsCount = slots.GetCount();
 		shadowMaps.resize(slotsCount, RenderManager::GetDummyDepthCubeImage());
 		framebuffers.resize(slotsCount);
@@ -374,31 +373,37 @@ namespace Eagle
 			}
 		}
 
-		m_PLVPs.clear();
-		m_PointLightIndices.clear();
-		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
-		const auto& plMatrices = m_Renderer.GetPointLightMatrices();
-		for (size_t plIndex = 0; plIndex < pointLights.size(); ++plIndex)
+		m_CubeVPs.clear();
+		m_CubeShadowLights.clear();
+		const auto addLight = [this](const auto& light, float radius, uint32_t maxShadowMapSize, const std::vector<glm::mat4>& matrices)
 		{
-			auto& pointLight = pointLights[plIndex];
-			if (pointLight.ShadowMapIndex == EG_INVALID_SHADOW_MAP)
-				continue;
+			if (light.ShadowMapIndex == EG_INVALID_SHADOW_MAP)
+				return;
 
 			for (uint32_t i = 0; i < 6; ++i)
 			{
-				m_PLVPs.push_back(plMatrices[pointLight.ViewProjOffset + i]);
+				m_CubeVPs.push_back(matrices[light.ViewProjOffset + i]);
 			}
+			m_CubeShadowLights.push_back({ light.Position, radius, light.ShadowMapIndex, maxShadowMapSize, light.IsVolumetric() });
+		};
 
-			m_PointLightIndices.push_back(plIndex);
-			const float distanceToCamera = glm::length(cameraPos - pointLight.Position);
-			const uint32_t i = pointLight.ShadowMapIndex;
+		for (const auto& pointLight : m_Renderer.GetCulledPointLights())
+			addLight(pointLight, pointLight.Radius, m_Settings.PointLightShadowMapSize, m_Renderer.GetPointLightMatrices());
+		for (const auto& rectLight : m_Renderer.GetCulledRectLights())
+			addLight(rectLight, rectLight.BoundingRadius, m_Settings.RectLightShadowMapSize, m_Renderer.GetRectLightMatrices());
+
+		const glm::vec3 cameraPos = m_Renderer.GetViewPosition();
+		for (const auto& light : m_CubeShadowLights)
+		{
+			const float distanceToCamera = glm::length(cameraPos - light.Position);
+			const uint32_t i = light.ShadowMapIndex;
 
 			const uint32_t currentSize = framebuffers[i] ? framebuffers[i]->GetSize().x : 0u;
-			const glm::uvec3 smSize = glm::uvec3(GetPointLightSMSize2(m_Renderer, m_Settings.PointLightShadowMapSize, currentSize, distanceToCamera, pointLight.Radius), 1u);
+			const glm::uvec3 smSize = glm::uvec3(GetCubeSMSize(m_Renderer, light.MaxShadowMapSize, currentSize, distanceToCamera, light.Radius), 1u);
 			if (!framebuffers[i] || glm::uvec2(smSize) != framebuffers[i]->GetSize())
 			{
 				// Create SM & framebuffer with the new size
-				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Point Lights/Regular#" + std::to_string(i), true, m_Settings.bUse16BitDepth);
+				shadowMaps[i] = CreateDepthImage(smSize, "Shadow Maps/Cube/Regular#" + std::to_string(i), true, m_Settings.bUse16BitDepth);
 				framebuffers[i] = Framebuffer::Create({ shadowMaps[i] }, smSize, pipeline->GetRenderPassHandle(), EG_POINT_LIGHT_FACES);
 			}
 
@@ -407,16 +412,16 @@ namespace Eagle
 				bool bUpdateFb = false;
 				if (smSize != coloredShadowMaps[i]->GetSize())
 				{
-					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "Shadow Maps/Point Lights/Colored#" + std::to_string(i), true);
+					coloredShadowMaps[i] = CreateColoredFilterImage(smSize, "Shadow Maps/Cube/Colored#" + std::to_string(i), true);
 					bUpdateFb = true;
 				}
 
-				const bool bColoredDepth = LightOutputsColoredDepth(pointLight.IsVolumetric());
+				const bool bColoredDepth = LightOutputsColoredDepth(light.bVolumetric);
 				if (bColoredDepth)
 				{
 					if (smSize != depthShadowMaps[i]->GetSize())
 					{
-						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Point Lights/Colored Depth#" + std::to_string(i), true);
+						depthShadowMaps[i] = CreateDepthImage16(smSize, "Shadow Maps/Cube/Colored Depth#" + std::to_string(i), true);
 						bUpdateFb = true;
 					}
 				}
@@ -442,13 +447,13 @@ namespace Eagle
 			}
 		}
 
-		const size_t requiredSize = m_PLVPs.size() * sizeof(glm::mat4);
-		if (m_PLVPsBuffer->GetSize() < requiredSize)
+		const size_t requiredSize = m_CubeVPs.size() * sizeof(glm::mat4);
+		if (m_CubeVPsBuffer->GetSize() < requiredSize)
 		{
-			m_PLVPsBuffer->Resize((requiredSize * 3) / 2);
+			m_CubeVPsBuffer->Resize((requiredSize * 3) / 2);
 		}
 		if (requiredSize > 0)
-			cmd->Write(m_PLVPsBuffer, m_PLVPs.data(), requiredSize, 0, m_PLVPsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
+			cmd->Write(m_CubeVPsBuffer, m_CubeVPs.data(), requiredSize, 0, m_CubeVPsBuffer->GetLayout(), BufferLayoutType::StorageBuffer);
 	}
 	
 	void ShadowPassTask::HandleSpotLightResources(const Ref<CommandBuffer>& cmd)
@@ -597,7 +602,7 @@ namespace Eagle
 		size_t requiredCount = 0;
 		requiredCount += bHasDirLight ? EG_CASCADES_COUNT : 0;
 		requiredCount += m_SpotLightIndices.size();
-		requiredCount += m_PointLightIndices.size();
+		requiredCount += m_CubeShadowLights.size();
 
 		const size_t requiredSize = requiredCount * sizeof(ShadowCullingView);
 		if (m_ShadowCullingViews.Size() < requiredSize)
@@ -639,13 +644,9 @@ namespace Eagle
 		for (const size_t index : m_SpotLightIndices)
 			addCullingView(makeFrustumView(lightMatrices[spotLights[index].ViewProjOffset]));
 
-		m_PointLightsFirstCullingView = (uint32_t)size;
-		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		for (const size_t index : m_PointLightIndices)
-		{
-			const auto& pointLight = pointLights[index];
-			addCullingView(ShadowCullingView::FromPointLight(pointLight.Position, pointLight.Radius));
-		}
+		m_CubeShadowLightsFirstCullingView = (uint32_t)size;
+		for (const auto& light : m_CubeShadowLights)
+			addCullingView(ShadowCullingView::FromPointLight(light.Position, light.Radius));
 
 		std::span views = { (const ShadowCullingView*)m_ShadowCullingViews.Data(), size};
 		m_Renderer.GetMeshCullingTask()->CullShadowCasters(cmd, views, bTranslucencyShadowsEnabled);
@@ -672,12 +673,8 @@ namespace Eagle
 			}
 		};
 
-		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		for (const size_t index : m_PointLightIndices)
-		{
-			const auto& pointLight = pointLights[index];
-			addSlot(pointLight.ShadowMapIndex, pointLight.IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
-		}
+		for (const auto& light : m_CubeShadowLights)
+			addSlot(light.ShadowMapIndex, light.bVolumetric, m_CubeShadowMaps, m_CubeShadowMapsColored, m_CubeShadowMapsColoredDepth);
 
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
 		for (const size_t index : m_SpotLightIndices)
@@ -725,9 +722,8 @@ namespace Eagle
 			}
 		};
 
-		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		for (const size_t index : m_PointLightIndices)
-			addSlot(pointLights[index].ShadowMapIndex, pointLights[index].IsVolumetric(), m_PLShadowMaps, m_PLCShadowMaps, m_PLCDShadowMaps);
+		for (const auto& light : m_CubeShadowLights)
+			addSlot(light.ShadowMapIndex, light.bVolumetric, m_CubeShadowMaps, m_CubeShadowMapsColored, m_CubeShadowMapsColoredDepth);
 
 		const auto& spotLights = m_Renderer.GetCulledSpotLights();
 		for (const size_t index : m_SpotLightIndices)
@@ -757,7 +753,8 @@ namespace Eagle
 			return;
 
 		const bool bDirLightChanged = !m_Settings.DirLightsEqual(settings.ShadowsSettings);
-		const bool bPointLightChanged = m_Settings.PointLightShadowMapSize != settings.ShadowsSettings.PointLightShadowMapSize;
+		const bool bCubeShadowMapsChanged = m_Settings.PointLightShadowMapSize != settings.ShadowsSettings.PointLightShadowMapSize ||
+			m_Settings.RectLightShadowMapSize != settings.ShadowsSettings.RectLightShadowMapSize;
 		const bool bSpotLightChanged = m_Settings.SpotLightShadowMapSize != settings.ShadowsSettings.SpotLightShadowMapSize;
 		const bool bDepthFormatChanged = m_Settings.bUse16BitDepth != settings.ShadowsSettings.bUse16BitDepth;
 		m_Settings = settings.ShadowsSettings;
@@ -812,14 +809,14 @@ namespace Eagle
 		if (!bTranslucencyShadowsEnabled)
 			FreeColoredDirectionalLightShadowMaps();
 
-		if (bPointLightChanged || bDepthFormatChanged)
+		if (bCubeShadowMapsChanged || bDepthFormatChanged)
 		{
-			m_PLShadowMaps.clear();
-			m_PLFramebuffers.clear();
-			HandleColoredPointLightShadowMaps();
+			m_CubeShadowMaps.clear();
+			m_CubeFramebuffers.clear();
+			HandleColoredCubeShadowMaps();
 		}
 		else if (bTranslucencyShadowsChanged || bColoredDepthChanged)
-			HandleColoredPointLightShadowMaps();
+			HandleColoredCubeShadowMaps();
 
 		if (bSpotLightChanged || bDepthFormatChanged)
 		{
@@ -967,7 +964,7 @@ namespace Eagle
 				if (bMaterials)
 					SetMaterialResources(pipeline, *pipelines.MeshesTexturesUpdatedFrame[i]);
 				if (bPointLight)
-					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
+					pipeline->SetBuffer(m_CubeVPsBuffer, set, 1);
 			}
 
 			if (HasShadowCasters(skeletalMeshes, blendMode))
@@ -981,7 +978,7 @@ namespace Eagle
 					SetMaterialResources(pipeline, *pipelines.SkeletalMeshesTexturesUpdatedFrame[i]);
 				}
 				if (bPointLight)
-					pipeline->SetBuffer(m_PLVPsBuffer, set, 2);
+					pipeline->SetBuffer(m_CubeVPsBuffer, set, 2);
 			}
 
 			if (HasQuads(singleSidedSprites, doubleSidedSprites, blendMode))
@@ -991,7 +988,7 @@ namespace Eagle
 				if (bMaterials)
 					SetMaterialResources(pipeline, *pipelines.SpritesTexturesUpdatedFrame[i]);
 				if (bPointLight)
-					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
+					pipeline->SetBuffer(m_CubeVPsBuffer, set, 1);
 			}
 
 			if (HasQuads(singleSidedLitTexts, doubleSidedLitTexts, blendMode))
@@ -1002,7 +999,7 @@ namespace Eagle
 				if (bMaterials)
 					SetMaterialResources(pipeline, *pipelines.LitTextsTexturesUpdatedFrame[i]);
 				if (bPointLight)
-					pipeline->SetBuffer(m_PLVPsBuffer, set, 1);
+					pipeline->SetBuffer(m_CubeVPsBuffer, set, 1);
 			}
 
 			if (HasQuads(singleSidedUnlitTexts, doubleSidedUnlitTexts, blendMode))
@@ -1014,7 +1011,7 @@ namespace Eagle
 				pipeline->SetBuffer(textsTransforms, 0, 0);
 				pipeline->SetTextureArray(m_Renderer.GetAtlases(), 1, 0);
 				if (bPointLight)
-					pipeline->SetBuffer(m_PLVPsBuffer, 0, 1);
+					pipeline->SetBuffer(m_CubeVPsBuffer, 0, 1);
 			}
 		}
 	}
@@ -1116,13 +1113,13 @@ namespace Eagle
 		}
 	}
 
-	void ShadowPassTask::RenderPointLightShadowMaps(const Ref<CommandBuffer>& cmd)
+	void ShadowPassTask::RenderCubeShadowMaps(const Ref<CommandBuffer>& cmd)
 	{
-		if (m_PointLightIndices.empty())
+		if (m_CubeShadowLights.empty())
 			return;
 
-		EG_GPU_TIMING_SCOPED(cmd, "Point Lights Shadow pass");
-		EG_CPU_TIMING_SCOPED("Point Lights Shadow pass");
+		EG_GPU_TIMING_SCOPED(cmd, "Point & Rect Lights Shadow pass");
+		EG_CPU_TIMING_SCOPED("Point & Rect Lights Shadow pass");
 
 		const LightTypePipelines pipelines = GetPointLightPipelines();
 		PreparePipelines(pipelines);
@@ -1130,19 +1127,18 @@ namespace Eagle
 		if (HasNonVolumetricPipelines())
 			PreparePipelines(nonVolumetricPipelines);
 
-		const auto& pointLights = m_Renderer.GetCulledPointLights();
-		for (uint32_t i = 0; i < (uint32_t)m_PointLightIndices.size(); ++i)
+		for (uint32_t i = 0; i < (uint32_t)m_CubeShadowLights.size(); ++i)
 		{
-			const auto& pointLight = pointLights[m_PointLightIndices[i]];
-			const uint32_t slot = pointLight.ShadowMapIndex;
+			const auto& light = m_CubeShadowLights[i];
+			const uint32_t slot = light.ShadowMapIndex;
 
 			ShadowMapView view;
-			view.DepthFramebuffer = m_PLFramebuffers[slot];
-			view.PushData = &i; // Index into `m_PLVPs`
-			view.CullingView = m_PointLightsFirstCullingView + i;
+			view.DepthFramebuffer = m_CubeFramebuffers[slot];
+			view.PushData = &i; // Index into `m_CubeVPs`
+			view.CullingView = m_CubeShadowLightsFirstCullingView + i;
 			if (bTranslucencyShadowsEnabled)
-				view.TranslucentFramebuffer = m_PLCFramebuffers[slot];
-			RenderShadowMap(cmd, pointLight.IsVolumetric() ? pipelines : nonVolumetricPipelines, view);
+				view.TranslucentFramebuffer = m_CubeFramebuffersColored[slot];
+			RenderShadowMap(cmd, light.bVolumetric ? pipelines : nonVolumetricPipelines, view);
 		}
 	}
 
@@ -2544,11 +2540,11 @@ namespace Eagle
 		m_DLCFramebuffers.clear();
 	}
 	
-	void ShadowPassTask::HandleColoredPointLightShadowMaps()
+	void ShadowPassTask::HandleColoredCubeShadowMaps()
 	{
-		m_PLCShadowMaps.clear();
-		m_PLCDShadowMaps.clear();
-		m_PLCFramebuffers.clear();
+		m_CubeShadowMapsColored.clear();
+		m_CubeShadowMapsColoredDepth.clear();
+		m_CubeFramebuffersColored.clear();
 	}
 
 	void ShadowPassTask::HandleColoredSpotLightShadowMaps()

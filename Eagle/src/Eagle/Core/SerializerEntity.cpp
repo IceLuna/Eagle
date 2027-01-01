@@ -651,6 +651,7 @@ namespace Eagle
 			out << YAML::Key << "Range" << YAML::Value << rectLightComponent.GetRange();
 			out << YAML::Key << "TwoSided" << YAML::Value << rectLightComponent.IsTwoSided();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << rectLightComponent.DoesAffectWorld();
+			out << YAML::Key << "CastsShadows" << YAML::Value << rectLightComponent.DoesCastShadows();
 			out << YAML::Key << "Visualize" << YAML::Value << rectLightComponent.VisualizeEnabled();
 			out << YAML::Key << "IsVolumetric" << YAML::Value << rectLightComponent.IsVolumetricLight();
 
@@ -681,6 +682,8 @@ namespace Eagle
 				rectLightComponent.SetTwoSided(node.as<bool>());
 			if (auto node = rectLightComponentNode["AffectsWorld"])
 				rectLightComponent.SetAffectsWorld(node.as<bool>());
+			if (auto node = rectLightComponentNode["CastsShadows"])
+				rectLightComponent.SetCastsShadows(node.as<bool>());
 			if (auto node = rectLightComponentNode["Visualize"])
 				rectLightComponent.SetVisualizeEnabled(node.as<bool>());
 			if (auto node = rectLightComponentNode["IsVolumetric"])

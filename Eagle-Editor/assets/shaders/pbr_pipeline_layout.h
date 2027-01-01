@@ -82,20 +82,20 @@ layout(set = EG_SCENE_SET, binding = EG_BINDING_SCREEN_SPACE_SHADOWS)           
 layout(set = EG_SCENE_SET, binding = EG_BINDING_CSM_SHADOW_MAPS)                  uniform sampler2DShadow   g_DirShadowMaps[EG_CASCADES_COUNT];
 layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC1)                             uniform sampler2D         g_LTC1;
 layout(set = EG_SCENE_SET, binding = EG_BINDING_LTC2)                             uniform sampler2D         g_LTC2;
-layout(set = 2, binding = 0)                                                      uniform samplerCubeShadow g_PointShadowMaps[];
+layout(set = 2, binding = 0)                                                      uniform samplerCubeShadow g_CubeShadowMaps[];
 layout(set = 3, binding = 0)                                                      uniform sampler2DShadow   g_SpotShadowMaps[];
 #ifdef EG_TRANSLUCENT_SHADOWS
 layout(set = EG_SCENE_SET, binding = EG_BINDING_CSMC_SHADOW_MAPS)                 uniform sampler2D       g_DirShadowMapsColored[EG_CASCADES_COUNT];
-layout(set = 4, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsColored[];
+layout(set = 4, binding = 0)                                                      uniform samplerCube     g_CubeShadowMapsColored[];
 layout(set = 5, binding = 0)                                                      uniform sampler2D       g_SpotShadowMapsColored[];
 #endif
 #ifdef EG_PCSS
 layout(set = EG_SCENE_SET, binding = EG_BINDING_CSM_SHADOW_MAPS_DEPTH)            uniform sampler2D       g_DirShadowMapsDepth[EG_CASCADES_COUNT];
-layout(set = 7, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsDepth[];
+layout(set = 7, binding = 0)                                                      uniform samplerCube     g_CubeShadowMapsDepth[];
 layout(set = 8, binding = 0)                                                      uniform sampler2D       g_SpotShadowMapsDepth[];
 #ifdef EG_TRANSLUCENT_SHADOWS
 layout(set = EG_SCENE_SET, binding = EG_BINDING_CSMC_SHADOW_MAPS_DEPTH)           uniform sampler2D       g_DirShadowMapsColoredDepth[EG_CASCADES_COUNT];
-layout(set = 9, binding = 0)                                                      uniform samplerCube     g_PointShadowMapsColoredDepth[];
+layout(set = 9, binding = 0)                                                      uniform samplerCube     g_CubeShadowMapsColoredDepth[];
 layout(set = 10, binding = 0)                                                     uniform sampler2D       g_SpotShadowMapsColoredDepth[];
 #endif
 #endif

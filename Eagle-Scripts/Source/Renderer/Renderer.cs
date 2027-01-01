@@ -339,14 +339,16 @@ namespace Eagle
     {
         public uint PointLightShadowMapSize;
         public uint SpotLightShadowMapSize;
+        public uint RectLightShadowMapSize;
         public uint[] DirLightShadowMapSizes;
 
         // 16-bit shadow maps instead of the default depth format (usually 32-bit, depends if GPU supports it).
-        // Point & spot lights use larger near planes for precision, and casters closer than them still cast shadows
+        // Point, spot & rect lights use larger near planes for precision, and casters closer than them still cast shadows
         public bool bUse16BitDepth;
 
         public const uint MinPointLightShadowMapSize = 64u;
         public const uint MinSpotLightShadowMapSize = 64u;
+        public const uint MinRectLightShadowMapSize = 64u;
         public const uint MinDirLightShadowMapSize = 64u;
     }
 
@@ -765,15 +767,16 @@ namespace Eagle
 
         public static void SetShadowMapsSettings(ShadowMapsSettings value)
         {
-            SetShadowMapsSettings_Native(value.PointLightShadowMapSize, value.SpotLightShadowMapSize, value.DirLightShadowMapSizes, value.bUse16BitDepth);
+            SetShadowMapsSettings_Native(value.PointLightShadowMapSize, value.SpotLightShadowMapSize, value.RectLightShadowMapSize, value.DirLightShadowMapSizes, value.bUse16BitDepth);
         }
 
         public static ShadowMapsSettings GetShadowMapsSettings()
         {
             ShadowMapsSettings result = new ShadowMapsSettings();
-            result.DirLightShadowMapSizes = GetShadowMapsSettings_Native(out uint pointLightSize, out uint spotLightSize, out bool bUse16BitDepth);
+            result.DirLightShadowMapSizes = GetShadowMapsSettings_Native(out uint pointLightSize, out uint spotLightSize, out uint rectLightSize, out bool bUse16BitDepth);
             result.PointLightShadowMapSize = pointLightSize;
             result.SpotLightShadowMapSize = spotLightSize;
+            result.RectLightShadowMapSize = rectLightSize;
             result.bUse16BitDepth = bUse16BitDepth;
             return result;
         }
@@ -1284,7 +1287,7 @@ namespace Eagle
             out VolumetricLightsSettings.Resolution resolution, out bool bEnable);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern uint[] GetShadowMapsSettings_Native(out uint pointLightSize, out uint spotLightSize, out bool bUse16BitDepth);
+        private static extern uint[] GetShadowMapsSettings_Native(out uint pointLightSize, out uint spotLightSize, out uint rectLightSize, out bool bUse16BitDepth);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetScreenSpaceShadowsSettings_Native(out uint samples, out uint hardShadowSamples, out uint fadeOutSamples, out float surfaceThickness, out float bilinearThreshold,
@@ -1307,7 +1310,7 @@ namespace Eagle
         private static extern void GetLensSettings_Native(out bool bChromaticAberration, out bool bVignette, out bool bFilmGrain, out float chromaticIntensity, out float vignetteIntensity, out float filmGrainScale, out float filmGrainAmount, out float filmGrainSeedUpdateRate);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetShadowMapsSettings_Native(uint pointLightSize, uint spotLightSize, uint[] dirLightSizes, bool bUse16BitDepth);
+        private static extern void SetShadowMapsSettings_Native(uint pointLightSize, uint spotLightSize, uint rectLightSize, uint[] dirLightSizes, bool bUse16BitDepth);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetScreenSpaceShadowsSettings_Native(uint samples, uint hardShadowSamples, uint fadeOutSamples, float surfaceThickness, float bilinearThreshold,

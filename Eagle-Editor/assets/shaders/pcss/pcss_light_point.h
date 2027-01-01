@@ -25,18 +25,10 @@ void GetPointLightPCSSTangents(vec3 lightToReceiver, vec3 axis, float dReceiver,
 	bitangent = axis.zxy + tilt * (dot(tilt, axis.zxy) * stretch);
 }
 
-// The depth of the receiver's plane per world unit along `tangent` & `bitangent`
-vec2 GetPointLightPCSSDepthGradient(PointLight light, vec3 lightToReceiver, float dReceiver, vec3 geomNormal, vec3 tangent, vec3 bitangent)
-{
-	const float K = light.ShadowNearPlane * light.Radius / (light.Radius - light.ShadowNearPlane);
-	const float NdotReceiver = min(dot(geomNormal, lightToReceiver), -s_PCSSMinReceiverCos * length(lightToReceiver));
-	return K * vec2(dot(geomNormal, tangent), dot(geomNormal, bitangent)) / (dReceiver * NdotReceiver);
-}
-
 float PointLight_ShadowCalculation_PCSS(samplerCubeShadow shadowMap, PointLight light, vec3 samplePos, vec3 geomNormal)
 {
 	if (dot(geomNormal, samplePos) >= 0.0)
-		return PointLight_ShadowCalculation_Hard(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
+		return CubeMap_ShadowCalculation_Hard(shadowMap, samplePos, light.ShadowNearPlane, light.Radius);
 
 	vec3 axis;
 	const float texelSize = GetCubeShadowMapTexelWorldSize(shadowMap, samplePos, axis);
@@ -44,40 +36,40 @@ float PointLight_ShadowCalculation_PCSS(samplerCubeShadow shadowMap, PointLight 
 	vec3 tangent, bitangent;
 	GetPointLightPCSSTangents(samplePos, axis, dReceiver, tangent, bitangent);
 	const float receiverDepth = VectorToDepth(samplePos, light.Radius, light.ShadowNearPlane) + s_BaseBias;
-	const vec2 depthGradient = GetPointLightPCSSDepthGradient(light, samplePos, dReceiver, geomNormal, tangent, bitangent);
+	const vec2 depthGradient = GetCubePCSSDepthGradient(light.ShadowNearPlane, light.Radius, samplePos, dReceiver, geomNormal, tangent, bitangent);
 
 	// Blocker search
 	const float searchRadius = GetPointLightPCSSSearchRadius(light, dReceiver, texelSize);
-	const float blockersDepth = FindPCSSBlockers(g_PointShadowMapsDepth[nonuniformEXT(light.ShadowMapIndex)], samplePos, tangent, bitangent, receiverDepth, depthGradient, searchRadius);
+	const float blockersDepth = FindPCSSBlockers(g_CubeShadowMapsDepth[nonuniformEXT(light.ShadowMapIndex)], samplePos, tangent, bitangent, receiverDepth, depthGradient, searchRadius);
 	if (blockersDepth < 0.0)
 		return 1.0; // Nothing in the way
 
 	// Penumbra & Filter
 	const float filterRadius = GetPointLightPCSSFilterRadius(light, dReceiver, blockersDepth, texelSize);
-	return FilterPCSSShadow(shadowMap, samplePos, tangent, bitangent, receiverDepth, depthGradient, filterRadius);
+	return FilterPCSSShadow(shadowMap, samplePos, tangent, bitangent, receiverDepth, 0.0, depthGradient, s_PCSSNoHorizon, filterRadius);
 }
 
 #ifdef EG_TRANSLUCENT_SHADOWS
 vec3 PointLight_ColoredShadowCalculation_PCSS(samplerCube coloredMap, PointLight light, vec3 lightToFrag, vec3 geomNormal)
 {
 	if (dot(geomNormal, lightToFrag) >= 0.0)
-		return PointLight_ColoredShadowCalculation_Hard(coloredMap, lightToFrag);
+		return CubeMap_ColoredShadowCalculation_Hard(coloredMap, lightToFrag);
 
 	vec3 axis;
-	const float texelSize = GetCubeShadowMapTexelWorldSize(g_PointShadowMaps[nonuniformEXT(light.ShadowMapIndex)], lightToFrag, axis);
+	const float texelSize = GetCubeShadowMapTexelWorldSize(g_CubeShadowMaps[nonuniformEXT(light.ShadowMapIndex)], lightToFrag, axis);
 	const float dReceiver = dot(lightToFrag, axis);
 	vec3 tangent, bitangent;
 	GetPointLightPCSSTangents(lightToFrag, axis, dReceiver, tangent, bitangent);
 	const float receiverDepth = VectorToDepth(lightToFrag, light.Radius, light.ShadowNearPlane) + s_BaseBias;
-	const vec2 depthGradient = GetPointLightPCSSDepthGradient(light, lightToFrag, dReceiver, geomNormal, tangent, bitangent);
+	const vec2 depthGradient = GetCubePCSSDepthGradient(light.ShadowNearPlane, light.Radius, lightToFrag, dReceiver, geomNormal, tangent, bitangent);
 
 	const float searchRadius = GetPointLightPCSSSearchRadius(light, dReceiver, texelSize);
-	const float blockersDepth = FindPCSSBlockers(g_PointShadowMapsColoredDepth[nonuniformEXT(light.ShadowMapIndex)], lightToFrag, tangent, bitangent, receiverDepth, depthGradient, searchRadius);
+	const float blockersDepth = FindPCSSBlockers(g_CubeShadowMapsColoredDepth[nonuniformEXT(light.ShadowMapIndex)], lightToFrag, tangent, bitangent, receiverDepth, depthGradient, searchRadius);
 	if (blockersDepth < 0.0)
 		return vec3(1.0);
 
 	const float filterRadius = GetPointLightPCSSFilterRadius(light, dReceiver, blockersDepth, texelSize);
-	return FilterPCSSColoredShadow(coloredMap, lightToFrag, tangent, bitangent, filterRadius);
+	return FilterPCSSColoredShadow(coloredMap, lightToFrag, tangent, bitangent, s_PCSSNoHorizon, filterRadius);
 }
 #endif
 

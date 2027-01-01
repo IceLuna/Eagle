@@ -230,11 +230,14 @@ namespace Eagle
 		const auto& GetRectLights() const { return m_LightsManagerTask->GetRectLights(); }
 		const auto& GetPointLightIDs() const { return m_LightsManagerTask->GetPointLightIDs(); }
 		const auto& GetSpotLightIDs() const { return m_LightsManagerTask->GetSpotLightIDs(); }
+		const auto& GetRectLightIDs() const { return m_LightsManagerTask->GetRectLightIDs(); }
 		const auto& GetCulledPointLights() const { return m_LightCullingTask->GetCulledPointLights(); }
 		const auto& GetCulledSpotLights() const { return m_LightCullingTask->GetCulledSpotLights(); }
+		const auto& GetCulledRectLights() const { return m_LightCullingTask->GetCulledRectLights(); }
 		const auto& GetDirectionalLight() const { return m_LightsManagerTask->GetDirectionalLight(); }
 		const auto& GetLightMatrices() const { return m_LightsManagerTask->GetLightMatrices(); }
 		const auto& GetPointLightMatrices() const { return m_LightsManagerTask->GetPointLightMatrices(); }
+		const auto& GetRectLightMatrices() const { return m_LightsManagerTask->GetRectLightMatrices(); }
 		bool HasDirectionalLight() const { return m_LightsManagerTask->HasDirectionalLight(); }
 		glm::vec3 GetSunDirection() const { return HasDirectionalLight() ? -GetDirectionalLight().Direction : glm::vec3(0.f, 1.f, 0.f); } // Render thread
 		float GetSunRadius() const { return HasDirectionalLight() ? glm::atan(GetDirectionalLight().TanHalfSourceAngle) : glm::radians(0.5357f) * 0.5f; } // Render thread. In radians
@@ -279,9 +282,10 @@ namespace Eagle
 		// Geometry whose data is ready to be rendered this frame
 		DepthPrepassGeometry GetPreparedGeometry() const { return m_PreparedGeometry; }
 
-		const std::vector<Ref<Image>>& GetPointLightShadowMaps() const;
-		const std::vector<Ref<Image>>& GetPointLightShadowMapsColored() const;
-		const std::vector<Ref<Image>>& GetPointLightShadowMapsColoredDepth() const;
+		// Shadow maps of point & rect lights
+		const std::vector<Ref<Image>>& GetCubeShadowMaps() const;
+		const std::vector<Ref<Image>>& GetCubeShadowMapsColored() const;
+		const std::vector<Ref<Image>>& GetCubeShadowMapsColoredDepth() const;
 
 		const std::vector<Ref<Image>>& GetSpotLightShadowMaps() const;
 		const std::vector<Ref<Image>>& GetSpotLightShadowMapsColored() const;

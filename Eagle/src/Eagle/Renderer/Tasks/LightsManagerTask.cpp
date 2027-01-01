@@ -20,7 +20,7 @@ namespace Eagle
 	static constexpr glm::vec3 s_UpVectors[6] = { glm::vec3(0.0, -1.0, +0.0), glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, +0.0, 1.0),
 										          glm::vec3(0.0, +0.0, -1.0), glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, -1.0, 0.0) };
 
-	// Near plane of the shadow projection of a point or spot light.
+	// Near plane of the shadow projection of a point, spot or rect light.
 	// @range. The light's radius or distance. It's the far plane
 	static float GetShadowNearPlane(float range, bool b16BitShadowMaps)
 	{
@@ -30,6 +30,19 @@ namespace Eagle
 
 		constexpr float nearPlaneScale = 1.f / 128.f;
 		return glm::max(nearPlane, range * nearPlaneScale);
+	}
+
+	static void AddCubeViews(std::vector<glm::mat4>& views, const glm::vec3& position)
+	{
+		for (int i = 0; i < 6; ++i)
+			views.emplace_back() = glm::lookAt(position, position + s_Directions[i], s_UpVectors[i]);
+	}
+
+	static void UpdateCubeMatrices(std::vector<glm::mat4>& matrices, const std::vector<glm::mat4>& views, uint32_t offset, float nearPlane, float farPlane)
+	{
+		const glm::mat4 projection = Math::Perspective(glm::radians(90.f), 1.f, nearPlane, farPlane);
+		for (uint32_t i = 0; i < 6; ++i)
+			matrices[offset + i] = projection * views[offset + i];
 	}
 
 	LightsManagerTask::LightsManagerTask(SceneRenderer& renderer)
@@ -97,8 +110,7 @@ namespace Eagle
 			light.SetIsVolumetric(bVolumetric);
 
 			// The projections are applied on the render thread since they depend on the shadowmap format
-			for (int i = 0; i < 6; ++i)
-				views.emplace_back() = glm::lookAt(light.Position, light.Position + s_Directions[i], s_UpVectors[i]);
+			AddCubeViews(views, light.Position);
 
 			EG_CORE_ASSERT(bCastsShadows == light.DoesCastShadows());
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
@@ -169,7 +181,11 @@ namespace Eagle
 	void LightsManagerTask::SetRectLights(const std::vector<const RectLightComponent*>& rectLights)
 	{
 		std::vector<RectLight> tempData;
+		std::vector<uint32_t> lightIDs;
+		std::vector<glm::mat4> views;
 		tempData.reserve(rectLights.size());
+		lightIDs.reserve(rectLights.size());
+		views.reserve(rectLights.size() * 6); // For each face
 
 		bool bHasVolumetric = false;
 		for (auto& rectLight : rectLights)
@@ -183,6 +199,7 @@ namespace Eagle
 			const bool bVolumetric = rectLight->IsVolumetricLight();
 			bHasVolumetric |= bVolumetric;
 
+			lightIDs.push_back(rectLight->Parent.GetID());
 			auto& light = tempData.emplace_back();
 			light.Position = rectLight->GetWorldTransform().Location;
 			light.HalfWidth = rectLight->GetRightVector() * halfSize.x;
@@ -191,18 +208,25 @@ namespace Eagle
 			light.BoundingRadius = range + glm::length(halfSize);
 			light.VolumetricFogIntensity = glm::max(rectLight->GetVolumetricFogIntensity(), 0.0f);
 			light.bTwoSided = uint32_t(rectLight->IsTwoSided());
+			light.bCastsShadows = uint32_t(rectLight->DoesCastShadows());
+			light.ViewProjOffset = (uint32_t)views.size();
 			light.SetIsVolumetric(bVolumetric);
 
 			// The radiance is intensity / area, so that a light doesn't emit more as it gets larger
 			light.LightColor = rectLight->GetLightColor() * (rectLight->GetIntensity() / area);
 
+			// The projections are applied on the render thread since they depend on the shadowmap format
+			AddCubeViews(views, light.Position);
+
 			EG_CORE_ASSERT(bVolumetric == light.IsVolumetric());
 		}
 
-		RenderManager::Submit([task = shared_from_this(), rectLights = std::move(tempData), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
+		RenderManager::Submit([task = shared_from_this(), rectLights = std::move(tempData), lightIDs = std::move(lightIDs), lightViews = std::move(views), bHasVolumetric](const Ref<CommandBuffer>& cmd) mutable
 		{
 			auto thisRef = Cast<LightsManagerTask>(task);
 			thisRef->m_RectLights = std::move(rectLights);
+			thisRef->m_RectLightIDs = std::move(lightIDs);
+			thisRef->m_RectLightViews = std::move(lightViews);
 			thisRef->bHasVolumetricRectLights = bHasVolumetric;
 			thisRef->bRectLightsDirty = true;
 		});
@@ -327,9 +351,7 @@ namespace Eagle
 			for (auto& light : m_PointLights)
 			{
 				light.ShadowNearPlane = GetShadowNearPlane(light.Radius, b16BitShadowMaps);
-				const glm::mat4 projection = Math::Perspective(glm::radians(90.f), 1.f, light.ShadowNearPlane, light.Radius);
-				for (uint32_t i = 0; i < 6; ++i)
-					m_PointLightMatrices[light.ViewProjOffset + i] = projection * m_PointLightViews[light.ViewProjOffset + i];
+				UpdateCubeMatrices(m_PointLightMatrices, m_PointLightViews, light.ViewProjOffset, light.ShadowNearPlane, light.Radius);
 			}
 			bPointLightsDirty = true; // `ShadowNearPlane` has to be uploaded
 		}
@@ -347,6 +369,17 @@ namespace Eagle
 			}
 			bSpotLightsDirty = true;
 		}
+
+		if (bRectLightsDirty || bFormatChanged)
+		{
+			m_RectLightMatrices.resize(m_RectLightViews.size());
+			for (auto& light : m_RectLights)
+			{
+				light.ShadowNearPlane = GetShadowNearPlane(light.BoundingRadius, b16BitShadowMaps);
+				UpdateCubeMatrices(m_RectLightMatrices, m_RectLightViews, light.ViewProjOffset, light.ShadowNearPlane, light.BoundingRadius);
+			}
+			bRectLightsDirty = true;
+		}
 	}
 
 	void LightsManagerTask::UploadLightBuffers(const Ref<CommandBuffer>& cmd)
@@ -357,7 +390,7 @@ namespace Eagle
 		// Matrices buffer layout:
 		//	 Spot lights go first
 		//	 Dir lights go second
-		// Note: Point light matrices aren't uploaded since they're not used by the shaders currently
+		// Note: Point & rect light matrices aren't uploaded since they're not used by the shaders currently
 		// If this is ever changed, revisit how ShadowPass task uses/collects them
 
 		m_LightMatrices.clear();
