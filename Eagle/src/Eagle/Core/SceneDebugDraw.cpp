@@ -784,6 +784,7 @@ namespace Eagle
 				const glm::quat quat = light.GetWorldTransform().Rotation.GetQuat();
 				const float innerRadius = distance * glm::tan(glm::radians(light.GetInnerCutOffAngle()));
 				const float outerRadius = distance * glm::tan(glm::radians(light.GetOuterCutOffAngle()));
+				constexpr float innerOpacity = 0.5f; // So that the outer cone stands out
 
 				for (uint32_t i = 0; i < Utils::s_SphereLinesCount; ++i)
 				{
@@ -798,10 +799,8 @@ namespace Eagle
 					auto& innerCircleLine = m_DebugLinesToDraw.emplace_back();
 					innerCircleLine.Start.Location = innerStart;
 					innerCircleLine.End.Location = center + glm::rotate(quat, innerRadius * glm::vec3(cosAngle2, sinAngle2, 0.f));
-
-					auto& toInnerLine = m_DebugLinesToDraw.emplace_back();
-					toInnerLine.Start.Location = location;
-					toInnerLine.End.Location = innerStart;
+					innerCircleLine.Start.Opacity = innerOpacity;
+					innerCircleLine.End.Opacity = innerOpacity;
 
 					const glm::vec3 outerStart = center + glm::rotate(quat, outerRadius * glm::vec3(cosAngle1, sinAngle1, 0.f));
 					auto& outerCircleLine = m_DebugLinesToDraw.emplace_back();
@@ -809,6 +808,16 @@ namespace Eagle
 					outerCircleLine.End.Location = center + glm::rotate(quat, outerRadius * glm::vec3(cosAngle2, sinAngle2, 0.f));
 					outerCircleLine.Start.Color = glm::vec3(0.75, 0.75f, 0.f);
 					outerCircleLine.End.Color = glm::vec3(0.75, 0.75f, 0.f);
+
+					// 4 lines from the light to each circle
+					if (i % (Utils::s_SphereLinesCount / 4u) != 0u)
+						continue;
+
+					auto& toInnerLine = m_DebugLinesToDraw.emplace_back();
+					toInnerLine.Start.Location = location;
+					toInnerLine.End.Location = innerStart;
+					toInnerLine.Start.Opacity = innerOpacity;
+					toInnerLine.End.Opacity = innerOpacity;
 
 					auto& toOuterLine = m_DebugLinesToDraw.emplace_back();
 					toOuterLine.Start.Location = location;

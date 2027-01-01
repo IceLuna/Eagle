@@ -909,6 +909,13 @@ namespace Eagle
             set { SetExposure_Native(value); }
             get { return GetExposure_Native(); }
         }
+
+        // [0; 1]. 0 - no effect, 1 - the scene is fully black. Doesn't affect 2D UI
+        public static float BlackOut
+        {
+            set { SetBlackOut_Native(value); }
+            get { return GetBlackOut_Native(); }
+        }
         
         public static float LineWidth
         {
@@ -1145,6 +1152,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void SetExposure_Native(float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern float GetBlackOut_Native();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetBlackOut_Native(float value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern float GetLineWidth_Native();

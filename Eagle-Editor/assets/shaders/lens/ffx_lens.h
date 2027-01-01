@@ -149,7 +149,8 @@ void FfxLensApplyVignette(FfxInt32x2 coord, FfxInt32x2 centerCoord, inout FfxFlo
     FfxFloat16x2 coordFromCenter = FfxFloat16x2(abs(coord - centerCoord)) / FfxFloat16x2(centerCoord);
 
     const FfxFloat16 piOver4 = FfxFloat16(FFX_PI * 0.25);
-    vignetteMask = FfxFloat16x2(cos(coordFromCenter * vignetteAmount * piOver4));
+    // Eagle: clamped to where it reaches black. Otherwise, `cos` gets past it and it becomes bright again
+    vignetteMask = FfxFloat16x2(cos(min(coordFromCenter * vignetteAmount, FfxFloat16(2.0)) * piOver4));
     vignetteMask = vignetteMask * vignetteMask;
     vignetteMask = vignetteMask * vignetteMask;
 
@@ -247,7 +248,8 @@ void FfxLensApplyVignette(FfxInt32x2 coord, FfxInt32x2 centerCoord, inout FfxFlo
     FfxFloat32x2 coordFromCenter = abs(coord - centerCoord) / FfxFloat32x2(centerCoord);
 
     const FfxFloat32 piOver4 = FFX_PI * 0.25;
-    vignetteMask = cos(coordFromCenter * vignetteAmount * piOver4);
+    // Eagle: clamped to where it reaches black. Otherwise, `cos` gets past it and it becomes bright again
+    vignetteMask = cos(min(coordFromCenter * vignetteAmount, 2.0) * piOver4);
     vignetteMask = vignetteMask * vignetteMask;
     vignetteMask = vignetteMask * vignetteMask;
 

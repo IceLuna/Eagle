@@ -90,6 +90,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.Renderer::SetGamma_Native", Eagle::Script::Eagle_Renderer_SetGamma);
 		mono_add_internal_call("Eagle.Renderer::GetExposure_Native", Eagle::Script::Eagle_Renderer_GetExposure);
 		mono_add_internal_call("Eagle.Renderer::SetExposure_Native", Eagle::Script::Eagle_Renderer_SetExposure);
+		mono_add_internal_call("Eagle.Renderer::GetBlackOut_Native", Eagle::Script::Eagle_Renderer_GetBlackOut);
+		mono_add_internal_call("Eagle.Renderer::SetBlackOut_Native", Eagle::Script::Eagle_Renderer_SetBlackOut);
 		mono_add_internal_call("Eagle.Renderer::GetLineWidth_Native", Eagle::Script::Eagle_Renderer_GetLineWidth);
 		mono_add_internal_call("Eagle.Renderer::SetLineWidth_Native", Eagle::Script::Eagle_Renderer_SetLineWidth);
 		mono_add_internal_call("Eagle.Renderer::SetTonemappingMethod_Native", Eagle::Script::Eagle_Renderer_SetTonemappingMethod);

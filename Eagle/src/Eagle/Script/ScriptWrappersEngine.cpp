@@ -409,6 +409,25 @@ namespace Eagle
 		sceneRenderer->SetOptions(options);
 	}
 
+	float Script::Eagle_Renderer_GetBlackOut()
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		const auto& sceneRenderer = scene->GetSceneRenderer();
+		const auto& options = sceneRenderer->GetOptions();
+
+		return options.BlackOut;
+	}
+
+	void Script::Eagle_Renderer_SetBlackOut(float value)
+	{
+		const auto& scene = Scene::GetCurrentScene();
+		auto& sceneRenderer = scene->GetSceneRenderer();
+		auto options = sceneRenderer->GetOptions();
+
+		options.BlackOut = glm::clamp(value, 0.f, 1.f);
+		sceneRenderer->SetOptions(options);
+	}
+
 	float Script::Eagle_Renderer_GetLineWidth()
 	{
 		const auto& scene = Scene::GetCurrentScene();

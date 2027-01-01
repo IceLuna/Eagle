@@ -2231,6 +2231,10 @@ namespace Eagle
 			ImGui::Separator();
 			if (UI::PushTreeNode("Post Effects"))
 			{
+				UI::BeginPropertyGrid("Post Effects Settings");
+				bSettingsChanged |= UI::PropertySlider("Black-out", options.BlackOut, 0.f, 1.f, "0 - no effect, 1 - the scene is fully black. Doesn't affect 2D UI");
+				UI::EndPropertyGrid();
+
 				// Bloom settings
 				{
 					ImGui::Separator();
@@ -2359,7 +2363,7 @@ namespace Eagle
 							EG_CORE_TRACE("Changed Vignette state to: {}", options.Lens.bEnableVignette);
 							bSettingsChanged = true;
 						}
-						if (UI::PropertyDrag("Intensity", options.Lens.VignetteIntensity, 0.01f, 0.f, 2.5f))
+						if (UI::PropertyDrag("Intensity", options.Lens.VignetteIntensity, 0.01f, 0.f, 10.f))
 						{
 							EG_CORE_TRACE("Changed Vignette Intensity to: {}", options.Lens.VignetteIntensity);
 							bSettingsChanged = true;

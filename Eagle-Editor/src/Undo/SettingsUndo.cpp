@@ -34,6 +34,7 @@ namespace Eagle
 		{
 			{ "Gamma", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.Gamma == b.Gamma; } },
 			{ "Exposure", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.Exposure == b.Exposure; } },
+			{ "Black-out", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.BlackOut == b.BlackOut; } },
 			{ "Tonemapping Method", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.Tonemapping == b.Tonemapping; } },
 			{ "Dithering", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bDithering == b.bDithering; } },
 			{ "Object Picking", [](const SceneRendererSettings& a, const SceneRendererSettings& b) { return a.bEnableObjectPicking == b.bEnableObjectPicking; } },

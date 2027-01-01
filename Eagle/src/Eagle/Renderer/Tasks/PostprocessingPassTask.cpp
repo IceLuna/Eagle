@@ -273,6 +273,7 @@ namespace Eagle
 			glm::ivec2 Size;
 			float AgXSaturation;
 			float BlueNoisePhase;
+			float BlackOut;
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
@@ -290,6 +291,7 @@ namespace Eagle
 		pushData.AgXOffset = options.AgXTonemappingParams.Offset;
 		pushData.AgXSaturation = options.AgXTonemappingParams.Saturation;
 		pushData.BlueNoisePhase = RenderManager::GetBlueNoisePhase();
+		pushData.BlackOut = ShouldUseLens() ? 0.f : options.BlackOut;
 
 		m_TonemappingPipeline->SetImage(input, 0, 0);
 		m_TonemappingPipeline->SetImage(output, 0, 1);
@@ -320,6 +322,7 @@ namespace Eagle
 			float FilmGrainAmount;
 			uint32_t GrainSeed;
 			float BlueNoisePhase;
+			float BlackOut;
 		} pushData;
 		static_assert(sizeof(PushData) <= 128);
 
@@ -335,6 +338,7 @@ namespace Eagle
 		pushData.FilmGrainAmount = lens.FilmGrainAmount;
 		pushData.GrainSeed = CalcGrainSeed(ts, lens.FilmGrainSeedUpdateRate);
 		pushData.BlueNoisePhase = RenderManager::GetBlueNoisePhase();
+		pushData.BlackOut = m_Renderer.GetOptions_RT().BlackOut;
 
 		m_LensPipeline->SetImageSampler(input, Sampler::BilinearSamplerClamp, 0, 0);
 		m_LensPipeline->SetImage(output, 0, 1);

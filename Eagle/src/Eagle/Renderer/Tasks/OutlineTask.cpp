@@ -651,9 +651,11 @@ namespace Eagle
 		{
 			glm::ivec2 Size = glm::ivec2(0);
 			uint32_t Radius = 0;
+			float Opacity = 1.f;
 		} pushData;
 		pushData.Size = size;
 		pushData.Radius = m_MaxRadius;
+		pushData.Opacity = 1.f - m_Renderer.GetOptions_RT().BlackOut;
 
 		const glm::uvec2 numGroups = CalcNumGroups(size, m_CompositePipeline->GetWorkGroupSize());
 		cmd->Dispatch(m_CompositePipeline, numGroups.x, numGroups.y, 1, &pushData);

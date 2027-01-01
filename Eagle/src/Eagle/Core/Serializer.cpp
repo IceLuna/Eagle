@@ -108,6 +108,7 @@ namespace Eagle
 		out << YAML::Key << "Dithering" << YAML::Value << settings.bDithering;
 		out << YAML::Key << "Gamma" << YAML::Value << settings.Gamma;
 		out << YAML::Key << "Exposure" << YAML::Value << settings.Exposure;
+		out << YAML::Key << "BlackOut" << YAML::Value << settings.BlackOut;
 		out << YAML::Key << "TonemappingMethod" << YAML::Value << Utils::GetEnumName(settings.Tonemapping);
 
 		out << YAML::Key << "Bloom Settings";
@@ -336,6 +337,8 @@ namespace Eagle
 			settings.Gamma = gammaNode.as<float>();
 		if (auto exposureNode = data["Exposure"])
 			settings.Exposure = exposureNode.as<float>();
+		if (auto node = data["BlackOut"])
+			settings.BlackOut = node.as<float>();
 		if (auto tonemappingNode = data["TonemappingMethod"])
 			settings.Tonemapping = Utils::GetEnumFromName<TonemappingMethod>(tonemappingNode.as<std::string>());
 

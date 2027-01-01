@@ -13,6 +13,7 @@ layout(push_constant) uniform PushData
     ivec2 g_Size;
     float AgXSaturation;
     float g_BlueNoisePhase;
+    float g_BlackOut;
 };
 
 layout(binding = 0, r11f_g11f_b10f) uniform readonly image2D g_Color;
@@ -47,6 +48,8 @@ void main()
     color = ApplyTonemapping(g_TonemappingMethod, color, g_Exposure, g_WhitePoint, g_PhotolinearScale, agx);
     if (g_TonemappingMethod != TONE_MAPPING_PHOTO_LINEAR)
         color = ApplyGamma(color, g_InvGamma);
+    if (g_BlackOut > 0.f)
+        color = min(color, 1.f) * (1.f - g_BlackOut);
 #ifdef EG_DITHERING
     color = ApplyDithering(color, pixelCoords, g_BlueNoise, g_BlueNoisePhase);
 #endif

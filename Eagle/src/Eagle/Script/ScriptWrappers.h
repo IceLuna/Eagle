@@ -758,6 +758,8 @@ namespace Eagle::Script
 	void Eagle_Renderer_SetGamma(float value);
 	float Eagle_Renderer_GetExposure();
 	void Eagle_Renderer_SetExposure(float value);
+	float Eagle_Renderer_GetBlackOut();
+	void Eagle_Renderer_SetBlackOut(float value);
 	float Eagle_Renderer_GetLineWidth();
 	void Eagle_Renderer_SetLineWidth(float value);
 	TonemappingMethod Eagle_Renderer_GetTonemappingMethod();

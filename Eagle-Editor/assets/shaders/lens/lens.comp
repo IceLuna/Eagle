@@ -17,6 +17,7 @@ layout(push_constant) uniform PushData
 	float g_GrainAmount;
     uint g_GrainSeed;
     float g_BlueNoisePhase;
+    float g_BlackOut;
 };
 
 layout(binding = 0) uniform sampler2D g_Color;
@@ -138,6 +139,9 @@ void main()
 #ifdef EG_FILM_GRAIN
     FfxLensApplyFilmGrain(pixelCoords, color, g_GrainScale, g_GrainAmount, g_GrainSeed);
 #endif
+
+    if (g_BlackOut > 0.f)
+        color = min(color, 1.f) * (1.f - g_BlackOut);
 
     StoreLensOutput(pixelCoords, color);
 }

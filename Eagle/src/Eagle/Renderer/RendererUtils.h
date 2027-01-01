@@ -1300,6 +1300,7 @@ namespace Eagle
         LensSettings Lens;
         float Gamma = 2.2f;
         float Exposure = 1.f;
+        float BlackOut = 0.f; // [0; 1]. 0 - no effect, 1 - the scene is fully black. Doesn't affect 2D UI
         float LineWidth = 2.5f;
         TonemappingMethod Tonemapping = TonemappingMethod::AgX;
         AmbientOcclusion AO = AmbientOcclusion::None;
@@ -1347,6 +1348,7 @@ namespace Eagle
                 VolumetricSettings == other.VolumetricSettings &&
                 Gamma == other.Gamma &&
                 Exposure == other.Exposure &&
+                BlackOut == other.BlackOut &&
                 LineWidth == other.LineWidth &&
                 Tonemapping == other.Tonemapping &&
                 AO == other.AO &&

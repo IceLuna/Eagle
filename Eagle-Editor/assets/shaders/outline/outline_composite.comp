@@ -11,6 +11,7 @@ layout(push_constant) uniform PushData
 {
     ivec2 g_Size;
     uint g_Radius;
+    float g_Opacity;
 };
 
 #define GROUP_SIZE 16
@@ -89,6 +90,6 @@ void main()
         return;
 
     vec4 color = imageLoad(g_Output, pixel);
-    color.rgb = mix(color.rgb, bestColor, bestAlpha);
+    color.rgb = mix(color.rgb, bestColor, bestAlpha * g_Opacity);
     imageStore(g_Output, pixel, color);
 }
