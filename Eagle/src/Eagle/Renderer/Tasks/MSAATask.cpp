@@ -153,13 +153,18 @@ namespace Eagle
 
 	void MSAATask::InitDepthPrepass()
 	{
+		const auto& options = m_Renderer.GetOptions_RT();
+
 		DepthPrepassConfig config;
 		config.DebugName = "Deferred MSAA. Depth prepass";
 		config.Depth = m_MSAADepth;
 		config.Normals = m_MSAANormals;
 		config.Geometry = DepthPrepassGeometry::All;
+		if (!options.bEnableDebugLinesDepthTest) // Debug geometry doesn't write depth in this case
+			config.Geometry = config.Geometry & (~DepthPrepassGeometry::DebugGeometry);
 		config.BlendModes = DepthPrepassBlendMode::Opaque | DepthPrepassBlendMode::Masked;
 		config.bAlphaToCoverage = true;
+		config.LineWidth = options.LineWidth;
 
 		if (m_DepthPrepass)
 			m_DepthPrepass->SetConfig(config);

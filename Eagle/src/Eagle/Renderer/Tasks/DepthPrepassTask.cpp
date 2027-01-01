@@ -14,6 +14,8 @@
 #include "RenderTextUnlitTask.h"
 #include "RenderBillboardsTask.h"
 #include "ParticleSystemTask.h"
+#include "RenderLinesTask.h"
+#include "RenderTrianglesTask.h"
 
 #include "Eagle/Debug/CPUTimings.h"
 #include "Eagle/Debug/GPUTimings.h"
@@ -32,13 +34,15 @@ namespace Eagle
 		DepthPrepassGeometry::UnlitTexts,
 		DepthPrepassGeometry::Billboards,
 		DepthPrepassGeometry::Particles,
+		DepthPrepassGeometry::DebugLines,
+		DepthPrepassGeometry::DebugTriangles,
 	};
 
 	static constexpr DepthPrepassGeometry s_MaskedGeometry = DepthPrepassGeometry::Meshes | DepthPrepassGeometry::Sprites | DepthPrepassGeometry::LitTexts;
 	// Geometry that is alpha tested even if it's opaque
 	static constexpr DepthPrepassGeometry s_AlphaTestedGeometry = DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Billboards | DepthPrepassGeometry::Particles;
 	// Geometry that doesn't write GBuffer normals. So their normals are inherited from GBuffer
-	static constexpr DepthPrepassGeometry s_InheritNormalsGeometry = DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Billboards | DepthPrepassGeometry::Particles;
+	static constexpr DepthPrepassGeometry s_InheritNormalsGeometry = DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Billboards | DepthPrepassGeometry::Particles | DepthPrepassGeometry::DebugGeometry;
 
 	DepthPrepassTask::DepthPrepassTask(SceneRenderer& renderer, const DepthPrepassConfig& config)
 		: RendererTask(renderer)
@@ -62,8 +66,8 @@ namespace Eagle
 		EG_CORE_ASSERT(m_Config.Depth);
 		EG_CORE_ASSERT(!m_Config.bAlphaToCoverage || (m_Config.Normals && m_Config.Depth->GetSamplesCount() != SamplesCount::Samples1),
 			"Alpha-to-coverage requires normals and multisampled images");
-		EG_CORE_ASSERT(!m_Config.CameraBuffer || (m_Config.Geometry & (DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Particles)) == DepthPrepassGeometry::None,
-			"Texts and particles don't support a custom camera");
+		EG_CORE_ASSERT(!m_Config.CameraBuffer || (m_Config.Geometry & (DepthPrepassGeometry::LitTexts | DepthPrepassGeometry::UnlitTexts | DepthPrepassGeometry::Particles | DepthPrepassGeometry::DebugGeometry)) == DepthPrepassGeometry::None,
+			"Texts, particles and debug geometry don't support a custom camera");
 
 		bWarnedNotReady = false;
 		const bool bOpaque = HasFlags(m_Config.BlendModes, DepthPrepassBlendMode::Opaque);
@@ -156,6 +160,13 @@ namespace Eagle
 				fragmentShader = "depth_prepass/particle.frag";
 				state.CullMode = CullMode::None;
 				state.Topology = Topology::TriangleStrip;
+				break;
+			case DebugLinesIndex:
+			case DebugTrianglesIndex:
+				vertexShader = "simple_colored_geometry.vert";
+				fragmentShader = "depth_prepass/debug_geometry.frag";
+				state.Topology = geometry == DebugLinesIndex ? Topology::Lines : Topology::Triangles;
+				state.LineWidth = m_Config.LineWidth;
 				break;
 			default:
 				EG_CORE_ASSERT(false);
@@ -261,6 +272,8 @@ namespace Eagle
 			RenderUnlitTexts(cmd);
 		if (HasFlags(geometry, DepthPrepassGeometry::Particles))
 			RenderParticles(cmd);
+		if ((geometry & DepthPrepassGeometry::DebugGeometry) != DepthPrepassGeometry::None)
+			RenderDebugGeometry(cmd);
 
 		if (bInheritNormals)
 			cmd->TransitionLayout(normals, ImageReadAccess::PixelShaderRead, normalsLayout);
@@ -442,5 +455,23 @@ namespace Eagle
 			pass.Pipeline->SetImageSampler(m_Renderer.GetGBuffer().Normals, Sampler::PointSampler, s_GBufferNormalsSet, s_GBufferNormalsBinding);
 
 		ParticleSystemTask::DrawOpaque(cmd, pass.Pipeline, particles->GetDrawArgs(), pushData, m_Renderer.GetStats());
+	}
+
+	void DepthPrepassTask::RenderDebugGeometry(const Ref<CommandBuffer>& cmd)
+	{
+		for (const GeometryIndex geometry : { DebugTrianglesIndex, DebugLinesIndex })
+		{
+			const Ref<PipelineGraphics>& pipeline = m_Passes[geometry][0].Pipeline;
+			if (!pipeline)
+				continue;
+
+			if (m_Config.Normals)
+				pipeline->SetImageSampler(m_Renderer.GetGBuffer().Normals, Sampler::PointSampler, s_GBufferNormalsSet, s_GBufferNormalsBinding);
+
+			if (geometry == DebugLinesIndex)
+				m_Renderer.GetRenderLinesTask()->DrawOpaque(cmd, pipeline);
+			else
+				m_Renderer.GetRenderTrianglesTask()->DrawOpaque(cmd, pipeline);
+		}
 	}
 }

@@ -35,8 +35,11 @@ namespace Eagle
 
 		void SetDebugLines(const std::vector<RendererLine>& lines);
 
+		void DrawOpaque(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline) { Draw(cmd, pipeline, m_OpaqueVerticesCount, 0u); }
+
 	private:
 		void InitPipelines();
+		void Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, uint32_t verticesCount, uint32_t firstVertex);
 		void RenderLines(const Ref<CommandBuffer>& cmd);
 		void UploadVertexBuffer(const Ref<CommandBuffer>& cmd);
 

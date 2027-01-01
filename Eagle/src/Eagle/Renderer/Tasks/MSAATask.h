@@ -18,12 +18,13 @@ namespace Eagle
 
 		void InitWithOptions(const SceneRendererSettings& settings) override
 		{
-			if (m_Samples == settings.MSAAParams.Samples)
-				return;
-
-			m_Samples = settings.MSAAParams.Samples;
-			CreateMSAATextures();
-			InitPipelines();
+			if (m_Samples != settings.MSAAParams.Samples)
+			{
+				m_Samples = settings.MSAAParams.Samples;
+				CreateMSAATextures();
+				InitApplyPipeline();
+			}
+			InitDepthPrepass();
 		}
 
 	private:

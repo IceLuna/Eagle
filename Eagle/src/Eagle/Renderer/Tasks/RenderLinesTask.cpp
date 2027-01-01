@@ -74,22 +74,21 @@ namespace Eagle
 		EG_CPU_TIMING_SCOPED("Render Debug lines");
 		EG_GPU_TIMING_SCOPED(cmd, "Render Debug lines");
 
-		auto& stats = m_Renderer.GetStats();
-		auto Draw = [&](const Ref<PipelineGraphics>& pipeline, uint32_t verticesCount, uint32_t firstVertex)
-		{
-			if (verticesCount == 0u)
-				return;
-
-			cmd->BeginGraphics(pipeline);
-			cmd->SetGraphicsRootConstants(&m_Renderer.GetViewProjection()[0][0], nullptr);
-			cmd->Draw(m_VertexBuffer, verticesCount, firstVertex);
-			cmd->EndGraphics();
-			++stats.DrawCalls;
-		};
-
 		const uint32_t verticesCount = (uint32_t)m_Vertices.size();
-		Draw(m_Pipeline, m_OpaqueVerticesCount, 0u);
-		Draw(m_TranslucentPipeline, verticesCount - m_OpaqueVerticesCount, m_OpaqueVerticesCount);
+		DrawOpaque(cmd, m_Pipeline);
+		Draw(cmd, m_TranslucentPipeline, verticesCount - m_OpaqueVerticesCount, m_OpaqueVerticesCount);
+	}
+
+	void RenderLinesTask::Draw(const Ref<CommandBuffer>& cmd, const Ref<PipelineGraphics>& pipeline, uint32_t verticesCount, uint32_t firstVertex)
+	{
+		if (verticesCount == 0u)
+			return;
+
+		cmd->BeginGraphics(pipeline);
+		cmd->SetGraphicsRootConstants(&m_Renderer.GetViewProjection()[0][0], nullptr);
+		cmd->Draw(m_VertexBuffer, verticesCount, firstVertex);
+		cmd->EndGraphics();
+		++m_Renderer.GetStats().DrawCalls;
 	}
 
 	void RenderLinesTask::UploadVertexBuffer(const Ref<CommandBuffer>& cmd)

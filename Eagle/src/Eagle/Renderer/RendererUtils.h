@@ -919,7 +919,7 @@ namespace Eagle
         bool bEnableCirrusClouds = false;
         bool bEnableCumulusClouds = false;
 
-        float WindSpeed = 10.f; // m/s
+        float WindSpeed = 200.f; // m/s
         float WindDirection = 0.f; // Where the clouds move to (in degrees). 0 - along the X axis, 90 - along the Z axis
         float CloudsChangeSpeed = 1.f; // How fast the clouds change their shape
         bool bCloudsUpdateLighting = false; // If true, moving clouds update the lighting every `SkyLightUpdateInterval`

@@ -278,6 +278,8 @@ namespace Eagle
 
 		const Ref<ParticleSystemTask>& GetParticleSystemTask() const { return m_ParticleTask; }
 		const Ref<TransparencyTask>& GetTransparencyTask() const { return m_TransparencyTask; }
+		const Ref<RenderLinesTask>& GetRenderLinesTask() const { return m_RenderLinesTask; }
+		const Ref<RenderTrianglesTask>& GetRenderTrianglesTask() const { return m_RenderTrianglesTask; }
 
 		// Geometry whose data is ready to be rendered this frame
 		DepthPrepassGeometry GetPreparedGeometry() const { return m_PreparedGeometry; }

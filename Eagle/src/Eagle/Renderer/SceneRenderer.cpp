@@ -384,6 +384,7 @@ namespace Eagle
 		// Triangles first, so that lines (for example, the edges of a nav mesh) are drawn over the translucent ones
 		m_RenderTrianglesTask->RecordCommandBuffer(cmd);
 		m_RenderLinesTask->RecordCommandBuffer(cmd);
+		m_PreparedGeometry |= DepthPrepassGeometry::DebugGeometry;
 
 		m_TransparencyTask->RecordCommandBuffer(cmd);
 		{
