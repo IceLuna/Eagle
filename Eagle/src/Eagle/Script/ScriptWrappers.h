@@ -143,6 +143,8 @@ namespace Eagle::Script
 	void Eagle_PointLightComponent_SetRadius(GUID entityID, float inRadius);
 	float Eagle_PointLightComponent_GetSourceRadius(GUID entityID);
 	void Eagle_PointLightComponent_SetSourceRadius(GUID entityID, float value);
+	float Eagle_PointLightComponent_GetIndirectIntensity(GUID entityID);
+	void Eagle_PointLightComponent_SetIndirectIntensity(GUID entityID, float value);
 
 	// SpotLight Component
 	float Eagle_SpotLightComponent_GetInnerCutoffAngle(GUID entityID);
@@ -161,6 +163,8 @@ namespace Eagle::Script
 	void Eagle_RectLightComponent_SetHeight(GUID entityID, float value);
 	float Eagle_RectLightComponent_GetRange(GUID entityID);
 	void Eagle_RectLightComponent_SetRange(GUID entityID, float value);
+	float Eagle_RectLightComponent_GetIndirectIntensity(GUID entityID);
+	void Eagle_RectLightComponent_SetIndirectIntensity(GUID entityID, float value);
 	bool Eagle_RectLightComponent_GetTwoSided(GUID entityID);
 	void Eagle_RectLightComponent_SetTwoSided(GUID entityID, bool value);
 

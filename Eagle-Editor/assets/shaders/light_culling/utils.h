@@ -366,7 +366,7 @@ bool RectLightIntersectsAABB(const RectLight& light, Sphere sphere, AABB aabb, m
     if (!SphereIntersectsAABB(sphere, aabb))
         return false;
 
-    if (light.bTwoSided != 0u)
+    if (light.bTwoSided != 0u || light.IndirectIntensity > 0.f) // Indirect light affects both sides
         return true;
 
     // A one-sided light only lights what's in front of its plane

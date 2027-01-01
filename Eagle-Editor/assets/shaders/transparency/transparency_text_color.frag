@@ -151,6 +151,7 @@ vec3 Lighting(ShaderMaterial material, vec2 uv)
     const vec3 V = normalize(fragToCamera);
 
     vec3 Lo = vec3(0.f);
+    vec3 indirect = vec3(0.f);
     vec3 shadingNormal = geometryNormal;
     if (material.NormalTextureIndex != EG_INVALID_INDEX)
     {
@@ -177,6 +178,7 @@ vec3 Lighting(ShaderMaterial material, vec2 uv)
 
             const PointLight pointLight = g_PointLights[lightIndex];
             Lo += CalculatePointLightRadiance(pointLight, worldPos, geometryNormal, shadingNormal, albedo, V, F0, metalness, roughness);
+            indirect += CalculatePointLightIndirect(pointLight, worldPos);
         }
     }
 
@@ -209,6 +211,7 @@ vec3 Lighting(ShaderMaterial material, vec2 uv)
 
             const RectLight rectLight = g_RectLights[lightIndex];
             Lo += CalculateRectLightRadiance(rectLight, worldPos, geometryNormal, shadingNormal, albedo, V, F0, metalness, roughness);
+            indirect += CalculateRectLightIndirect(rectLight, worldPos);
         }
     }
 
@@ -229,6 +232,7 @@ vec3 Lighting(ShaderMaterial material, vec2 uv)
 
     // Ambient
     vec3 ambient = (g_HasDirLight != 0) ? (albedo * g_DirectionalLight.Ambient) : vec3(0.f);
+    ambient += albedo * indirect;
     if (s_HasIrradiance)
     {
         ambient += EvaluateIBL(albedo, F0, shadingNormal, V, roughness, metalness, g_MaxReflectionLOD) * ao * g_IBLIntensity;

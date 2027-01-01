@@ -680,6 +680,11 @@ vec3 Color_SRGBToLinear(vec3 color)
     return vec3(color.r <= t ? x.r : y.r, color.g <= t ? x.g : y.g, color.b <= t ? x.b : y.b);
 }
 
+float GetRangeAttenuation(float distance2, float range2)
+{
+    return EG_SQUARE(clamp(1.f - EG_SQUARE(distance2 / range2), 0.f, 1.f));
+}
+
 // @outClosestPoint. The point of the rectangle that's closest to `pos`
 float RectLight_GetRangeAttenuation(RectLight light, vec3 pos, out vec3 outClosestPoint)
 {
@@ -694,7 +699,7 @@ float RectLight_GetRangeAttenuation(RectLight light, vec3 pos, out vec3 outClose
     if (distance2 >= range2)
         return 0.f;
 
-    return EG_SQUARE(clamp(1.f - EG_SQUARE(distance2 / range2), 0.f, 1.f));
+    return GetRangeAttenuation(distance2, range2);
 }
 
 float ApplyGeometricSpecularAntiAliasing(vec3 geomNormal, float roughness)

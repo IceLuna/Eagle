@@ -19,6 +19,8 @@ namespace Eagle
 	static const char* s_AttenuationRadiusHelpMsg = "Bounds of the light's visible influence.\nThis clamping of the light's influence is not physically correct but very important for performance";
 	static const char* s_SourceRadiusHelpMsg = "Radius of the light's source. The bigger it is, the softer its shadows are.\nRequires `Soft Shadows` to be enabled in Renderer Settings.\n"
 		"It only softens shadows, meaning the light still comes from its center, so it doesn't light through walls that the source overlaps";
+	static const char* s_IndirectIntensityHelpMsg = "Fakes the light that bounces off the surroundings, for example in a closed room.\n"
+		"It doesn't cast shadows, so it leaks through walls. Keep the attenuation radius close to the size of the room because the radius is used as the size of the room: the bigger it is, the less bounced light each surface gets";
 	static const char* s_BlendModeHelpMsg = "Translucent materials do not cast shadows!\nUse translucent materials with caution cause rendering them can be expensive";
 	static const char* s_OpacityHelpMsg = "Controls the translucency of the material. 0 - fully transparent, 1 - fully opaque. Default is 0.5";
 	static const char* s_OpacityMaskHelpMsg = "When in Masked mode, a material is either completely visible or completely invisible.\nValues below 0.5 are invisible";
@@ -1258,6 +1260,7 @@ namespace Eagle
 					float fogIntensity = pointLight.GetVolumetricFogIntensity();
 					float radius = pointLight.GetRadius();
 					float sourceRadius = pointLight.GetSourceRadius();
+					float indirectIntensity = pointLight.GetIndirectIntensity();
 					bool bAffectsWorld = pointLight.DoesAffectWorld();
 					bool bCastsShadows = pointLight.DoesCastShadows();
 					bool bVisualizeRadius = pointLight.VisualizeRadiusEnabled();
@@ -1273,6 +1276,12 @@ namespace Eagle
 					if (UI::PropertyDrag("Intensity", intensity, 0.1f, 0.f))
 					{
 						pointLight.SetIntensity(intensity);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Indirect Intensity", indirectIntensity, 0.01f, 0.f, 0.f, s_IndirectIntensityHelpMsg))
+					{
+						pointLight.SetIndirectIntensity(indirectIntensity);
 						bEntityChanged = true;
 					}
 
@@ -1358,7 +1367,7 @@ namespace Eagle
 						bEntityChanged = true;
 					}
 
-					if (UI::PropertyColor("Ambient", ambientColor))
+					if (UI::PropertyColor("Ambient", ambientColor, false, "Constant light added to the whole scene. Not affected by the light's intensity"))
 					{
 						directionalLight.SetAmbientColor(ambientColor);
 						bEntityChanged = true;
@@ -1523,6 +1532,7 @@ namespace Eagle
 					float width = rectLight.GetWidth();
 					float height = rectLight.GetHeight();
 					float range = rectLight.GetRange();
+					float indirectIntensity = rectLight.GetIndirectIntensity();
 					bool bTwoSided = rectLight.IsTwoSided();
 					bool bVisualize = rectLight.VisualizeEnabled();
 					bool bAffectsWorld = rectLight.DoesAffectWorld();
@@ -1539,6 +1549,12 @@ namespace Eagle
 					if (UI::PropertyDrag("Intensity", intensity, 0.1f))
 					{
 						rectLight.SetIntensity(intensity);
+						bEntityChanged = true;
+					}
+
+					if (UI::PropertyDrag("Indirect Intensity", indirectIntensity, 0.01f, 0.f, 0.f, s_IndirectIntensityHelpMsg))
+					{
+						rectLight.SetIndirectIntensity(indirectIntensity);
 						bEntityChanged = true;
 					}
 

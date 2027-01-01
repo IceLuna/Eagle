@@ -28,9 +28,9 @@ namespace Eagle
 			float ShadowNearPlane;
 
 			float SourceRadius;
+			float IndirectIntensity;
 			uint32_t Padding0;
 			uint32_t Padding1;
-			uint32_t Padding2;
 
 			void SetCastsShadows(bool bCastsShadows)
 			{
@@ -141,6 +141,11 @@ namespace Eagle
 			uint32_t ShadowMapIndex = EG_INVALID_SHADOW_MAP;
 			uint32_t ViewProjOffset; // Note: it's invalid to use it on shader side, same as `PointLight::ViewProjOffset`
 			float ShadowNearPlane;
+
+			float IndirectIntensity;
+			uint32_t Padding0;
+			uint32_t Padding1;
+			uint32_t Padding2;
 
 			void SetIsVolumetric(bool bVolumetric)
 			{

@@ -103,6 +103,8 @@ namespace Eagle
 			light.Radius = radius;
 			light.Radius2 = radius * radius;
 			light.SourceRadius = pointLight->GetSourceRadius();
+			// The bounced light is spread over the area that the light covers
+			light.IndirectIntensity = pointLight->GetIndirectIntensity() / glm::max(radius * radius, 1e-6f);
 			light.LightColor = pointLight->GetLightColor() * pointLight->GetIntensity();
 			light.VolumetricFogIntensity = glm::max(pointLight->GetVolumetricFogIntensity(), 0.0f);
 			light.ViewProjOffset = (uint32_t)views.size();
@@ -214,6 +216,8 @@ namespace Eagle
 
 			// The radiance is intensity / area, so that a light doesn't emit more as it gets larger
 			light.LightColor = rectLight->GetLightColor() * (rectLight->GetIntensity() / area);
+			// `area` cancels the division above
+			light.IndirectIntensity = rectLight->GetIndirectIntensity() * area * (rectLight->IsTwoSided() ? 0.5f : 0.25f) / (range * range);
 
 			// The projections are applied on the render thread since they depend on the shadowmap format
 			AddCubeViews(views, light.Position);

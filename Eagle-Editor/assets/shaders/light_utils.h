@@ -20,8 +20,7 @@ vec3 CalculatePointLightRadiance(PointLight pointLight, vec3 worldPos, vec3 geom
         return vec3(0);
     }
 
-    const float attenuation = 1.f / max(distance2, EG_FLT_SMALL)
-        * EG_SQUARE(clamp(1.0 - EG_SQUARE(distance2 * 1.0f / radius2), 0.f, 1.f));
+    const float attenuation = GetRangeAttenuation(distance2, radius2) / max(distance2, EG_FLT_SMALL);
 
     if (IS_ZERO(attenuation))
         return vec3(0);
@@ -139,6 +138,19 @@ vec3 CalculateRectLightRadiance(RectLight rectLight, vec3 worldPos, vec3 geometr
 #else
     return rectLightLo * visibility;
 #endif
+}
+
+// Fake bounced light. It's unshadowed and comes from everywhere, so it only fades out with the distance.
+vec3 CalculatePointLightIndirect(PointLight pointLight, vec3 worldPos)
+{
+    const vec3 incoming = pointLight.Position - worldPos;
+    return pointLight.LightColor * pointLight.IndirectIntensity * GetRangeAttenuation(dot(incoming, incoming), abs(pointLight.Radius2));
+}
+
+vec3 CalculateRectLightIndirect(RectLight rectLight, vec3 worldPos)
+{
+    vec3 closestPoint;
+    return rectLight.LightColor * rectLight.IndirectIntensity * RectLight_GetRangeAttenuation(rectLight, worldPos, closestPoint);
 }
 
 vec3 CalculateDirectionalLightRadiance(DirectionalLight light, vec3 worldPos, vec3 geometryNormal, vec3 shadingNormal, vec3 albedo, vec3 V, vec3 F0,

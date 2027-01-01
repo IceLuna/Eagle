@@ -588,6 +588,19 @@ namespace Eagle
             }
         }
 
+        // Fakes the light that bounces off the surroundings. 0 - disabled
+        public float IndirectIntensity
+        {
+            get
+            {
+                return GetIndirectIntensity_Native(Parent.ID);
+            }
+            set
+            {
+                SetIndirectIntensity_Native(Parent.ID, value);
+            }
+        }
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern float GetRadius_Native(in GUID entityID);
 
@@ -599,6 +612,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void SetSourceRadius_Native(in GUID entityID, float value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetIndirectIntensity_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetIndirectIntensity_Native(in GUID entityID, float value);
     }
 
     public class DirectionalLightComponent : LightComponent
@@ -799,6 +818,19 @@ namespace Eagle
             }
         }
 
+        // Fakes the light that bounces off the surroundings. 0 - disabled
+        public float IndirectIntensity
+        {
+            get
+            {
+                return GetIndirectIntensity_Native(Parent.ID);
+            }
+            set
+            {
+                SetIndirectIntensity_Native(Parent.ID, value);
+            }
+        }
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern float GetWidth_Native(in GUID entityID);
 
@@ -822,6 +854,12 @@ namespace Eagle
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void SetTwoSided_Native(in GUID entityID, bool value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern float GetIndirectIntensity_Native(in GUID entityID);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetIndirectIntensity_Native(in GUID entityID, float value);
     }
 
     // Renders the background and lights the scene by it. The sun itself is not included, use `DirectionalLightComponent` for it.

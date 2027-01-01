@@ -140,9 +140,9 @@ struct PointLight
 	float ShadowNearPlane;
 
 	float SourceRadius;
+	float IndirectIntensity;
 	uint Padding0;
 	uint Padding1;
-	uint Padding2;
 };
 
 struct DirectionalLight
@@ -204,6 +204,11 @@ struct RectLight
 	uint ShadowMapIndex;
 	uint ViewProjOffset; // Note: it's invalid to use it on shader side, same as `PointLight::ViewProjOffset`
 	float ShadowNearPlane;
+
+	float IndirectIntensity;
+	uint Padding0;
+	uint Padding1;
+	uint Padding2;
 };
 
 struct ShadowCullingView

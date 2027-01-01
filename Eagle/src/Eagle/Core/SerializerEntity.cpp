@@ -489,6 +489,7 @@ namespace Eagle
 			out << YAML::Key << "VolumetricFogIntensity" << YAML::Value << pointLightComponent.GetVolumetricFogIntensity();
 			out << YAML::Key << "Radius" << YAML::Value << pointLightComponent.GetRadius();
 			out << YAML::Key << "SourceRadius" << YAML::Value << pointLightComponent.GetSourceRadius();
+			out << YAML::Key << "IndirectIntensity" << YAML::Value << pointLightComponent.GetIndirectIntensity();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << pointLightComponent.DoesAffectWorld();
 			out << YAML::Key << "CastsShadows" << YAML::Value << pointLightComponent.DoesCastShadows();
 			out << YAML::Key << "VisualizeRadius" << YAML::Value << pointLightComponent.VisualizeRadiusEnabled();
@@ -514,6 +515,8 @@ namespace Eagle
 				pointLightComponent.SetRadius(node.as<float>());
 			if (auto node = pointLightComponentNode["SourceRadius"])
 				pointLightComponent.SetSourceRadius(node.as<float>());
+			if (auto node = pointLightComponentNode["IndirectIntensity"])
+				pointLightComponent.SetIndirectIntensity(node.as<float>());
 			if (auto node = pointLightComponentNode["AffectsWorld"])
 				pointLightComponent.SetAffectsWorld(node.as<bool>());
 			if (auto node = pointLightComponentNode["CastsShadows"])
@@ -649,6 +652,7 @@ namespace Eagle
 			out << YAML::Key << "Width" << YAML::Value << rectLightComponent.GetWidth();
 			out << YAML::Key << "Height" << YAML::Value << rectLightComponent.GetHeight();
 			out << YAML::Key << "Range" << YAML::Value << rectLightComponent.GetRange();
+			out << YAML::Key << "IndirectIntensity" << YAML::Value << rectLightComponent.GetIndirectIntensity();
 			out << YAML::Key << "TwoSided" << YAML::Value << rectLightComponent.IsTwoSided();
 			out << YAML::Key << "AffectsWorld" << YAML::Value << rectLightComponent.DoesAffectWorld();
 			out << YAML::Key << "CastsShadows" << YAML::Value << rectLightComponent.DoesCastShadows();
@@ -678,6 +682,8 @@ namespace Eagle
 				rectLightComponent.SetHeight(node.as<float>());
 			if (auto node = rectLightComponentNode["Range"])
 				rectLightComponent.SetRange(node.as<float>());
+			if (auto node = rectLightComponentNode["IndirectIntensity"])
+				rectLightComponent.SetIndirectIntensity(node.as<float>());
 			if (auto node = rectLightComponentNode["TwoSided"])
 				rectLightComponent.SetTwoSided(node.as<bool>());
 			if (auto node = rectLightComponentNode["AffectsWorld"])

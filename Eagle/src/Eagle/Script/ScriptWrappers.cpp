@@ -1487,6 +1487,29 @@ namespace Eagle
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set point light source radius. Entity is null");
 	}
 
+	float Script::Eagle_PointLightComponent_GetIndirectIntensity(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<PointLightComponent>().GetIndirectIntensity();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get point light indirect intensity. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_PointLightComponent_SetIndirectIntensity(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<PointLightComponent>().SetIndirectIntensity(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set point light indirect intensity. Entity is null");
+	}
+
 	//--------------SpotLight Component--------------
 	float Script::Eagle_SpotLightComponent_GetInnerCutoffAngle(GUID entityID)
 	{
@@ -1648,6 +1671,29 @@ namespace Eagle
 			entity.GetComponent<RectLightComponent>().SetRange(value);
 		else
 			EG_CORE_ERROR("[ScriptEngine] Couldn't set rect light range. Entity is null");
+	}
+
+	float Script::Eagle_RectLightComponent_GetIndirectIntensity(GUID entityID)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			return entity.GetComponent<RectLightComponent>().GetIndirectIntensity();
+		else
+		{
+			EG_CORE_ERROR("[ScriptEngine] Couldn't get rect light indirect intensity. Entity is null");
+			return 0.f;
+		}
+	}
+
+	void Script::Eagle_RectLightComponent_SetIndirectIntensity(GUID entityID, float value)
+	{
+		auto& scene = Scene::GetCurrentScene();
+		Entity entity = scene->GetEntityByGUID(entityID);
+		if (entity)
+			entity.GetComponent<RectLightComponent>().SetIndirectIntensity(value);
+		else
+			EG_CORE_ERROR("[ScriptEngine] Couldn't set rect light indirect intensity. Entity is null");
 	}
 
 	bool Script::Eagle_RectLightComponent_GetTwoSided(GUID entityID)

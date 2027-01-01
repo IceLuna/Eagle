@@ -244,6 +244,7 @@ namespace Eagle
 			LightComponent::operator=(other);
 			m_Radius = other.m_Radius;
 			m_SourceRadius = other.m_SourceRadius;
+			m_IndirectIntensity = other.m_IndirectIntensity;
 			m_VisualizeRadiusEnabled = other.m_VisualizeRadiusEnabled;
 			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnStateChanged);
 			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnDebugStateChanged);
@@ -302,6 +303,14 @@ namespace Eagle
 
 		float GetSourceRadius() const { return m_SourceRadius; }
 
+		float GetIndirectIntensity() const { return m_IndirectIntensity; }
+
+		void SetIndirectIntensity(float intensity)
+		{
+			m_IndirectIntensity = glm::max(0.f, intensity);
+			Parent.SignalComponentChanged<PointLightComponent>(Notification::OnStateChanged);
+		}
+
 		void SetVisualizeRadiusEnabled(bool bEnabled)
 		{
 			if (m_VisualizeRadiusEnabled != bEnabled)
@@ -328,6 +337,7 @@ namespace Eagle
 	private:
 		float m_Radius = 1.f;
 		float m_SourceRadius = 0.05f;
+		float m_IndirectIntensity = 0.f;
 		bool m_VisualizeRadiusEnabled = false;
 	};
 
@@ -589,6 +599,7 @@ namespace Eagle
 			m_Width = other.m_Width;
 			m_Height = other.m_Height;
 			m_Range = other.m_Range;
+			m_IndirectIntensity = other.m_IndirectIntensity;
 			m_bTwoSided = other.m_bTwoSided;
 			m_VisualizeEnabled = other.m_VisualizeEnabled;
 
@@ -675,6 +686,14 @@ namespace Eagle
 			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
 		}
 
+		float GetIndirectIntensity() const { return m_IndirectIntensity; }
+
+		void SetIndirectIntensity(float intensity)
+		{
+			m_IndirectIntensity = glm::max(0.f, intensity);
+			Parent.SignalComponentChanged<RectLightComponent>(Notification::OnStateChanged);
+		}
+
 		bool IsTwoSided() const { return m_bTwoSided; }
 
 		void SetTwoSided(bool bTwoSided)
@@ -697,6 +716,7 @@ namespace Eagle
 		float m_Width = 1.f;
 		float m_Height = 1.f;
 		float m_Range = 10.f;
+		float m_IndirectIntensity = 0.f;
 		bool m_bTwoSided = false;
 		bool m_VisualizeEnabled = false;
 	};

@@ -241,6 +241,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.PointLightComponent::SetRadius_Native", Eagle::Script::Eagle_PointLightComponent_SetRadius);
 		mono_add_internal_call("Eagle.PointLightComponent::GetSourceRadius_Native", Eagle::Script::Eagle_PointLightComponent_GetSourceRadius);
 		mono_add_internal_call("Eagle.PointLightComponent::SetSourceRadius_Native", Eagle::Script::Eagle_PointLightComponent_SetSourceRadius);
+		mono_add_internal_call("Eagle.PointLightComponent::GetIndirectIntensity_Native", Eagle::Script::Eagle_PointLightComponent_GetIndirectIntensity);
+		mono_add_internal_call("Eagle.PointLightComponent::SetIndirectIntensity_Native", Eagle::Script::Eagle_PointLightComponent_SetIndirectIntensity);
 
 		//SpotLight Component
 		mono_add_internal_call("Eagle.SpotLightComponent::GetInnerCutoffAngle_Native", Eagle::Script::Eagle_SpotLightComponent_GetInnerCutoffAngle);
@@ -259,6 +261,8 @@ namespace Eagle
 		mono_add_internal_call("Eagle.RectLightComponent::SetHeight_Native", Eagle::Script::Eagle_RectLightComponent_SetHeight);
 		mono_add_internal_call("Eagle.RectLightComponent::GetRange_Native", Eagle::Script::Eagle_RectLightComponent_GetRange);
 		mono_add_internal_call("Eagle.RectLightComponent::SetRange_Native", Eagle::Script::Eagle_RectLightComponent_SetRange);
+		mono_add_internal_call("Eagle.RectLightComponent::GetIndirectIntensity_Native", Eagle::Script::Eagle_RectLightComponent_GetIndirectIntensity);
+		mono_add_internal_call("Eagle.RectLightComponent::SetIndirectIntensity_Native", Eagle::Script::Eagle_RectLightComponent_SetIndirectIntensity);
 		mono_add_internal_call("Eagle.RectLightComponent::GetTwoSided_Native", Eagle::Script::Eagle_RectLightComponent_GetTwoSided);
 		mono_add_internal_call("Eagle.RectLightComponent::SetTwoSided_Native", Eagle::Script::Eagle_RectLightComponent_SetTwoSided);
 		
